@@ -9,7 +9,8 @@ import { feature, merge } from 'topojson-client';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const dataDir = resolve(root, 'public/data');
 
-const read = (name) => JSON.parse(readFileSync(resolve(dataDir, name), 'utf8'));
+const sourceDir = resolve(root, 'data/source');
+const read = (name) => JSON.parse(readFileSync(resolve(sourceDir, name), 'utf8'));
 const write = (name, value) => {
   const path = resolve(dataDir, name);
   writeFileSync(path, JSON.stringify(value));

@@ -14,7 +14,7 @@ const prop = (properties, ...keys) => {
 
 const countries = read('ne_10m_admin_0_countries_dissolved.geojson');
 const provinces = read('ne_10m_admin_1_states_provinces_sharp.geojson');
-const reference = read('ne_110m_admin_0_countries.geojson');
+const reference = JSON.parse(readFileSync(resolve('data/source/ne_110m_admin_0_countries.geojson'), 'utf8'));
 const lakes = read('ne_10m_lakes_ranked.geojson');
 
 const pointsIn = (features) => features.reduce((total, feature) => {

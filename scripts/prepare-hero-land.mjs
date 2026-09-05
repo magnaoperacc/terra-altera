@@ -16,7 +16,7 @@ import { presimplify, simplify } from 'topojson-simplify';
 import { merge } from 'topojson-client';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const SOURCE = 'public/data/ne_110m_admin_0_countries.geojson';
+const SOURCE = 'data/source/ne_110m_admin_0_countries.geojson';
 const OUT = 'src/site/hero-land.json';
 
 // Degrees² of simplification tolerance, and the smallest ring worth keeping.
