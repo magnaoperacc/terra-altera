@@ -1,0 +1,659 @@
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { geoPath, geoEquirectangular, geoMercator, geoNaturalEarth1, geoGraticule10 } from 'd3-geo';
+import { geoRobinson, geoWinkel3, geoVanDerGrinten } from 'd3-geo-projection';
+import { select } from 'd3-selection';
+import { zoom, zoomIdentity } from 'd3-zoom';
+import { interpolateZoom } from 'd3-interpolate';
+import { getMapPalette } from './palette.js';
+import { useStore } from './store.js';
+import { boxBounds, boxRing, dimBorderColor, fitTransform, focusBounds, projectedBounds, shouldAnimate } from './focus.js';
+
+export const PROJECTIONS = {
+  equirectangular: { label: 'Equirectangular', make: geoEquirectangular },
+  mercator: { label: 'Mercator', make: geoMercator },
+  naturalEarth: { label: 'Natural Earth', make: geoNaturalEarth1 },
+  robinson: { label: 'Robinson', make: geoRobinson },
+  winkel3: { label: 'Winkel Tripel', make: geoWinkel3 },
+  vanDerGrinten: { label: 'Van der Grinten', make: geoVanDerGrinten }
+};
+
+const SPHERE = { type: 'Sphere' };
+
+// The province dataset is 4,599 regions. Rendering each one as a filled path is
+// unavoidable — they need individual fills — but everything else is kept off
+// that list: pointer events are delegated to the parent group, borders are one
+// merged path, and the fills only re-render when a color actually changes.
+const RegionFills = memo(function RegionFills({ regionPaths, colorForRegion }) {
+  return (
+    <g className="region-fills">
+      {regionPaths.map(({ r, d }) => (
+        <path key={r.key} data-region-key={r.key} aria-label={r.name} d={d} fill={colorForRegion(r.key)} />
+      ))}
+    </g>
+  );
+});
+
+// `stroke-width` is inherited, so 1,355 lakes take one attribute write when the
+// zoom changes rather than 1,355 of them.
+const LakeFills = memo(function LakeFills({ lakePaths, water }) {
+  return (
+    <g className="lake-fills" data-hairline="0.5" strokeWidth="0.5">
+      {lakePaths.map(({ d }, i) => <path key={`lk${i}`} data-lake-index={i} d={d} fill={water} stroke={water} />)}
+    </g>
+  );
+});
+
+const RiverLines = memo(function RiverLines({ d, water }) {
+  if (!d) return null;
+  return <path d={d} fill="none" stroke={water} data-hairline="0.8" strokeWidth="0.8" pointerEvents="none" />;
+});
+
+function MapView({ regions, rivers, lakes, onSelect, onHover, colorForRegion, focusKey, focusBox, drawing, onDrawn, apiRef }) {
+  const wrapRef = useRef(null);
+  const svgRef = useRef(null);
+  const panRef = useRef(null);   // outer group: translation only, composited
+  const gRef = useRef(null);     // inner group: scale only
+  const zoomRef = useRef(null);
+  const transformRef = useRef(zoomIdentity);
+  const watchersRef = useRef(new Set());
+  const [size, setSize] = useState({ w: 800, h: 500 });
+
+  const { theme, mapColors, layers, selection, projection } = useStore((s) => s);
+  // Memoized: this object feeds the API effect's dependency list, and a fresh
+  // one every render made that effect — and the frame renderer it rebuilds —
+  // run on every render.
+  const pal = useMemo(() => getMapPalette(theme, mapColors), [theme, mapColors]);
+  // Borders elsewhere recede with the fills they divide; the focused region's
+  // own boundary is redrawn on top of them at full strength.
+  const borderColor = dimBorderColor(pal, !!focusKey || !!focusBox);
+
+  useEffect(() => {
+    const el = wrapRef.current;
+    // See GlobeView: ResizeObserver runs with the rendering steps, so a tab that
+    // is not painting — or a phone mid-rotation — can miss the change entirely.
+    // The window events fire regardless, and re-measuring is idempotent.
+    const measure = () => {
+      if (el.clientWidth && el.clientHeight) {
+        setSize((current) => (current.w === el.clientWidth && current.h === el.clientHeight
+          ? current
+          : { w: el.clientWidth, h: el.clientHeight }));
+      }
+      watchersRef.current.forEach((fn) => fn());
+    };
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    const remeasure = () => { measure(); requestAnimationFrame(measure); setTimeout(measure, 250); };
+    window.addEventListener('resize', remeasure);
+    window.addEventListener('orientationchange', remeasure);
+    document.addEventListener('visibilitychange', remeasure);
+    setSize({ w: el.clientWidth || 800, h: el.clientHeight || 500 });
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', remeasure);
+      window.removeEventListener('orientationchange', remeasure);
+      document.removeEventListener('visibilitychange', remeasure);
+    };
+  }, []);
+
+  const proj = useMemo(() => {
+    const p = PROJECTIONS[projection].make();
+    p.fitExtent([[10, 10], [size.w - 10, size.h - 10]], SPHERE);
+    return p;
+  }, [projection, size.w, size.h]);
+
+  const path = useMemo(() => geoPath(proj), [proj]);
+
+  const regionPaths = useMemo(
+    () => regions.map((r) => ({ r, d: path(r.feature) || '' })),
+    [regions, path]
+  );
+  // One merged outline for every region, drawn last so borders sit above the
+  // fills, the lakes, and the rivers. It is the fills' own path data reused
+  // verbatim, so the outline cannot drift off the land the way it did in the
+  // 3D view when the two lived at different altitudes.
+  const bordersPath = useMemo(() => regionPaths.map(({ d }) => d).join(''), [regionPaths]);
+  const selectionPath = useMemo(
+    () => (selection ? regionPaths.find(({ r }) => r.key === selection)?.d || '' : ''),
+    [regionPaths, selection]
+  );
+  const focusPath = useMemo(
+    () => (focusKey ? regionPaths.find(({ r }) => r.key === focusKey)?.d || '' : ''),
+    [regionPaths, focusKey]
+  );
+  // A drawn area is an ordinary GeoJSON polygon by the time it reaches the
+  // renderer, so it takes the same outline treatment the region focus does.
+  const focusBoxPath = useMemo(
+    () => (focusBox ? path({ type: 'Polygon', coordinates: [boxRing(focusBox)] }) || '' : ''),
+    [path, focusBox]
+  );
+  const focusOutline = focusPath || focusBoxPath;
+  const spherePath = useMemo(() => path(SPHERE) || '', [path]);
+  const graticulePath = useMemo(
+    () => (layers.graticule ? path(geoGraticule10()) || '' : ''),
+    [path, layers.graticule]
+  );
+  const riversPath = useMemo(() => {
+    if (!layers.rivers || !rivers) return '';
+    return rivers.features.map((f) => path(f) || '').join('');
+  }, [path, layers.rivers, rivers]);
+  const lakePaths = useMemo(() => {
+    if (!layers.lakes || !lakes) return [];
+    return lakes.features.map((f) => ({ feature: f, d: path(f) || '' })).filter((x) => x.d);
+  }, [path, layers.lakes, lakes]);
+
+  // --- drawing an area ---------------------------------------------------------
+  // A rubber-band rectangle in screen space, converted to lng/lat on release
+  // through the projection's own inverse, so the result is a real geographic
+  // box rather than a screen artefact: it stays put when the projection or the
+  // zoom changes, and it means the same thing to the globe.
+  const [drag, setDrag] = useState(null);
+
+  const toLngLat = useCallback((clientX, clientY) => {
+    const rect = svgRef.current.getBoundingClientRect();
+    const t = transformRef.current;
+    const point = proj.invert?.([t.invertX(clientX - rect.left), t.invertY(clientY - rect.top)]);
+    return point && Number.isFinite(point[0]) && Number.isFinite(point[1]) ? point : null;
+  }, [proj]);
+
+  useEffect(() => {
+    if (!drawing) { setDrag(null); return undefined; }
+    const el = svgRef.current;
+    const rect = () => el.getBoundingClientRect();
+    let start = null;
+
+    const down = (e) => {
+      if (e.button !== 0) return;
+      const box = rect();
+      start = { x: e.clientX - box.left, y: e.clientY - box.top, clientX: e.clientX, clientY: e.clientY };
+      setDrag({ x0: start.x, y0: start.y, x1: start.x, y1: start.y });
+      el.setPointerCapture?.(e.pointerId);
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    const move = (e) => {
+      if (!start) return;
+      const box = rect();
+      setDrag({ x0: start.x, y0: start.y, x1: e.clientX - box.left, y1: e.clientY - box.top });
+      e.preventDefault();
+    };
+    const up = (e) => {
+      if (!start) return;
+      const from = toLngLat(start.clientX, start.clientY);
+      const to = toLngLat(e.clientX, e.clientY);
+      const moved = Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY);
+      start = null;
+      setDrag(null);
+      // A click rather than a drag, or a corner that fell off the projected
+      // globe: leave the existing focus alone rather than inventing an area.
+      if (moved < 6 || !from || !to) { onDrawn?.(null); return; }
+      onDrawn?.({
+        west: Math.min(from[0], to[0]),
+        east: Math.max(from[0], to[0]),
+        south: Math.min(from[1], to[1]),
+        north: Math.max(from[1], to[1])
+      });
+    };
+
+    // Capture phase, so the rectangle wins over d3-zoom's own pan for as long
+    // as drawing is armed; zoom is re-enabled the moment it is disarmed.
+    el.addEventListener('pointerdown', down, true);
+    el.addEventListener('pointermove', move, true);
+    el.addEventListener('pointerup', up, true);
+    el.addEventListener('pointercancel', up, true);
+    select(el).on('.zoom', null);
+    return () => {
+      el.removeEventListener('pointerdown', down, true);
+      el.removeEventListener('pointermove', move, true);
+      el.removeEventListener('pointerup', up, true);
+      el.removeEventListener('pointercancel', up, true);
+      if (zoomRef.current) select(el).call(zoomRef.current).on('dblclick.zoom', null);
+    };
+  }, [drawing, onDrawn, toLngLat]);
+
+  // --- delegated pointer handling ---------------------------------------------
+  // One listener for the whole map instead of two per region, so hovering never
+  // touches the 4,599 filled paths.
+  const resolve = useCallback((target) => {
+    const lakeIndex = target?.getAttribute?.('data-lake-index');
+    if (lakeIndex != null) return { lake: lakePaths[+lakeIndex]?.feature?.properties || {} };
+    const key = target?.getAttribute?.('data-region-key');
+    return key || null;
+  }, [lakePaths]);
+
+  const handleMove = useCallback((e) => onHover(resolve(e.target)), [onHover, resolve]);
+  const handleClick = useCallback((e) => {
+    const key = e.target?.getAttribute?.('data-region-key');
+    if (key) onSelect(key);
+  }, [onSelect]);
+
+  // --- zoom / pan --------------------------------------------------------------
+
+  /**
+   * Keep every hairline one pixel wide, by rewriting its width for the current
+   * scale instead of asking the renderer to do it.
+   *
+   * This used to be `vector-effect: non-scaling-stroke`, which is the obvious
+   * spelling and the reason panning the subdivision view crawled: the browser
+   * re-derives stroke geometry for the whole subtree whenever the group's
+   * transform changes, and the merged border path alone carries about 750,000
+   * vertices. Dividing the width by the scale gives the same picture, and —
+   * because a pan does not change the scale — costs nothing at all while
+   * dragging. Widths are written as attributes rather than through a
+   * stylesheet so they survive `rasterizeSVG` serializing the live SVG for a
+   * PNG export, where no stylesheet comes along.
+   */
+  const applyStrokeScale = useCallback((k) => {
+    const root = gRef.current;
+    if (!root) return;
+    for (const el of root.querySelectorAll('[data-hairline]')) {
+      el.setAttribute('stroke-width', String(+el.dataset.hairline / k));
+    }
+  }, []);
+
+  /**
+   * The zoom transform, split across two elements.
+   *
+   * `translate(x, y) scale(k)` on one group means a pan rewrites the same
+   * attribute a zoom does, and the browser re-rasterizes every path underneath
+   * it — a quarter of a million vertices at country detail, three quarters of a
+   * million at subdivision detail — for what is geometrically a slide. Zoomed
+   * in, where the paths are largest, that is the difference between a smooth
+   * drag and a stuttering one.
+   *
+   * So the scale stays an SVG attribute on the inner group, which only changes
+   * when the user actually zooms, and the translation becomes a CSS transform
+   * on an outer group that is `will-change: transform`. A pan then moves an
+   * already-rasterized layer instead of rebuilding it.
+   *
+   * Both are inline on the elements, so `rasterizeSVG` still serializes an
+   * accurate picture for PNG export.
+   */
+  const applyPan = useCallback((t) => {
+    if (panRef.current) panRef.current.style.transform = `translate(${t.x}px, ${t.y}px)`;
+    if (gRef.current) gRef.current.setAttribute('transform', `scale(${t.k})`);
+  }, []);
+
+  useEffect(() => {
+    const svg = select(svgRef.current);
+    let lastScale = transformRef.current.k;
+    const z = zoom()
+      .scaleExtent([0.8, 40])
+      .on('zoom', (e) => {
+        transformRef.current = e.transform;
+        if (panRef.current) panRef.current.style.transform = `translate(${e.transform.x}px, ${e.transform.y}px)`;
+        if (e.transform.k !== lastScale) {
+          lastScale = e.transform.k;
+          gRef.current?.setAttribute('transform', `scale(${e.transform.k})`);
+          applyStrokeScale(e.transform.k);
+        }
+        watchersRef.current.forEach((fn) => fn());
+      });
+    svg.call(z).on('dblclick.zoom', null);
+    zoomRef.current = z;
+    applyPan(transformRef.current);
+    return () => svg.on('.zoom', null);
+  }, [applyStrokeScale, applyPan]);
+
+  // Newly rendered geography — a different projection, detail level, or layer —
+  // arrives at its declared width and has to be brought to the current scale.
+  useEffect(() => {
+    applyStrokeScale(transformRef.current.k);
+  }, [applyStrokeScale, regionPaths, spherePath, graticulePath, riversPath, lakePaths, focusOutline, selectionPath]);
+
+
+
+  // --- flying between framings -----------------------------------------------
+  // A running flight outlives any number of re-renders — the API object below is
+  // rebuilt on most of them — so the animation lives here, keyed off refs, and
+  // is only cancelled when it is superseded or the view goes away. Tying it to
+  // the API effect's cleanup instead would abort every flight the moment
+  // anything else in the store changed, leaving the map stopped part-way.
+  const sizeRef = useRef(size);
+  sizeRef.current = size;
+  const flightRef = useRef(0);
+  const flightTargetRef = useRef(null);
+
+  useEffect(() => {
+    // A backgrounded tab paints no frames, so a flight in progress when the
+    // user switches away would still be half-finished when they come back.
+    // Land it now instead: the destination is the part that matters.
+    const land = () => {
+      if (!document.hidden || !flightTargetRef.current) return;
+      cancelAnimationFrame(flightRef.current);
+      select(svgRef.current).call(zoomRef.current.transform, flightTargetRef.current);
+      flightTargetRef.current = null;
+    };
+    document.addEventListener('visibilitychange', land);
+    return () => {
+      document.removeEventListener('visibilitychange', land);
+      cancelAnimationFrame(flightRef.current);
+    };
+  }, []);
+
+  // A d3-zoom transform expressed as interpolateZoom's [cx, cy, width] view of
+  // the unzoomed projection, so a flight follows the constant-perceived-velocity
+  // path rather than a linear scale ramp.
+  const asView = (t) => {
+    const { w, h } = sizeRef.current;
+    return [(w / 2 - t.x) / t.k, (h / 2 - t.y) / t.k, h / t.k];
+  };
+  const asTransform = ([x, y, width]) => {
+    const { w, h } = sizeRef.current;
+    const k = h / width;
+    return zoomIdentity.translate(w / 2 - x * k, h / 2 - y * k).scale(k);
+  };
+
+  const applyTransform = (target, animate) => {
+    const svg = select(svgRef.current);
+    cancelAnimationFrame(flightRef.current);
+    if (!animate || !shouldAnimate()) {
+      flightTargetRef.current = null;
+      svg.call(zoomRef.current.transform, target);
+      return;
+    }
+    flightTargetRef.current = target;
+    const flight = interpolateZoom(asView(transformRef.current), asView(target));
+    const duration = Math.min(1200, Math.max(220, flight.duration));
+    const started = performance.now();
+    const step = (now) => {
+      const t = Math.min(1, (now - started) / duration);
+      svg.call(zoomRef.current.transform, t < 1 ? asTransform(flight(t)) : target);
+      if (t < 1) flightRef.current = requestAnimationFrame(step);
+      else flightTargetRef.current = null;
+    };
+    flightRef.current = requestAnimationFrame(step);
+  };
+
+  useEffect(() => {
+    if (!apiRef) return;
+    const projectionCache = new Map();
+    apiRef.current = {
+      zoomBy(f) {
+        cancelAnimationFrame(flightRef.current);
+        zoomRef.current.scaleBy(select(svgRef.current), f);
+      },
+      resetView() {
+        applyTransform(zoomIdentity, false);
+      },
+
+      /**
+       * Frame one feature. Half of the shared focus contract — `GlobeView`
+       * implements the same call by flying the camera — so App never has to
+       * know which view is showing.
+       */
+      fitFeature(feature, { animate = true } = {}) {
+        if (!feature || !zoomRef.current) return false;
+        if (feature.kind === 'box') {
+          const fitted = fitTransform(projectedBounds(boxBounds(feature), proj), size.w, size.h);
+          if (!fitted) return false;
+          applyTransform(zoomIdentity.translate(fitted.x, fitted.y).scale(fitted.k), animate);
+          return true;
+        }
+        // Not `path.bounds(feature)`: that box is the whole feature including
+        // every distant island and overseas department, which for France is most
+        // of the Atlantic. `focusBounds` picks the part worth framing, and its
+        // perimeter is projected point by point so the fit stays honest under
+        // projections that curve meridians. Falling back to the feature's own
+        // bounds is still better than not moving at all.
+        const frame = projectedBounds(focusBounds(feature), proj);
+        const fit = fitTransform(frame || path.bounds(feature), size.w, size.h);
+        if (!fit) return false;
+        applyTransform(zoomIdentity.translate(fit.x, fit.y).scale(fit.k), animate);
+        return true;
+      },
+      captureCanvas(pixelRatio = 1) {
+        return rasterizeSVG(svgRef.current, size, pal, 2 * pixelRatio);
+      },
+
+      /**
+       * A replay renderer for timeline exports.
+       *
+       * `captureCanvas` serializes the whole SVG, hands it to the browser as a
+       * blob URL, and waits for an Image decode. That is fine once; doing it
+       * per frame means re-parsing hundreds of thousands of path vertices for
+       * every year of the animation, and it dominated GIF export time.
+       *
+       * Here the geography is rasterized once into two cached layers — water
+       * below, lakes/rivers/graticule/borders above — and the region outlines
+       * are compiled once into Path2D objects. A frame is then only: blit the
+       * base, fill N cached paths with this year's colours, blit the overlay.
+       * The path data itself never changes during a timeline; only the fills do.
+       */
+      frameRenderer({ maxWidth, focus = true } = {}) {
+        const scale = Math.max(0.5, Math.min(2, maxWidth ? maxWidth / size.w : 2));
+        const width = Math.round(size.w * scale);
+        const height = Math.round(size.h * scale);
+        const t = transformRef.current;
+        const surface = () => {
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          return canvas;
+        };
+        // The live <g> carries the pan/zoom transform; the canvas has to apply
+        // the same one, and non-scaling strokes divide back out of it.
+        const place = (ctx) => {
+          ctx.setTransform(scale, 0, 0, scale, 0, 0);
+          ctx.translate(t.x, t.y);
+          ctx.scale(t.k, t.k);
+        };
+        const hairline = (px) => px / t.k;
+
+        const base = surface();
+        const baseCtx = base.getContext('2d');
+        place(baseCtx);
+        baseCtx.fillStyle = pal.water;
+        baseCtx.fill(new Path2D(spherePath));
+
+        const over = surface();
+        const overCtx = over.getContext('2d');
+        place(overCtx);
+        if (layers.lakes) {
+          overCtx.fillStyle = pal.water;
+          overCtx.strokeStyle = pal.water;
+          overCtx.lineWidth = hairline(0.5);
+          for (const lake of lakePaths) {
+            const path = new Path2D(lake.d);
+            overCtx.fill(path);
+            overCtx.stroke(path);
+          }
+        }
+        if (riversPath) {
+          overCtx.strokeStyle = pal.water;
+          overCtx.lineWidth = hairline(0.8);
+          overCtx.stroke(new Path2D(riversPath));
+        }
+        if (graticulePath) {
+          overCtx.strokeStyle = pal.graticule;
+          overCtx.lineWidth = hairline(0.7);
+          overCtx.stroke(new Path2D(graticulePath));
+        }
+        overCtx.strokeStyle = pal.border;
+        overCtx.lineWidth = hairline(1.5);
+        overCtx.stroke(new Path2D(spherePath));
+        overCtx.strokeStyle = borderColor;
+        overCtx.lineWidth = hairline(0.7);
+        overCtx.stroke(new Path2D(bordersPath));
+        // Same two passes as the live overlay: a casing wide enough to separate
+        // the boundary from whatever is under it, then the accent on top.
+        // Baked into the cached overlay, so an export that asked for no
+        // highlight has to be told before the layer is built, not after.
+        if (focus && focusOutline) {
+          const outline = new Path2D(focusOutline);
+          overCtx.lineJoin = 'round';
+          overCtx.strokeStyle = pal.focusHalo;
+          overCtx.lineWidth = hairline(5);
+          overCtx.stroke(outline);
+          overCtx.strokeStyle = pal.focusStroke;
+          overCtx.lineWidth = hairline(2.25);
+          overCtx.stroke(outline);
+        }
+        if (selectionPath) {
+          overCtx.strokeStyle = pal.selectedStroke;
+          overCtx.lineWidth = hairline(2);
+          overCtx.stroke(new Path2D(selectionPath));
+        }
+
+        const compiled = regionPaths.map(({ r, d }) => ({ key: r.key, path: new Path2D(d) }));
+        const frame = surface();
+        const ctx = frame.getContext('2d');
+
+        return {
+          width,
+          height,
+          draw(colorForKey) {
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+            ctx.clearRect(0, 0, width, height);
+            ctx.drawImage(base, 0, 0);
+            place(ctx);
+            for (const region of compiled) {
+              ctx.fillStyle = colorForKey(region.key);
+              ctx.fill(region.path);
+            }
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+            ctx.drawImage(over, 0, 0);
+            return frame;
+          },
+          dispose() {
+            base.width = base.height = 0;
+            over.width = over.height = 0;
+          }
+        };
+      },
+      /**
+       * Screen position of a coordinate under the live pan/zoom transform.
+       *
+       * The projection step is memoized because it does not depend on the
+       * transform: panning and zooming move points that `proj` already placed.
+       * Labels are re-placed synchronously on every pointer event now (see
+       * `ValueLabels`), and at the 400-label cap that is 400 projection
+       * evaluations per event — this turns all but the first into two
+       * multiply-adds. The cache lives on this API object, which is rebuilt
+       * whenever `proj` or the viewport changes, so it cannot go stale.
+       */
+      project(lng, lat) {
+        const key = `${lng},${lat}`;
+        let point = projectionCache.get(key);
+        if (point === undefined) {
+          point = proj([lng, lat]);
+          if (!point || !Number.isFinite(point[0])) point = null;
+          projectionCache.set(key, point);
+        }
+        if (!point) return null;
+        const t = transformRef.current;
+        return [t.applyX(point[0]), t.applyY(point[1])];
+      },
+      size() {
+        return { width: size.w, height: size.h };
+      },
+      onViewChange(callback) {
+        watchersRef.current.add(callback);
+        return () => watchersRef.current.delete(callback);
+      }
+    };
+  }, [apiRef, size, pal, proj, path, borderColor, focusOutline, selectionPath, spherePath, bordersPath, graticulePath, riversPath, lakePaths, regionPaths, layers.lakes]);
+
+  /**
+   * Anything drawn over the map in HTML is positioned through the projection,
+   * so it has to be told when the projection itself changes. Without this the
+   * value labels stayed exactly where the previous projection had put them: the
+   * map moved out from under the numbers and they only caught up on the next
+   * pan.
+   *
+   * Declared after the effect above on purpose. Watchers project through
+   * `apiRef.current`, React runs effects in declaration order, and notifying
+   * first would re-place every label through the projection that is on its way
+   * out — which looks exactly like the bug it is meant to fix.
+   */
+  useEffect(() => {
+    watchersRef.current.forEach((fn) => fn());
+  }, [proj, size.w, size.h]);
+
+  return (
+    <div className={`view-canvas map-wrap ${drawing ? 'drawing' : ''}`} ref={wrapRef} style={{ background: pal.spaceBg }}>
+      <svg
+        ref={svgRef}
+        width={size.w}
+        height={size.h}
+        style={{ display: 'block', cursor: drawing ? 'crosshair' : 'grab' }}
+        onMouseLeave={() => onHover(null)}
+      >
+        <g ref={panRef} className="pan-layer">
+        <g ref={gRef} onMouseMove={handleMove} onClick={handleClick}>
+          <path d={spherePath} fill={pal.water} stroke="none" />
+          <RegionFills regionPaths={regionPaths} colorForRegion={colorForRegion} />
+          {layers.lakes && <LakeFills lakePaths={lakePaths} water={pal.water} />}
+          <RiverLines d={riversPath} water={pal.water} />
+          {graticulePath && (
+            <path d={graticulePath} fill="none" stroke={pal.graticule} data-hairline="0.7" strokeWidth="0.7"
+              pointerEvents="none" />
+          )}
+          {/* borders overlay — always the topmost geography */}
+          <g className="borders-overlay" pointerEvents="none">
+            <path d={spherePath} fill="none" stroke={pal.border} data-hairline="1.5" strokeWidth="1.5" />
+            <path d={bordersPath} fill="none" stroke={borderColor} data-hairline="0.7" strokeWidth="0.7" />
+            {focusOutline && (
+              <>
+                <path d={focusOutline} fill="none" stroke={pal.focusHalo} data-hairline="5" strokeWidth="5"
+                  strokeLinejoin="round" />
+                <path d={focusOutline} fill="none" stroke={pal.focusStroke} data-hairline="2.25" strokeWidth="2.25"
+                  strokeLinejoin="round" />
+              </>
+            )}
+            {selectionPath && (
+              <path d={selectionPath} fill="none" stroke={pal.selectedStroke} data-hairline="2" strokeWidth="2" />
+            )}
+          </g>
+        </g>
+        </g>
+        {drag && (
+          <rect
+            className="draw-rect"
+            x={Math.min(drag.x0, drag.x1)}
+            y={Math.min(drag.y0, drag.y1)}
+            width={Math.abs(drag.x1 - drag.x0)}
+            height={Math.abs(drag.y1 - drag.y0)}
+            fill={pal.focusStroke}
+            fillOpacity="0.12"
+            stroke={pal.focusStroke}
+            strokeWidth="1.5"
+            strokeDasharray="5 4"
+            pointerEvents="none"
+          />
+        )}
+      </svg>
+    </div>
+  );
+}
+
+export default memo(MapView);
+
+// Serialize the live SVG (colors are literal attributes, so it round-trips) and
+// rasterize onto a canvas the exporter can compose on top of.
+function rasterizeSVG(svgEl, size, pal, scale = 2) {
+  return new Promise((resolve, reject) => {
+    const clone = svgEl.cloneNode(true);
+    clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    clone.setAttribute('xmlns:xlink', 'http://www.w3.org/1999/xlink');
+    const bg = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    bg.setAttribute('width', '100%');
+    bg.setAttribute('height', '100%');
+    bg.setAttribute('fill', pal.spaceBg);
+    clone.insertBefore(bg, clone.firstChild);
+    const blob = new Blob([new XMLSerializer().serializeToString(clone)], { type: 'image/svg+xml' });
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = size.w * scale;
+      canvas.height = size.h * scale;
+      const ctx = canvas.getContext('2d');
+      ctx.scale(scale, scale);
+      ctx.drawImage(img, 0, 0, size.w, size.h);
+      URL.revokeObjectURL(url);
+      resolve(canvas);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('SVG rasterization failed')); };
+    img.src = url;
+  });
+}

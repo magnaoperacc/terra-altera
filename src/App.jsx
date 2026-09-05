@@ -1,0 +1,976 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import GlobeView from './GlobeView.jsx';
+import MapView, { PROJECTIONS } from './MapView.jsx';
+import { useStore, set, undo, redo, getState, loadDocument, commit, normalizeTimeline, normalizeRotation, setFocus, clearFocus, putSeries } from './store.js';
+import { loadRegions, loadRaw, labelPoint, regionCentroid } from './geo.js';
+import { clampIndex, hasTimeline, timelineExtent, timelineFrame, yearAt } from './timeline.js';
+import { codesTemplateCSV, csvToData, csvToTimeline, dataToCSV, isTimelineCSV, timelineTemplateCSV } from './parsers.js';
+import { buildShareUrl, decodeState } from './share.js';
+import { getMapPalette } from './palette.js';
+import { dimOutsideFocus, focusForBox, focusMembership, isBoxFocus, normalizeFocus, resolveFocus } from './focus.js';
+import { buildColorModel, defaultChoropleth } from './choropleth.js';
+import {
+  SearchBox, RegionPanel, Tooltip, TimelinePanel, ThemeSwitch, SharePanel, HistoryButtons, Toast,
+  download, downloadBlob, DataPanel, ChoroplethPanel, Legend, AppearancePanel, ValueLabels,
+  WorkPanel, WorkNav, ExplorePanel, Onboarding, FocusBar, FieldSwitch, NumbersPanel
+} from './ui.jsx';
+import { ResponsiveBrand } from './site/Brand.jsx';
+import { SiteLink } from './site/SiteChrome.jsx';
+import { consumeExample, exampleDataset, EXAMPLE_CHOROPLETH } from './example.js';
+import { GIF_MAX_WIDTH, composeFrame, createGIFWriter, canvasToDataURL, labelFont, loadImage, readChrome, EXPORT_FORMATS } from './exporter.js';
+import { frameLabels, placeLabels } from './labels.js';
+import logoMarkLight from './assets/logo-mark-light.svg';
+import logoMarkDark from './assets/logo-mark-dark.svg';
+
+function detectWebGL() {
+  try {
+    const c = document.createElement('canvas');
+    return !!(c.getContext('webgl2') || c.getContext('webgl'));
+  } catch { return false; }
+}
+
+export default function App() {
+  const s = useStore((x) => x);
+  const [regions, setRegions] = useState([]);
+  const [rivers, setRivers] = useState(null);
+  const [lakes, setLakes] = useState(null);
+  const [hover, setHover] = useState(null);
+  const [toast, setToast] = useState('');
+  const [loading, setLoading] = useState(true);
+  // An ordinary visit opens on View, which is where the map is set up.
+  //
+  // Two exceptions. A link arrives already composed — its sharer chose the
+  // view, and `applyPayload` decides what (if anything) should be open. And a
+  // first visit belongs to the welcome card, which asks a bigger question than
+  // any panel answers; View opens once that is out of the way.
+  const [panel, setPanel] = useState(() => {
+    if (typeof location !== 'undefined' && /^#d=/.test(location.hash)) return null;
+    return getState().onboarded ? 'explore' : null;
+  });
+  const [jsonDraft, setJsonDraft] = useState('');
+  const [jsonError, setJsonError] = useState('');
+  const [exporting, setExporting] = useState('');
+  const [exportProgress, setExportProgress] = useState(null);
+  const [exportOptions, setExportOptions] = useState({
+    format: 'png', legend: true, caption: true, scale: 2,
+    // GIF-only. `seconds` is null until the user overrides it, so the export
+    // follows whatever the timeline is set to play at unless they say otherwise.
+    gifSeconds: null, gifSpin: 0, highlight: true
+  });
+  const [exampleBusy, setExampleBusy] = useState(false);
+  const [shareOptions, setShareOptions] = useState({ viewOnly: false, interactiveTimeline: true });
+  const [drawing, setDrawing] = useState(false);
+  const globeApi = useRef(null);
+  const mapApi = useRef(null);
+  const importRef = useRef(null);
+  const labelPlacement = useRef([]);
+  const importMode = useRef('auto');
+
+  const [acceptTypes, setAcceptTypes] = useState('.json,.csv');
+  const pickFile = (mode) => {
+    importMode.current = mode;
+    // Narrowed for the JSON entry point so the picker does not offer CSVs it
+    // will not read as JSON.
+    setAcceptTypes(mode === 'json' ? '.json' : '.json,.csv');
+    // The attribute has to be on the element before it opens.
+    requestAnimationFrame(() => importRef.current?.click());
+  };
+
+  // The timer is held in a ref and cleared on unmount. It used to be stashed on
+  // the callback itself, which meant the last one always outlived the component
+  // and fired setState into nothing.
+  const toastTimer = useRef(0);
+  const say = useCallback((msg) => {
+    setToast(msg);
+    clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(''), 3500);
+  }, []);
+  useEffect(() => () => clearTimeout(toastTimer.current), []);
+
+  // --- startup: WebGL check + share-link hash ---------------------------------
+  useEffect(() => {
+    const webglOk = detectWebGL();
+    const patch = { webglOk };
+    if (!webglOk) { patch.view = 'map'; }
+    set(patch);
+    if (!webglOk) say('WebGL unavailable — using the 2D map.');
+
+    // Pasting a share link into an already-open tab only changes the hash, so
+    // the load has to be driven by hashchange as well as by first paint.
+    let lastHash = '';
+    const openFromHash = (announce) => {
+      const match = location.hash.match(/^#d=(.+)$/);
+      if (!match || match[1] === lastHash) return;
+      lastHash = match[1];
+      decodeState(match[1])
+        .then((p) => { applyPayload(p); if (announce) say('Loaded visualization from share link.'); })
+        .catch((e) => say(`Could not open that link — ${e.message}.`));
+    };
+    openFromHash(true);
+    const onHash = () => openFromHash(true);
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+
+  // Theme and favicon are applied for every route by `useThemeSync` in Root.
+
+  // --- dataset loading ---------------------------------------------------------
+  useEffect(() => {
+    let dead = false;
+    setLoading(true);
+    loadRegions(s.detail)
+      .then((r) => { if (!dead) { setRegions(r); setLoading(false); } })
+      .catch((e) => { if (!dead) { setLoading(false); say(`Failed to load map data: ${e.message}`); } });
+    return () => { dead = true; };
+  }, [s.detail]);
+
+  useEffect(() => {
+    if (s.layers.rivers && !rivers) loadRaw('rivers').then(setRivers).catch(() => say('Failed to load rivers layer.'));
+  }, [s.layers.rivers]);
+  useEffect(() => {
+    if (s.layers.lakes && !lakes) loadRaw('lakes').then(setLakes).catch(() => say('Failed to load lakes layer.'));
+  }, [s.layers.lakes]);
+
+  // --- keyboard undo/redo --------------------------------------------------------
+  useEffect(() => {
+    const onKey = (e) => {
+      const mod = e.metaKey || e.ctrlKey;
+      if (!mod || e.key.toLowerCase() !== 'z') return;
+      const tag = document.activeElement?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      e.preventDefault();
+      e.shiftKey ? redo() : undo();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const regionsByKey = useMemo(() => new Map(regions.map((r) => [r.key, r])), [regions]);
+  const selected = s.selection ? regionsByKey.get(s.selection) : null;
+
+  const pal = useMemo(() => getMapPalette(s.theme, s.mapColors), [s.theme, s.mapColors]);
+
+  // A focus set at the other detail level is kept but cannot be drawn: its key
+  // comes from a different Natural Earth file. Switching back restores it.
+  const focused = useMemo(
+    () => resolveFocus(s.focus, regionsByKey, s.detail),
+    [s.focus, regionsByKey, s.detail]
+  );
+  const focusKey = focused ? focused.key : null;
+  const focusBox = isBoxFocus(s.focus) ? s.focus : null;
+
+  // Which regions the focus covers. One key for a region focus; for a drawn
+  // area, every region whose label point falls inside it — computed once per
+  // box rather than per repaint.
+  const isFocused = useMemo(
+    () => focusMembership(focusBox || focused, regions, (r) => labelPoint(r.feature)),
+    [focusBox, focused, regions]
+  );
+
+  // The timeline is not a second colouring path: the active year is folded into
+  // the ordinary region data and everything downstream is unchanged.
+  const frameData = useMemo(
+    () => timelineFrame(s.data, s.timeline, s.frameIndex),
+    [s.data, s.timeline, s.frameIndex]
+  );
+  // Locking the scale keeps the ramp fitted to every year at once, so a frame
+  // change shows the data moving rather than the legend rescaling under it.
+  const frameChoropleth = useMemo(() => {
+    if (!hasTimeline(s.timeline) || s.timeline.lockScale === false) return s.choropleth;
+    if (s.choropleth.field !== (s.timeline.label || 'Value')) return s.choropleth;
+    const extent = timelineExtent(s.timeline);
+    if (!extent) return s.choropleth;
+    return {
+      ...s.choropleth,
+      min: s.choropleth.min ?? extent.min,
+      max: s.choropleth.max ?? extent.max
+    };
+  }, [s.choropleth, s.timeline]);
+
+  const colorModel = useMemo(
+    () => buildColorModel(frameData, frameChoropleth, getMapPalette(s.theme, s.mapColors)),
+    [frameData, frameChoropleth, s.theme, s.mapColors]
+  );
+  // The export loop advances the frame and reads the model back on the next
+  // commit; a value captured in the loop's own closure would be the first
+  // year's colours for every frame.
+  const colorModelRef = useRef(colorModel);
+  colorModelRef.current = colorModel;
+
+  /**
+   * The focus treatment is a wrapper around the one colour function, never a
+   * second colouring path: the choropleth model, manual overrides and the
+   * timeline all still decide what a region *is*, and this only decides how far
+   * back the ones outside the focus sit. Both views and the GIF renderer take
+   * the wrapped function, so they cannot disagree.
+   */
+  const focusColor = useMemo(
+    () => dimOutsideFocus(colorModel.color, isFocused, pal),
+    [colorModel.color, isFocused, pal]
+  );
+  const focusRef = useRef(isFocused);
+  focusRef.current = isFocused;
+
+  /**
+   * The colour model for one frame, computed directly rather than read back
+   * from the render. The export loop used to advance `frameIndex` and then wait
+   * two animation frames for React to commit before it could capture; that is
+   * 33 ms of pure waiting per year at 60 Hz, and unbounded when the tab is
+   * throttled. Colouring is a pure function of (data, choropleth, palette), so
+   * the loop can just ask for it.
+   */
+  const modelForFrame = (index) => {
+    const st = getState();
+    let choro = st.choropleth;
+    if (hasTimeline(st.timeline) && st.timeline.lockScale !== false
+      && st.choropleth.field === (st.timeline.label || 'Value')) {
+      const extent = timelineExtent(st.timeline);
+      if (extent) choro = { ...choro, min: choro.min ?? extent.min, max: choro.max ?? extent.max };
+    }
+    return buildColorModel(timelineFrame(st.data, st.timeline, index), choro, getMapPalette(st.theme, st.mapColors));
+  };
+
+  // Field metadata is derived from the current frame, so with a locked scale the
+  // panel would report this year's extremes while the legend showed every
+  // year's. Show the range that is actually colouring the map.
+  const panelFields = useMemo(() => {
+    if (frameChoropleth === s.choropleth) return colorModel.fields;
+    const label = s.timeline.label || 'Value';
+    return colorModel.fields.map((f) => (f.field === label && f.kind === 'numeric'
+      ? { ...f, min: frameChoropleth.min, max: frameChoropleth.max, allYears: true }
+      : f));
+  }, [colorModel.fields, frameChoropleth, s.choropleth, s.timeline.label]);
+
+  useEffect(() => {
+    if (!colorModel.fields.length) return;
+    if (!colorModel.fields.some((f) => f.field === s.choropleth.field)) {
+      set({ choropleth: defaultChoropleth(frameData, s.choropleth) });
+    }
+  }, [frameData, colorModel.fields, s.choropleth.field]);
+
+  // Keep the scrubber inside the loaded range when a new CSV shortens it.
+  useEffect(() => {
+    const i = clampIndex(s.timeline, s.frameIndex);
+    if (i !== s.frameIndex) set({ frameIndex: i });
+  }, [s.timeline, s.frameIndex]);
+
+  // Every region with a value for this year, as a positioned label. The rows
+  // themselves are built in `labels.js`, so the overlay and an exported
+  // animation frame ask the same function for the same year's numbers.
+  const valueLabels = useMemo(() => {
+    if (!s.timeline.showValues) return [];
+    return frameLabels(frameData, s.choropleth, regions, {
+      compact: s.timeline.compactValues !== false,
+      pointFor: (region) => labelPoint(region.feature)
+    });
+  }, [s.timeline.showValues, s.timeline.compactValues, frameData, regions, s.choropleth]);
+
+  // "Try an example dataset" from the landing page, and the same action from
+  // the first-visit card.
+  const applyExample = useCallback(() => {
+    const rows = getState().detail === 'countries' ? regions : regions;
+    if (!rows.length) { say('Map data is still loading — try again in a moment.'); return; }
+    commit({ data: exampleDataset(rows), choropleth: { ...getState().choropleth, ...EXAMPLE_CHOROPLETH } });
+    set({ onboarded: true });
+    say(`Example dataset loaded — land area for ${rows.length} regions.`);
+  }, [regions, say]);
+
+  useEffect(() => {
+    if (!regions.length) return;
+    if (consumeExample()) applyExample();
+  }, [regions, applyExample]);
+
+  /**
+   * View-only is only a lock on this session's controls. Copying drops the lock
+   * and the sharer's metadata so the result is an ordinary local project, and
+   * clears the share payload from the URL so a reload does not re-lock it.
+   */
+  const makeEditableCopy = () => {
+    set({ viewOnly: false, staticTimeline: false, shareMeta: null, onboarded: true });
+    history.replaceState(null, '', location.pathname + location.search);
+    say('Editable copy created — it is yours now, saved in this browser.');
+  };
+
+  const onSelect = useCallback((key) => set({ selection: key }), []);
+  const onHover = useCallback((h) => setHover(h), []);
+
+  // Stable props keep the memoized views out of every hover-driven re-render;
+  // with the province dataset that is the difference between a repaint of
+  // 4,599 paths per mouse move and none at all.
+  const viewProps = useMemo(
+    () => ({ regions, rivers, lakes, onSelect, onHover, colorForRegion: focusColor, focusKey, focusBox }),
+    [regions, rivers, lakes, onSelect, onHover, focusColor, focusKey, focusBox]
+  );
+
+  const onSearchPick = (r) => {
+    set({ selection: r.key });
+    if (getState().view === 'globe') {
+      const [lng, lat] = regionCentroid(r);
+      window.dispatchEvent(new CustomEvent('idg-fly', { detail: { lat, lng } }));
+    }
+  };
+
+  // --- area of focus ---------------------------------------------------------
+  // Both views expose the same `fitFeature`, so framing the focus is one call
+  // against whichever one is showing rather than two code paths.
+  const activeApi = () => (s.view === 'globe' ? globeApi.current : mapApi.current);
+
+  const fitFocus = useCallback((target, animate = true) => {
+    const api = s.view === 'globe' ? globeApi.current : mapApi.current;
+    if (!target) return false;
+    // A region frames its geometry; a drawn area frames itself.
+    return !!api?.fitFeature?.(target.kind === 'box' ? target : target.feature, { animate });
+  }, [s.view]);
+
+  const applyFocus = (region) => {
+    if (!region) return;
+    setFocus(region, getState().detail);
+    // A globe that keeps spinning drags the area straight back out of frame —
+    // and OrbitControls' auto-rotation overrides the flight while it runs — so
+    // focusing stops it. The checkbox reflects the change; clearing the focus
+    // does not switch it back on behind the user's back.
+    if (getState().rotationsPerMinute > 0) set({ rotationsPerMinute: 0 });
+    say(`Focused on ${region.name}. The rest of the map is dimmed behind it.`);
+  };
+
+  const dropFocus = () => {
+    if (!getState().focus) return;
+    clearFocus();
+    setDrawing(false);
+    say('Focus cleared.');
+  };
+
+  /**
+   * Drawing an area is a 2D-map gesture: a rectangle in lng/lat has an obvious
+   * meaning on a projection and none at all on a sphere you are orbiting, so
+   * arming it switches to the map rather than offering a gesture that cannot be
+   * made. The resulting box then applies to both views.
+   */
+  const startDrawing = () => {
+    if (getState().view !== 'map') {
+      set({ view: 'map' });
+      say('Switched to the 2D map — drag a rectangle to set the area.');
+    } else {
+      say('Drag a rectangle on the map to set the area.');
+    }
+    setDrawing(true);
+  };
+
+  // Drawing is a map gesture; leaving the map disarms it rather than leaving a
+  // crosshair cursor waiting on a view that cannot honour it.
+  useEffect(() => {
+    if (s.view !== 'map' && drawing) setDrawing(false);
+  }, [s.view, drawing]);
+
+  const finishDrawing = useCallback((box) => {
+    setDrawing(false);
+    if (!box) return;
+    const focus = focusForBox(box);
+    if (!focus) { say('That area was too small to use.'); return; }
+    set({ focus });
+    if (getState().rotationsPerMinute > 0) set({ rotationsPerMinute: 0 });
+    say(`Focused on the drawn area — ${focus.name}.`);
+  }, [say]);
+
+  /**
+   * Frame the focused area when it is set, when a project or link restores one,
+   * and when the view switches — the other view has never been pointed at it.
+   * The token stops a re-render from re-flying a view that is already there.
+   */
+  const fitToken = useRef('');
+  useEffect(() => {
+    const target = focusBox || focused;
+    if (!target) { fitToken.current = ''; return; }
+    const token = `${focusBox ? `box:${focusBox.west},${focusBox.south},${focusBox.east},${focusBox.north}` : focused.key}|${s.view}`;
+    if (fitToken.current === token) return;
+    fitToken.current = token;
+    // A beat of slack: a view that has just been switched to, or has just
+    // received a new dataset, has not measured itself yet. Scheduled on both a
+    // frame and a timer because a share link opened in a background tab gets no
+    // frames at all, and would otherwise never be framed on its own focus.
+    let done = false;
+    const run = () => { if (done) return; done = true; fitFocus(target); };
+    const frame = requestAnimationFrame(run);
+    const timer = setTimeout(run, 60);
+    return () => { cancelAnimationFrame(frame); clearTimeout(timer); };
+  }, [focused, focusBox, s.view, fitFocus]);
+
+  // --- share links -----------------------------------------------------------------
+  const copyShareLink = async () => {
+    try {
+      const url = await buildShareUrl(getState(), {
+        viewOnly: shareOptions.viewOnly,
+        meta: shareOptions.viewOnly ? getState().shareMeta : null,
+        interactiveTimeline: shareOptions.interactiveTimeline !== false
+      });
+      await navigator.clipboard.writeText(url);
+      say(`${shareOptions.viewOnly ? 'View-only link' : 'Share link'} copied (${(url.length / 1024).toFixed(1)} KB).`);
+    } catch (e) { say(`Share failed: ${e.message}`); }
+  };
+
+  function applyPayload(p) {
+    const timeline = normalizeTimeline(p.timeline);
+    const themePreference = ['system', 'light', 'dark'].includes(p.themePreference)
+      ? p.themePreference
+      : ['light', 'dark'].includes(p.theme) ? p.theme : 'system';
+    loadDocument(
+      {
+        data: p.data || {}, timeline,
+        choropleth: { ...getState().choropleth, ...(p.choropleth || {}) }
+      },
+      {
+        projection: PROJECTIONS[p.projection] ? p.projection : 'naturalEarth',
+        themePreference,
+        theme: themePreference === 'system'
+          ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+          : themePreference,
+        layers: { rivers: false, lakes: true, graticule: false, ...p.layers },
+        mapColors: { water: null, land: null, border: null, ...(p.mapColors || {}) },
+        detail: p.detail === 'provinces' ? 'provinces' : 'countries',
+        view: p.view === 'map' || !getState().webglOk ? 'map' : 'globe',
+        rotationsPerMinute: normalizeRotation(p),
+        viewOnly: !!p.viewOnly,
+        shareMeta: p.meta && typeof p.meta === 'object' ? p.meta : null,
+        // Older payloads carry no focus and decode to none, which is what they
+        // have always shown.
+        focus: normalizeFocus(p.focus),
+        onboarded: true,
+        selection: null,
+        // The sharer's year, clamped to the timeline that actually arrived.
+        // Absent on older links, where it is 0 — their historical behaviour.
+        frameIndex: clampIndex(timeline, Number(p.frameIndex) || 0),
+        // Playback is never inherited: a link that started animating by itself
+        // would ignore the recipient's reduced-motion preference.
+        playing: false,
+        // A view-only link may hand over the year without the controls. It is
+        // a presentation choice, like view-only itself, so it is view state and
+        // is never persisted into the recipient's own project.
+        staticTimeline: !!p.staticTimeline && !!p.viewOnly
+      }
+    );
+    // A shared visualization built on a timeline is a timeline, so open the
+    // dock with it rather than leaving the recipient to find it — unless the
+    // sharer chose to hand over the year without the controls.
+    setPanel(hasTimeline(timeline) && !p.staticTimeline ? 'timeline' : null);
+  }
+
+  // --- import / export ----------------------------------------------------------------
+  const missedNote = (missed) =>
+    missed.length ? `, ${missed.length} not found (${missed.slice(0, 3).join(', ')}…)` : '';
+
+  /**
+   * `mode` decides what a second CSV means, because both readings are right in
+   * different moments and guessing produced the worst of both: re-importing a
+   * corrected file whose header cell happened to be blank left the original
+   * behind under its old name, and the switcher then offered two measures for
+   * one dataset.
+   *
+   * So the buttons say which they are. "Replace" drops the series on screen
+   * first; "Add" keeps everything. A file whose name matches an existing series
+   * overwrites that one either way, since they are the same measure.
+   */
+  const importTimelineCSV = (text, mode = 'add', source = { kind: 'paste', name: '' }) => {
+    const { label, years, values, matched, missed } = csvToTimeline(text, regions);
+    if (!matched) throw new Error('No region in the first column matched a code or name.');
+    const current = getState().timeline;
+    const base = mode === 'replace' && current.series?.[current.label] && current.label !== label
+      ? { ...current, series: Object.fromEntries(Object.entries(current.series).filter(([k]) => k !== current.label)) }
+      : current;
+    commit({
+      timeline: putSeries(base, label, years, values),
+      // Point the colouring at the imported series so a fresh import is visible
+      // immediately, exactly as a plain CSV import would be.
+      choropleth: { ...getState().choropleth, field: label, kind: 'numeric', min: null, max: null }
+    });
+    set({
+      playing: false,
+      frameIndex: 0,
+      sources: { ...getState().sources, series: { ...getState().sources.series, [label]: source } }
+    });
+    setPanel('timeline');
+    say(`Timeline imported: ${matched} regions across ${years.length} years (${years[0]}–${years[years.length - 1]})${missedNote(missed)}.`);
+  };
+
+  const onImportFile = async (file, mode = 'auto') => {
+    try {
+      // Read once into a local, and never keep the File itself: holding the
+      // handle keeps the whole picked file alive, and the <input> is reset
+      // below so the browser can release it as soon as this returns.
+      const text = await file.text();
+      const source = { kind: 'file', name: file.name };
+      const isJSON = !file.name.toLowerCase().endsWith('.csv') && text.trimStart().startsWith('{');
+      if (isJSON) { loadJSONString(text, source); return; }
+      if (mode === 'timeline' || mode === 'timeline-replace' || (mode === 'auto' && isTimelineCSV(text))) {
+        importTimelineCSV(text, mode === 'timeline-replace' ? 'replace' : 'add', source);
+        return;
+      }
+      const { patch, matched, missed } = csvToData(text, regions);
+      commit({ data: { ...getState().data, ...patch } });
+      set({ sources: { ...getState().sources, data: source } });
+      say(`CSV imported: ${matched} regions matched${missedNote(missed)}.`);
+    } catch (e) { say(`Import failed: ${e.message}`); }
+  };
+
+  /**
+   * Unload one of the rows the data panel lists.
+   *
+   * Everything goes through the state the importers write to, so removing a row
+   * removes the data itself — the map recolours, the legend drops, and the
+   * switcher stops offering it — rather than hiding a label over data that is
+   * still there.
+   */
+  const deleteLoaded = (id) => {
+    const st = getState();
+    if (id === 'data') {
+      commit({ data: {} });
+      set({ sources: { ...st.sources, data: null } });
+      say('Region data removed.');
+      return;
+    }
+    const name = id.startsWith('series:') ? id.slice(7) : null;
+    if (!name || !st.timeline.series?.[name]) return;
+    const series = { ...st.timeline.series };
+    delete series[name];
+    const next = Object.keys(series)[0];
+    const sources = { ...st.sources, series: { ...st.sources.series } };
+    delete sources.series[name];
+    commit({
+      timeline: next
+        ? { ...st.timeline, series, label: next, years: series[next].years, values: series[next].values }
+        : { ...st.timeline, series, years: [], values: {} }
+    });
+    set({ sources, frameIndex: 0, playing: false });
+    say(`Removed ${name}.`);
+  };
+
+  /**
+   * Returns true when the text actually loaded, so the panel knows whether to
+   * put its editor away or leave the text there to be corrected.
+   */
+  const loadJSONString = (text, source = { kind: 'paste', name: '' }) => {
+    let j;
+    try { j = JSON.parse(text); } catch (e) { setJsonError(`That is not valid JSON — ${e.message}`); return false; }
+    try {
+      if (j.v || j.data || j.timeline || j.choropleth) applyPayload({ v: 1, ...j });
+      else commit({ data: j });
+      set({ sources: { ...getState().sources, data: source } });
+      setJsonError('');
+      setJsonDraft('');
+      say('JSON imported.');
+      return true;
+    } catch (e) { setJsonError(`That JSON could not be loaded — ${e.message}`); return false; }
+  };
+
+  const exportJSON = () => {
+    const st = getState();
+    const doc = {
+      v: 1, data: st.data, timeline: st.timeline, projection: st.projection,
+      choropleth: st.choropleth, theme: st.theme, themePreference: st.themePreference,
+      layers: st.layers, mapColors: st.mapColors,
+      detail: st.detail, view: st.view, rotationsPerMinute: st.rotationsPerMinute,
+      focus: st.focus
+    };
+    download('carta-datum.json', JSON.stringify(doc, null, 2), 'application/json');
+  };
+
+  const exportCSV = () => download('carta-datum.csv', dataToCSV(getState().data, regions), 'text/csv');
+
+  // Templates list every code the importer accepts for a dataset, so a user can
+  // fill one in without guessing at spellings. The dataset is fetched on demand
+  // and cached by geo.js, so asking for subnational codes while viewing
+  // countries does not disturb the current view.
+  const downloadExample = async (detail, shape) => {
+    setExampleBusy(true);
+    try {
+      const rows = detail === s.detail ? regions : await loadRegions(detail);
+      const scope = detail === 'provinces' ? 'subnational' : 'national';
+      if (shape === 'timeline') {
+        const thisYear = new Date().getFullYear();
+        const years = Array.from({ length: 11 }, (_, i) => String(thisYear - 10 + i));
+        download(`example-${scope}-by-year.csv`, timelineTemplateCSV(rows, detail, years), 'text/csv');
+      } else {
+        download(`example-${scope}-codes.csv`, codesTemplateCSV(rows, detail), 'text/csv');
+      }
+      say(`Example CSV downloaded — ${rows.length} ${scope} codes.`);
+    } catch (e) {
+      say(`Could not build the example CSV: ${e.message}`);
+    } finally { setExampleBusy(false); }
+  };
+
+  // --- image export -------------------------------------------------------------------
+  // Both views hand back a plain canvas; everything drawn on top of it lives in
+  // exporter.js so a PNG and one frame of a GIF are composed by the same code.
+  const captureView = (pixelRatio) => activeApi().captureCanvas(pixelRatio);
+
+  /**
+   * Where this frame's numbers go, laid out against the live view.
+   *
+   * Not read back off the on-screen overlay: a frame of an animation is a year
+   * the view is not showing — the 2D fast path deliberately never advances it —
+   * so the overlay's numbers belonged to whatever year the user had scrubbed
+   * to, and stayed there for the whole GIF while the colours moved underneath.
+   * Text is measured against a canvas in the same face the export draws in,
+   * since there is no DOM node to measure for a year that is not on screen.
+   */
+  const labelMeasure = useRef(null);
+  const labelsForFrame = (index) => {
+    const st = getState();
+    if (!st.timeline.showValues) return [];
+    const api = activeApi();
+    if (!api?.project) return [];
+    if (!labelMeasure.current) {
+      const ctx = document.createElement('canvas').getContext('2d');
+      ctx.font = labelFont();
+      labelMeasure.current = ctx;
+    }
+    const ctx = labelMeasure.current;
+    const rows = frameLabels(timelineFrame(st.data, st.timeline, index), st.choropleth, regions, {
+      compact: st.timeline.compactValues !== false,
+      pointFor: (region) => labelPoint(region.feature)
+    });
+    const { width, height } = api.size();
+    return placeLabels(rows, {
+      project: (lng, lat) => api.project(lng, lat),
+      width,
+      height,
+      // The same padding `ValueLabels` adds around a measured DOM box.
+      measure: (label) => ({ w: ctx.measureText(label.text).width + 6, h: 17 })
+    });
+  };
+
+  const composeCurrentFrame = async ({ pixelRatio = 1, maxWidth, frameIndex, renderer, model: given, highlight = true, labels } = {}) => {
+    const st = getState();
+    const model = given || colorModelRef.current;
+    // The replay renderer is handed the wrapped colour function, not the raw
+    // model, so an exported frame dims exactly what the screen dims — unless
+    // the export was asked to leave the highlight out, in which case it gets
+    // the plain model and every region keeps its own colour.
+    const source = renderer
+      ? renderer.draw(highlight
+        ? dimOutsideFocus(model.color, focusRef.current, getMapPalette(st.theme, st.mapColors))
+        : model.color)
+      : await captureView(pixelRatio);
+    return composeFrame({
+      source,
+      background: getMapPalette(st.theme, st.mapColors).spaceBg,
+      chrome: readChrome(),
+      legend: exportOptions.legend ? model.legend : null,
+      caption: exportOptions.caption && hasTimeline(st.timeline)
+        ? yearAt(st.timeline, frameIndex ?? st.frameIndex)
+        : null,
+      logo: await loadImage(st.theme === 'dark' ? logoMarkDark : logoMarkLight),
+      labels: labels || labelPlacement.current,
+      viewWidth: activeApi()?.size().width,
+      maxWidth
+    });
+  };
+
+  // Let React commit the new frame and both renderers repaint before reading
+  // the canvas back; one frame is not always enough for the WebGL layer.
+  const settle = () => new Promise((resolve) => {
+    let done = false;
+    const finish = () => { if (!done) { done = true; resolve(); } };
+    requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(finish, 0)));
+    // A hidden or backgrounded tab may not paint for seconds at a time. Without
+    // a ceiling the export loop parks inside this promise, which also means it
+    // never reaches its own cancellation check — pressing Cancel did nothing.
+    setTimeout(finish, 250);
+  });
+
+  // One export at a time: two concurrent runs would both drive frameIndex and
+  // interleave their frames into each other's encoders.
+  const exportRun = useRef(null);
+
+  const cancelExport = () => {
+    if (exportRun.current) exportRun.current.cancelled = true;
+  };
+
+  const exportImage = async () => {
+    if (exportRun.current) return;
+    const spec = EXPORT_FORMATS.find((f) => f.id === exportOptions.format) || EXPORT_FORMATS[0];
+    const stamp = new Date().toISOString().slice(0, 10);
+    const run = { cancelled: false };
+    exportRun.current = run;
+    // The globe and the SVG rasterizer both capture whatever is on screen, so
+    // the only way to leave the highlight out of those is to take it off the
+    // screen for the duration and put it back afterwards.
+    const suppressed = exportOptions.highlight === false ? getState().focus : null;
+    if (suppressed) set({ focus: null });
+    try {
+      if (exportOptions.format === 'gif') {
+        const timeline = getState().timeline;
+        if (!hasTimeline(timeline)) throw new Error('Import a timeline CSV first.');
+        const restore = getState().frameIndex;
+        const wasPlaying = getState().playing;
+        set({ playing: false });
+        const seconds = exportOptions.gifSeconds ?? timeline.secondsPerFrame;
+        const highlight = exportOptions.highlight !== false;
+        // Degrees of longitude the globe turns between frames. The 2D map has no
+        // camera to turn, and the replay renderer draws from cached geometry, so
+        // spin only applies to a globe export — and asking for it means giving
+        // up the fast path, because each frame is now a different view.
+        const spin = s.view === 'globe' ? Number(exportOptions.gifSpin) || 0 : 0;
+        const writer = createGIFWriter({ delayMs: Math.round(seconds * 1000) });
+        // The 2D map can replay a timeline from cached geometry instead of
+        // re-rasterizing the whole SVG once per year; see MapView.frameRenderer.
+        const fast = s.view === 'map'
+          ? mapApi.current.frameRenderer?.({ maxWidth: GIF_MAX_WIDTH, focus: highlight })
+          : null;
+        const startView = spin ? globeApi.current?.pointOfView?.() : null;
+        const started = performance.now();
+        try {
+          for (let i = 0; i < timeline.years.length; i++) {
+            if (run.cancelled) break;
+            setExportProgress({ done: i, total: timeline.years.length, year: timeline.years[i] });
+            setExporting(`Rendering ${timeline.years[i]}…`);
+            if (fast) {
+              // The on-screen map is deliberately not advanced here. Nothing in
+              // this path reads it — the frame is rendered from cached geometry
+              // and a directly computed colour model — and re-rendering the live
+              // view once per year was, after the capture itself, the largest
+              // remaining cost. Progress is reported instead.
+              //
+              // Yield as a microtask most frames and give the event loop a real
+              // turn only every few, so progress still paints and Cancel still
+              // responds. A setTimeout per frame is clamped to a second or more
+              // in a backgrounded tab, which made a fast export look slow purely
+              // because the user had switched away from it.
+              if (i % 5 === 0) await new Promise((resolve) => setTimeout(resolve, 0));
+              else await Promise.resolve();
+              writer.add(await composeCurrentFrame({
+                maxWidth: GIF_MAX_WIDTH, frameIndex: i, renderer: fast, model: modelForFrame(i), highlight,
+                labels: labelsForFrame(i)
+              }));
+            } else {
+              set({ frameIndex: i });
+              if (spin && startView) {
+                // Turned instantly, not tweened: the frame is captured straight
+                // after, and a tween would still be part-way there.
+                globeApi.current.flyTo({ ...startView, lng: startView.lng + spin * i }, 0);
+              }
+              await settle();
+              // Laid out after the camera has moved, so a spinning export puts
+              // each number where its region actually is in that frame.
+              writer.add(await composeCurrentFrame({
+                maxWidth: GIF_MAX_WIDTH, frameIndex: i, highlight, labels: labelsForFrame(i)
+              }));
+            }
+          }
+          if (run.cancelled) { say('Export cancelled.'); return; }
+          setExporting('Encoding GIF…');
+          setExportProgress({ done: timeline.years.length, total: timeline.years.length });
+          const blob = writer.finish();
+          const seconds = (performance.now() - started) / 1000;
+          downloadBlob(`carta-datum-${stamp}.gif`, blob);
+          say(`GIF exported — ${writer.frames} frames, ${(blob.size / 1048576).toFixed(1)} MB, ${seconds.toFixed(1)}s.`);
+        } finally {
+          fast?.dispose();
+          if (startView) globeApi.current?.flyTo?.(startView, 0);
+          set({ frameIndex: restore, playing: wasPlaying });
+        }
+        return;
+      }
+      setExporting('Rendering…');
+      await settle();
+      const canvas = await composeCurrentFrame({ pixelRatio: exportOptions.scale, highlight: exportOptions.highlight !== false });
+      if (run.cancelled) { say('Export cancelled.'); return; }
+      download(`carta-datum-${s.view}-${stamp}.${spec.extension}`, canvasToDataURL(canvas, spec.id));
+      say(`${spec.label} exported at ${canvas.width}×${canvas.height}.`);
+    } catch (e) {
+      say(`Export failed: ${e.message}`);
+    } finally {
+      if (suppressed) set({ focus: suppressed });
+      exportRun.current = null;
+      setExporting('');
+      setExportProgress(null);
+    }
+  };
+
+  const navItems = [
+    { id: 'explore', label: 'View', icon: '🌐', hint: 'View, projection, detail, and layers' },
+    { id: 'data', label: 'Data', icon: '⇅', hint: 'Import and export datasets' },
+    { id: 'style', label: 'Style', icon: '🎨', hint: 'Color by data and base map colors' },
+    { id: 'timeline', label: 'Timeline', icon: '⏱', hint: 'Play a measure year by year' },
+    { id: 'export', label: 'Share', icon: '↗', hint: 'Share links, image export, and data files' }
+  ];
+  // A view-only visitor may look, search, run the timeline, and take an image.
+  // Data and Style are the edit surfaces, so they are not offered at all.
+  const allowed = s.staticTimeline ? ['explore', 'export'] : ['explore', 'timeline', 'export'];
+  const editable = navItems.filter((item) => !s.viewOnly || allowed.includes(item.id));
+
+  const panelTitles = {
+    explore: ['View', 'How the world is drawn, and where the map is looking.'],
+    data: ['Import & export', 'Paste a dataset object or a full exported state.'],
+    style: ['Style', 'Manual region colors remain explicit overrides.'],
+    export: ['Share', 'A link carries the whole visualization; an export carries the view.']
+  };
+
+  return (
+    <div className={`app ${s.viewOnly ? 'view-only' : ''}`}>
+      <header className="topbar">
+        <SiteLink to="/" className="brand-block" aria-label="Carta Datum home">
+          <ResponsiveBrand />
+        </SiteLink>
+
+        <WorkNav items={editable} active={panel} onPick={setPanel} className="work-nav-top" />
+
+        <div className="topbar-tail">
+          <SearchBox regions={regions} onPick={onSearchPick} />
+          {!s.viewOnly && <HistoryButtons />}
+          <ThemeSwitch />
+        </div>
+      </header>
+
+      {s.viewOnly && (
+        <div className="view-only-bar" role="status">
+          <span className="cu-label">View only</span>
+          <span className="dim small">
+            {s.shareMeta?.title ? <strong>{s.shareMeta.title}</strong> : 'Shared visualization'}
+            {s.shareMeta?.author ? ` · ${s.shareMeta.author}` : ''}
+            {s.shareMeta?.date ? ` · ${s.shareMeta.date}` : ''}
+          </span>
+          {s.shareMeta?.description && <span className="dim small">{s.shareMeta.description}</span>}
+          {s.shareMeta?.source && <span className="dim small">Source: {s.shareMeta.source}</span>}
+          <button className="btn primary" onClick={makeEditableCopy}>Make an editable copy</button>
+        </div>
+      )}
+
+      <main className="stage">
+        {s.webglOk && (
+          <div className={`view-layer ${s.view === 'globe' ? 'shown' : 'hidden'}`}>
+            <GlobeView {...viewProps} apiRef={globeApi} />
+            <ValueLabels apiRef={globeApi} labels={valueLabels} active={s.view === 'globe'} placementRef={labelPlacement} onHover={onHover} />
+          </div>
+        )}
+        <div className={`view-layer ${s.view === 'map' ? 'shown' : 'hidden'}`}>
+          <MapView {...viewProps} apiRef={mapApi} drawing={drawing} onDrawn={finishDrawing} />
+          <ValueLabels apiRef={mapApi} labels={valueLabels} active={s.view === 'map'} placementRef={labelPlacement} onHover={onHover} />
+          {s.view === 'map' && (
+            <div className="zoom-controls">
+              <button className="btn" onClick={() => mapApi.current.zoomBy(1.5)} title="Zoom in" aria-label="Zoom in">＋</button>
+              <button className="btn" onClick={() => mapApi.current.zoomBy(1 / 1.5)} title="Zoom out" aria-label="Zoom out">−</button>
+              <button className="btn" onClick={() => mapApi.current.resetView()} title="Reset view" aria-label="Reset view">⟲</button>
+            </div>
+          )}
+        </div>
+
+        {loading && <div className="loading">Loading map data…</div>}
+
+        {/* The top of the stage is the one edge nothing else claims: the legend
+            owns the bottom-right, the zoom stack the bottom-left, and the
+            timeline dock the full width beneath them. */}
+        <div className="stage-chips">
+          {s.focus && <FocusBar
+            focus={s.focus}
+            region={focused}
+            regions={regions}
+            detail={s.detail}
+            onFocus={applyFocus}
+            onClear={dropFocus}
+            onDraw={startDrawing}
+            drawing={drawing}
+            onRefit={() => fitFocus(focusBox || focused)}
+            onShowDetail={() => set({ detail: s.focus.detail, selection: null })}
+          />}
+          <FieldSwitch fields={panelFields} />
+        </div>
+
+        {!s.onboarded && !s.viewOnly && (
+          <Onboarding
+            onExplore={() => { set({ onboarded: true }); setPanel('explore'); }}
+            onImport={() => { set({ onboarded: true }); setPanel('data'); }}
+            onExample={() => { set({ onboarded: true }); applyExample(); }}
+          />
+        )}
+
+        {panel && panel !== 'timeline' && (
+          <WorkPanel
+            title={panelTitles[panel][0]}
+            subtitle={panelTitles[panel][1]}
+            onClose={() => setPanel(null)}
+            hasDraft={panel === 'data' && !!jsonDraft.trim()}
+          >
+            {panel === 'explore' && <ExplorePanel
+              projections={PROJECTIONS}
+              webglOk={s.webglOk}
+              regions={regions}
+              focus={s.focus}
+              focused={focused}
+              onFocus={applyFocus}
+              onClearFocus={dropFocus}
+              onDraw={startDrawing}
+              drawing={drawing}
+              onRefit={() => fitFocus(focusBox || focused)}
+            />}
+            {panel === 'data' && <DataPanel
+              draft={jsonDraft}
+              setDraft={(text) => { setJsonDraft(text); if (jsonError) setJsonError(''); }}
+              jsonError={jsonError}
+              onLoadJSON={loadJSONString}
+              onDeleteLoaded={deleteLoaded}
+              onPickJSON={() => pickFile('json')}
+              onPickCSV={() => pickFile('auto')}
+              onExportJSON={exportJSON}
+              onExportCSV={exportCSV}
+              onExample={downloadExample}
+              exampleBusy={exampleBusy}
+            />}
+            {panel === 'style' && <>
+              <ChoroplethPanel fields={panelFields} />
+              <div className="panel-section">
+                <h3>Numbers</h3>
+                <NumbersPanel hasField={!!colorModel.active} />
+              </div>
+              <div className="panel-section">
+                <h3>Base map</h3>
+                <AppearancePanel />
+              </div>
+            </>}
+            {panel === 'export' && <SharePanel
+              onCopyLink={copyShareLink}
+              onExport={exportImage}
+              onCancelExport={cancelExport}
+              onOpenData={() => setPanel('data')}
+              exporting={exporting}
+              progress={exportProgress}
+              options={exportOptions}
+              setOptions={setExportOptions}
+              timeline={s.timeline}
+              view={s.view}
+              readOnly={s.viewOnly}
+              shareOptions={shareOptions}
+              setShareOptions={setShareOptions}
+              meta={s.shareMeta}
+              setMeta={(meta) => set({ shareMeta: meta })}
+            />}
+          </WorkPanel>
+        )}
+
+        {selected && <RegionPanel
+          region={selected}
+          onClose={() => set({ selection: null })}
+          readOnly={s.viewOnly}
+          isFocus={focusKey === selected.key}
+          onFocus={() => applyFocus(selected)}
+          onClearFocus={dropFocus}
+        />}
+        {panel === 'timeline' && <div className="timeline-dock"><TimelinePanel
+          onPickCSV={() => pickFile('timeline-replace')}
+          onAddCSV={() => pickFile('timeline')}
+          onDownloadTemplate={() => downloadExample(s.detail, 'timeline')}
+          onClose={() => setPanel(null)}
+          readOnly={s.viewOnly}
+        /></div>}
+        {colorModel.active && <Legend legend={colorModel.legend} />}
+      </main>
+
+      <WorkNav items={editable} active={panel} onPick={setPanel} className="work-nav-bottom" />
+
+      <Tooltip hover={hover} regionsByKey={regionsByKey} data={frameData} />
+      <Toast msg={toast} />
+
+      <input ref={importRef} type="file" accept={acceptTypes} hidden
+        onChange={(e) => { if (e.target.files[0]) onImportFile(e.target.files[0], importMode.current); e.target.value = ''; }} />
+    </div>
+  );
+}
