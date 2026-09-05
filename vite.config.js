@@ -11,7 +11,17 @@ export default defineConfig(({ mode }) => {
     },
     build: {
       outDir: offline ? 'dist-offline' : 'dist',
-      chunkSizeWarningLimit: 4000,
+      rollupOptions: offline ? {} : {
+        output: {
+          onlyExplicitManualChunks: true,
+          manualChunks(id) {
+            if (!id.includes('/node_modules/')) return;
+            if (id.includes('/three/')) return 'three';
+            if (id.includes('/three-geojson-geometry/') || id.includes('/earcut/')) return 'geometry';
+            if (id.includes('/globe.gl/') || id.includes('/three-globe/')) return 'globe';
+          }
+        }
+      },
       // offline: don't copy public/ data files — they get inlined by scripts/build-offline.mjs
       copyPublicDir: !offline
     }

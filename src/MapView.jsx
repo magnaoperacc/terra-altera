@@ -1,3 +1,4 @@
+import { useRegionKeyboard } from './useRegionKeyboard.js';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { geoPath, geoEquirectangular, geoMercator, geoNaturalEarth1, geoGraticule10 } from 'd3-geo';
 import { geoRobinson, geoWinkel3, geoVanDerGrinten } from 'd3-geo-projection';
@@ -48,7 +49,8 @@ const RiverLines = memo(function RiverLines({ d, water }) {
   return <path d={d} fill="none" stroke={water} data-hairline="0.8" strokeWidth="0.8" pointerEvents="none" />;
 });
 
-function MapView({ regions, rivers, lakes, onSelect, onHover, colorForRegion, focusKey, focusBox, drawing, onDrawn, apiRef }) {
+function MapView({ regions, rivers, lakes, onSelect, onHover, colorForRegion, focusKey, focusBox, drawing, onDrawn, apiRef, active = true }) {
+  const onRegionKey = useRegionKeyboard(regions, onHover, onSelect);
   const wrapRef = useRef(null);
   const svgRef = useRef(null);
   const panRef = useRef(null);   // outer group: translation only, composited
@@ -58,7 +60,7 @@ function MapView({ regions, rivers, lakes, onSelect, onHover, colorForRegion, fo
   const watchersRef = useRef(new Set());
   const [size, setSize] = useState({ w: 800, h: 500 });
 
-  const { theme, mapColors, layers, selection, projection } = useStore((s) => s);
+  const { theme, mapColors, layers, selection, projection, points } = useStore((s) => s);
   // Memoized: this object feeds the API effect's dependency list, and a fresh
   // one every render made that effect — and the frame renderer it rebuilds —
   // run on every render.
@@ -226,6 +228,12 @@ function MapView({ regions, rivers, lakes, onSelect, onHover, colorForRegion, fo
     if (key) onSelect(key);
   }, [onSelect]);
 
+  useEffect(() => {
+    const outside = (event) => { if (!wrapRef.current?.contains(event.target)) onHover(null); };
+    document.addEventListener('pointerdown', outside);
+    return () => document.removeEventListener('pointerdown', outside);
+  }, [onHover]);
+
   // --- zoom / pan --------------------------------------------------------------
 
   /**
@@ -333,17 +341,17 @@ function MapView({ regions, rivers, lakes, onSelect, onHover, colorForRegion, fo
   // A d3-zoom transform expressed as interpolateZoom's [cx, cy, width] view of
   // the unzoomed projection, so a flight follows the constant-perceived-velocity
   // path rather than a linear scale ramp.
-  const asView = (t) => {
+  const asView = useCallback((t) => {
     const { w, h } = sizeRef.current;
     return [(w / 2 - t.x) / t.k, (h / 2 - t.y) / t.k, h / t.k];
-  };
-  const asTransform = ([x, y, width]) => {
+  }, []);
+  const asTransform = useCallback(([x, y, width]) => {
     const { w, h } = sizeRef.current;
     const k = h / width;
     return zoomIdentity.translate(w / 2 - x * k, h / 2 - y * k).scale(k);
-  };
+  }, []);
 
-  const applyTransform = (target, animate) => {
+  const applyTransform = useCallback((target, animate) => {
     const svg = select(svgRef.current);
     cancelAnimationFrame(flightRef.current);
     if (!animate || !shouldAnimate()) {
@@ -362,7 +370,7 @@ function MapView({ regions, rivers, lakes, onSelect, onHover, colorForRegion, fo
       else flightTargetRef.current = null;
     };
     flightRef.current = requestAnimationFrame(step);
-  };
+  }, [asView, asTransform]);
 
   useEffect(() => {
     if (!apiRef) return;
@@ -402,7 +410,7 @@ function MapView({ regions, rivers, lakes, onSelect, onHover, colorForRegion, fo
         return true;
       },
       captureCanvas(pixelRatio = 1) {
-        return rasterizeSVG(svgRef.current, size, pal, 2 * pixelRatio);
+        return rasterizeSVG(svgRef.current, size, pal, pixelRatio * (window.devicePixelRatio || 1));
       },
 
       /**
@@ -512,6 +520,13 @@ function MapView({ regions, rivers, lakes, onSelect, onHover, colorForRegion, fo
             }
             ctx.setTransform(1, 0, 0, 1, 0, 0);
             ctx.drawImage(over, 0, 0);
+            place(ctx);
+            for (const point of points) {
+              const p = proj([point.lng, point.lat]);
+              if (!p?.every(Number.isFinite)) continue;
+              ctx.beginPath(); ctx.arc(p[0], p[1], point.size, 0, Math.PI * 2);
+              ctx.fillStyle = point.color; ctx.fill();
+            }
             return frame;
           },
           dispose() {
@@ -551,7 +566,7 @@ function MapView({ regions, rivers, lakes, onSelect, onHover, colorForRegion, fo
         return () => watchersRef.current.delete(callback);
       }
     };
-  }, [apiRef, size, pal, proj, path, borderColor, focusOutline, selectionPath, spherePath, bordersPath, graticulePath, riversPath, lakePaths, regionPaths, layers.lakes]);
+  }, [apiRef, size, pal, proj, path, borderColor, focusOutline, selectionPath, spherePath, bordersPath, graticulePath, riversPath, lakePaths, regionPaths, layers.lakes, points, applyTransform]);
 
   /**
    * Anything drawn over the map in HTML is positioned through the projection,
@@ -570,24 +585,28 @@ function MapView({ regions, rivers, lakes, onSelect, onHover, colorForRegion, fo
   }, [proj, size.w, size.h]);
 
   return (
-    <div className={`view-canvas map-wrap ${drawing ? 'drawing' : ''}`} ref={wrapRef} style={{ background: pal.spaceBg }}>
+    <div className={`view-canvas map-wrap ${drawing ? 'drawing' : ''}`} ref={wrapRef} tabIndex={active ? 0 : -1} role="application" aria-label="Map. Use left and right arrows or a letter to browse regions, Enter to select." onKeyDown={onRegionKey} style={{ background: pal.spaceBg }}>
       <svg
         ref={svgRef}
         width={size.w}
         height={size.h}
         style={{ display: 'block', cursor: drawing ? 'crosshair' : 'grab' }}
-        onMouseLeave={() => onHover(null)}
+        onPointerLeave={(e) => { if (e.pointerType !== 'touch') onHover(null); }}
       >
         <g ref={panRef} className="pan-layer">
-        <g ref={gRef} onMouseMove={handleMove} onClick={handleClick}>
+        <g ref={gRef} onPointerMove={handleMove} onPointerDown={handleMove} onClick={handleClick}>
           <path d={spherePath} fill={pal.water} stroke="none" />
-          <RegionFills regionPaths={regionPaths} colorForRegion={colorForRegion} />
-          {layers.lakes && <LakeFills lakePaths={lakePaths} water={pal.water} />}
+          <RegionFills regionPaths={active ? regionPaths : []} colorForRegion={colorForRegion} />
+          {layers.lakes && <LakeFills lakePaths={active ? lakePaths : []} water={pal.water} />}
           <RiverLines d={riversPath} water={pal.water} />
           {graticulePath && (
             <path d={graticulePath} fill="none" stroke={pal.graticule} data-hairline="0.7" strokeWidth="0.7"
               pointerEvents="none" />
           )}
+          {active && <g className="point-layer">{points.map((point) => {
+            const p = proj([point.lng, point.lat]);
+            return p?.every(Number.isFinite) ? <circle key={point.id} cx={p[0]} cy={p[1]} r={point.size} fill={point.color}><title>{point.name}</title></circle> : null;
+          })}</g>}
           {/* borders overlay — always the topmost geography */}
           <g className="borders-overlay" pointerEvents="none">
             <path d={spherePath} fill="none" stroke={pal.border} data-hairline="1.5" strokeWidth="1.5" />

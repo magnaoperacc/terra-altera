@@ -9,6 +9,7 @@ Requires Node.js and npm.
 ```bash
 npm install
 npm run dev
+npm run lint
 npm test
 npm run build
 npm run build:offline
@@ -31,7 +32,8 @@ npm run verify:offline
 - A switch over the map for ordinary multi-column data, so GDP and Population are one click apart. It appears only when there is a choice to make: two or more fields, and no timeline loaded — a timeline's measure is chosen in the dock instead.
 - A per-field unit shown in front of displayed numbers, in the legend, the value labels, and the tooltip.
 - Numbers on the map are optional, and follow whichever field is coloured — a timeline or an ordinary imported column.
-- PNG, JPEG, and animated GIF export. Exports may include the legend, the year, and the focus highlight; the Curious Utilities mark is always included. A GIF can run at its own frame rate, independent of the on-screen timeline, and can spin the globe as the years advance.
+- PNG, JPEG, animated GIF, and WebM export, with optional title/source, legend, year, and focus highlight. Animations have independent timing and optional globe spin; unsupported WebM falls back to GIF.
+- Named local projects, CSV mapping previews and drag-and-drop imports, latitude/longitude points, and derived ratio, difference, percentage, and year-over-year fields.
 - Share links contain the visualization in the URL hash, including the area of focus and the year on screen. View-only links hide editing controls but are an interface restriction, not encryption.
 - A shared timeline is interactive by default — the dock opens on arrival and the recipient can play, scrub, set the frame rate, and toggle the value labels — or the sharer can withhold the controls and hand over one year. Only the color-scale fitting and the data itself are ever locked.
 - Hosted pages: `/`, `/app`, `/about`, and `/support`. The hash is reserved for share data.
@@ -72,7 +74,7 @@ Preserve these when extending the app:
 - Web geography is lazy-loaded; the offline builder gzip/base64-embeds it. Preserve zero external runtime assets, including fonts.
 - Share payloads are backward compatible and stay at `v: 1`. New fields are omitted when empty, so an older link decodes to the behavior it always had: missing `viewOnly` means editable, missing `focus` means no focus, missing `frameIndex` means the first year. Hash changes must also be handled after initial load.
 - Panels dismiss through `useDismiss` in `src/ui.jsx` and nothing else. It closes on a click that both starts and ends outside the panel — a press alone would dismiss on the first pixel of a map pan — and on Escape, answered by one panel at a time in `DISMISS_LEVEL` order. It never consults focus: native `<select>` popups, color pickers, and file choosers steal focus without any document-level pointer event.
-- `localStorage` still uses the `idg-state` key. Renaming it would silently orphan every saved project.
+- Projects use `idg-project:<id>`, an `idg-projects` index, and an `idg-active-project` pointer. Legacy `idg-state` is migrated before removal. Writes are debounced; transient playback and selection changes do not schedule writes.
 - An ordinary visit to the workspace opens the **View** panel; a share link does not, because it arrives already composed, and neither does a first visit, which belongs to the welcome card.
 - Theme selection is applied by the inline `index.html` bootstrap before React to prevent flashing, then kept in step by `useThemeSync` in `src/theme.js`, which `Root` calls for **every** route. Putting it inside `App` left the switch in the public site header writing to the store with nothing listening, so those pages only changed theme after a reload. Reduced-motion disables auto-rotation.
 - The same bootstrap stamps `data-theme` and `data-page` on `<html>`. `data-page="app"` is what pins the workspace to the viewport; without it scoped that way, a global `body { overflow: hidden }` silently clipped every public page long enough to scroll.
@@ -117,12 +119,12 @@ The geometry and the rotation clock are in `src/site/hero.js` so `tests/hero.tes
 
 Runtime data is in `public/data/`:
 
-- `ne_10m_admin_0_countries_dissolved.geojson`: country geometry dissolved from admin-1 so country and subdivision coastlines align.
-- `ne_10m_admin_1_states_provinces_sharp.geojson`: worldwide admin-1 geometry plus whole-country fallbacks.
-- `ne_50m_rivers_lake_centerlines.geojson`: rivers.
-- `ne_10m_lakes_ranked.geojson`: Natural Earth lake polygons ranked by spherical area.
+- `ne_10m_admin_0_countries_dissolved.topo.json`: country geometry dissolved from admin-1 so country and subdivision coastlines align.
+- `ne_10m_admin_1_states_provinces_sharp.topo.json`: worldwide admin-1 geometry plus whole-country fallbacks.
+- `ne_50m_rivers_lake_centerlines.topo.json`: rivers.
+- `ne_10m_lakes_ranked.topo.json`: Natural Earth lake polygons ranked by spherical area.
 
-The preparation script uses shared TopoJSON arcs so borders stay aligned while simplifying. Do not add quantization without rechecking microstates and arc sharing.
+Build-only source files live in `data/source/`. The preparation script uses shared TopoJSON arcs and a common one-millionth-degree quantization grid so borders and layers stay aligned. Recheck microstates and arc sharing when changing this grid.
 
 Natural Earth v5 assigns Crimea and Sevastopol to Russia. `SOVEREIGNTY_FIXES` in `scripts/prepare-geography.mjs` changes the generated province attributes and country geometry to Ukraine; geography tests guard this correction.
 
@@ -139,10 +141,10 @@ The intentional exception is `src/palette.js`. WebGL materials, SVG attributes, 
 
 **Fonts.** Geist (400/500/600/700) for interface and display text, IBM Plex Mono (400) for coordinates, legends, numbers, and codes. Both are self-hosted from the `@fontsource` packages imported in `src/main.jsx`; there is no Google Fonts or other third-party request. `npm run build:offline` inlines the woff2 files as data URIs, and `npm run verify:offline` fails the build if it cannot find them.
 
-**Theme.** `data-theme="light"` / `"dark"` on `<html>`, applied by the inline bootstrap in `index.html` before React runs so there is no flash of the wrong theme. With no explicit choice the attribute is absent and the OS preference decides. The choice is stored in `idg-state.themePreference`.
+**Theme.** `data-theme="light"` / `"dark"` on `<html>`, applied by the inline bootstrap in `index.html` before React runs so there is no flash of the wrong theme. With no explicit choice the attribute is absent and the OS preference decides. The bootstrap reads the active project's `themePreference`, with a legacy `idg-state` fallback.
 
 **Logo and favicon.** The Coordinate Globe mark lives in `src/assets/` as light and dark pairs. `src/site/Brand.jsx` puts both variants in the DOM and swaps them in CSS, not JavaScript, for the same no-flash reason; `ResponsiveBrand` collapses the horizontal lockup — which carries the CURIOUS UTILITIES endorsement — to the standalone mark before it crowds the map controls. `src/favicon.js` redraws the same artwork with literal colors for the resolved theme and rasterizes it, because SVG favicons do not follow an in-app theme choice and some browsers ignore them. `public/` holds the static `.ico`/`.png` fallbacks, which the offline builder inlines.
 
 ## Tests
 
-`npm test` covers choropleths, timelines, on-map labels, the area of focus, the landing page's globe, generated geography, and globe geometry. The geometry suite checks area, world coverage, shared-edge subdivision, layer placement, border alignment, lakes, and open-water spill. Run the complete command set above after changes affecting data, rendering, export, branding, or offline packaging.
+`npm test` runs 11 suites covering choropleths, timelines, labels, focus, the landing globe, geography, globe geometry, CSV parsing, store persistence/history/projects, share validation, and region picking. The geometry suite checks area, world coverage, shared-edge subdivision, layer placement, border alignment, lakes, and open-water spill. Run the complete command set above after changes affecting data, rendering, export, branding, or offline packaging.

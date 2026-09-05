@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { geoArea } from 'd3-geo';
 import { topology } from 'topojson-server';
 import { presimplify } from 'topojson-simplify';
-import { feature, merge } from 'topojson-client';
+import { feature, merge, quantize } from 'topojson-client';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const dataDir = resolve(root, 'public/data');
@@ -12,8 +12,11 @@ const dataDir = resolve(root, 'public/data');
 const sourceDir = resolve(root, 'data/source');
 const read = (name) => JSON.parse(readFileSync(resolve(sourceDir, name), 'utf8'));
 const write = (name, value) => {
-  const path = resolve(dataDir, name);
-  writeFileSync(path, JSON.stringify(value));
+  const path = resolve(dataDir, name.replace('.geojson', '.topo.json'));
+  // A common one-millionth-degree grid keeps all layers aligned.
+  const topo = quantize(topology({ geography: value }), { scale: [0.000001, 0.000001], translate: [-180, -90] });
+  topo.metadata = value.metadata;
+  writeFileSync(path, JSON.stringify(topo));
   console.log(`WROTE ${path} (${value.features.length} features)`);
 };
 
@@ -346,3 +349,5 @@ write('ne_10m_lakes_ranked.geojson', {
 
 console.log('Largest lakes:', lakes.slice(0, 8).map((f) => `${f.properties.rank}. ${f.properties.name}`).join(', '));
 console.log(`Named lakes: ${lakes.filter((f) => f.properties.name).length} of ${lakes.length}`);
+
+write('ne_50m_rivers_lake_centerlines.geojson', read('ne_50m_rivers_lake_centerlines.geojson'));

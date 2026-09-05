@@ -1,4 +1,5 @@
-import { memo, useEffect, useMemo, useRef } from 'react';
+import { useRegionKeyboard } from './useRegionKeyboard.js';
+import { memo, useCallback, useEffect, useMemo, useRef } from 'react';
 import Globe from 'globe.gl';
 import {
   Color, Group, LessEqualDepth, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial,
@@ -6,7 +7,7 @@ import {
 } from 'three';
 import { getMapPalette } from './palette.js';
 import { useStore, set } from './store.js';
-import { ALT, DETAIL, RENDER_ORDER, buildLines, buildSurface, graticuleGeometries, paintRange } from './globeLayers.js';
+import { ALT, DETAIL, RENDER_ORDER, buildLines, buildPoints, buildSurface, graticuleGeometries, paintRange } from './globeLayers.js';
 import { buildRegionIndex } from './pick.js';
 import { boxBounds, boxRing, dimBorderColor, focusCamera, shouldAnimate } from './focus.js';
 
@@ -51,6 +52,7 @@ function disposeObject(object) {
 }
 
 function GlobeView({ regions, rivers, lakes, onSelect, onHover, colorForRegion, focusKey, focusBox, apiRef }) {
+  const onRegionKey = useRegionKeyboard(regions, onHover, onSelect);
   const elRef = useRef(null);
   const globeRef = useRef(null);
   const groupRef = useRef(null);     // container holding every layer we own
@@ -63,10 +65,14 @@ function GlobeView({ regions, rivers, lakes, onSelect, onHover, colorForRegion, 
   const wantRotateRef = useRef(false);
   const flightTargetRef = useRef(null);   // camera a focus flight is heading for
 
-  const { theme, mapColors, layers, selection, rotationsPerMinute, view } = useStore((s) => s);
+  const { theme, mapColors, layers, selection, rotationsPerMinute, view, points } = useStore((s) => s);
   const pal = getMapPalette(theme, mapColors);
   // Same treatment as the 2D map: borders across the dimmed area recede with it.
   const borderColor = dimBorderColor(pal, !!focusKey || !!focusBox);
+  // Geometry effects read the latest colors without rebuilding meshes when
+  // only the palette changes; the material effect handles those repaints.
+  const colorsRef = useRef(null);
+  colorsRef.current = { ...pal, borderColor };
 
   const lookupRegion = useMemo(() => buildRegionIndex(regions), [regions]);
   const lookupLake = useMemo(
@@ -74,6 +80,25 @@ function GlobeView({ regions, rivers, lakes, onSelect, onHover, colorForRegion, 
     [lakes]
   );
   stateRef.current = { regions, lakes, lookupRegion, lookupLake, showLakes: layers.lakes, onSelect, onHover };
+
+  // globe.gl attaches its ThreeGlobe object to the scene through a deferred
+  // Kapsule update, so it can still be missing when the first dataset resolves.
+  // Everything we own therefore lives in one container that is (re)parented to
+  // the ThreeGlobe as soon as it appears — one move fixes every layer at once.
+  const attachGroup = useCallback(() => {
+    const group = groupRef.current;
+    const scene = globeRef.current.scene();
+    const target = scene.children.find((c) => typeof c.getGlobeRadius === 'function') || scene;
+    if (group.parent !== target) target.add(group);
+    return group;
+  }, []);
+
+  /** Swap one named layer, disposing whatever occupied it before. */
+  const setLayer = useCallback((name, object) => {
+    disposeObject(objectsRef.current[name]);
+    objectsRef.current[name] = object || null;
+    if (object) attachGroup().add(object);
+  }, [attachGroup]);
 
   // --- create globe once -----------------------------------------------------
   useEffect(() => {
@@ -319,26 +344,15 @@ function GlobeView({ regions, rivers, lakes, onSelect, onHover, colorForRegion, 
       globe._destructor();
       globeRef.current = null;
     };
-  }, []);
+  }, [apiRef, attachGroup]);
 
-  // globe.gl attaches its ThreeGlobe object to the scene through a deferred
-  // Kapsule update, so it can still be missing when the first dataset resolves.
-  // Everything we own therefore lives in one container that is (re)parented to
-  // the ThreeGlobe as soon as it appears — one move fixes every layer at once.
-  const attachGroup = () => {
-    const group = groupRef.current;
-    const scene = globeRef.current.scene();
-    const target = scene.children.find((c) => typeof c.getGlobeRadius === 'function') || scene;
-    if (group.parent !== target) target.add(group);
-    return group;
-  };
-
-  /** Swap one named layer, disposing whatever occupied it before. */
-  const setLayer = (name, object) => {
-    disposeObject(objectsRef.current[name]);
-    objectsRef.current[name] = object || null;
-    if (object) attachGroup().add(object);
-  };
+  useEffect(() => {
+    if (!globeRef.current) return;
+    disposeObject(objectsRef.current.points);
+    const object = points.length ? buildPoints(points, globeRef.current.getGlobeRadius()) : null;
+    objectsRef.current.points = object;
+    if (object) groupRef.current.add(object);
+  }, [points]);
 
   // --- land surface + borders (rebuilt only when the region set changes) -----
   useEffect(() => {
@@ -356,8 +370,8 @@ function GlobeView({ regions, rivers, lakes, onSelect, onHover, colorForRegion, 
     setLayer('land', surface && surfaceObject(surface.geometry, new MeshBasicMaterial({ vertexColors: true }), RENDER_ORDER.land));
 
     const borders = buildLines(regions.map((r) => r.feature.geometry), radius, ALT.borders, DETAIL.land.densify);
-    setLayer('borders', borders && lineObject(borders, borderColor, RENDER_ORDER.borders));
-  }, [regions]);
+    setLayer('borders', borders && lineObject(borders, colorsRef.current.borderColor, RENDER_ORDER.borders));
+  }, [regions, setLayer]);
 
   // --- region colors: rewrite the vertex-color attribute in place ------------
   useEffect(() => {
@@ -378,10 +392,10 @@ function GlobeView({ regions, rivers, lakes, onSelect, onHover, colorForRegion, 
     const surface = features.length ? buildSurface(features, globe.getGlobeRadius(), ALT.lake, DETAIL.lake) : null;
     setLayer('lakes', surface && surfaceObject(
       surface.geometry,
-      new MeshBasicMaterial({ color: new Color(pal.water), ...OVERLAY_DEPTH }),
+      new MeshBasicMaterial({ color: new Color(colorsRef.current.water), ...OVERLAY_DEPTH }),
       RENDER_ORDER.lake
     ));
-  }, [lakes, layers.lakes]);
+  }, [lakes, layers.lakes, setLayer]);
 
   // --- rivers ----------------------------------------------------------------
   useEffect(() => {
@@ -390,8 +404,8 @@ function GlobeView({ regions, rivers, lakes, onSelect, onHover, colorForRegion, 
     const geometry = layers.rivers && rivers
       ? buildLines(rivers.features.map((f) => f.geometry), globe.getGlobeRadius(), ALT.rivers, DETAIL.overlay.densify)
       : null;
-    setLayer('rivers', geometry && lineObject(geometry, pal.water, RENDER_ORDER.rivers));
-  }, [rivers, layers.rivers]);
+    setLayer('rivers', geometry && lineObject(geometry, colorsRef.current.water, RENDER_ORDER.rivers));
+  }, [rivers, layers.rivers, setLayer]);
 
   // --- graticule -------------------------------------------------------------
   useEffect(() => {
@@ -400,8 +414,8 @@ function GlobeView({ regions, rivers, lakes, onSelect, onHover, colorForRegion, 
     const geometry = layers.graticule
       ? buildLines(graticuleGeometries(), globe.getGlobeRadius(), ALT.graticule, DETAIL.overlay.densify)
       : null;
-    setLayer('graticule', geometry && lineObject(geometry, pal.graticule, RENDER_ORDER.graticule));
-  }, [layers.graticule]);
+    setLayer('graticule', geometry && lineObject(geometry, colorsRef.current.graticule, RENDER_ORDER.graticule));
+  }, [layers.graticule, setLayer]);
 
   // --- selection outline (one region, so rebuilding it stays cheap) ----------
   useEffect(() => {
@@ -411,8 +425,8 @@ function GlobeView({ regions, rivers, lakes, onSelect, onHover, colorForRegion, 
     const geometry = region
       ? buildLines([region.feature.geometry], globe.getGlobeRadius(), ALT.selection, DETAIL.land.densify)
       : null;
-    setLayer('selection', geometry && lineObject(geometry, pal.selectedStroke, RENDER_ORDER.selection));
-  }, [regions, selection]);
+    setLayer('selection', geometry && lineObject(geometry, colorsRef.current.selectedStroke, RENDER_ORDER.selection));
+  }, [regions, selection, setLayer]);
 
   // --- area of focus: one outline, rebuilt only when the focus moves ---------
   // The focused region's *fill* is not touched here. It arrives already correct
@@ -435,8 +449,8 @@ function GlobeView({ regions, rivers, lakes, onSelect, onHover, colorForRegion, 
     const geometry = outline
       ? buildLines([outline], globe.getGlobeRadius(), ALT.focus, DETAIL.land.densify)
       : null;
-    setLayer('focus', geometry && lineObject(geometry, pal.focusStroke, RENDER_ORDER.focus));
-  }, [regions, focusKey, focusBox]);
+    setLayer('focus', geometry && lineObject(geometry, colorsRef.current.focusStroke, RENDER_ORDER.focus));
+  }, [regions, focusKey, focusBox, setLayer]);
 
   // --- theme: recolor materials in place, no geometry work -------------------
   useEffect(() => {
@@ -461,6 +475,8 @@ function GlobeView({ regions, rivers, lakes, onSelect, onHover, colorForRegion, 
     const controls = globe.controls();
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
     const apply = () => {
+      if (view === 'globe' && !document.hidden) globe.resumeAnimation();
+      else globe.pauseAnimation();
       // A globe that spins on its own is exactly the kind of motion the
       // reduced-motion preference exists to stop. A hidden tab is the other
       // case: three.js keeps the rotation state advancing whether or not
@@ -483,7 +499,7 @@ function GlobeView({ regions, rivers, lakes, onSelect, onHover, colorForRegion, 
     };
   }, [rotationsPerMinute, view]);
 
-  return <div className="view-canvas" ref={elRef} />;
+  return <div className="view-canvas" ref={elRef} tabIndex={view === 'globe' ? 0 : -1} role="application" aria-label="Globe. Use left and right arrows or a letter to browse regions, Enter to select." onKeyDown={onRegionKey} />;
 }
 
 export default memo(GlobeView);

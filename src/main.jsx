@@ -6,12 +6,13 @@ import '@fontsource/geist/latin-600.css';
 import '@fontsource/geist/latin-700.css';
 import '@fontsource/ibm-plex-mono/latin-400.css';
 import Root from './Root.jsx';
+import ErrorBoundary from './ErrorBoundary.jsx';
 import './brand/carta-datum/carta-datum.css';
 import './styles.css';
 import './site/site.css';
 
 createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-    <Root />
+    <ErrorBoundary><Root /></ErrorBoundary>
   </React.StrictMode>
 );

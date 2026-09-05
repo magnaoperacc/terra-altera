@@ -1,0 +1,37 @@
+import { useRef } from 'react';
+
+
+
+
+
+
+
+
+
+import { useDismiss } from '../dismiss.js';
+import { DISMISS_LEVEL } from '../dismiss.js';
+
+
+/**
+ * First-visit choice. An empty styling panel on a map with no data in it tells
+ * a new user nothing, so the workspace opens with three concrete next steps
+ * instead.
+ */
+export function Onboarding({ onExplore, onImport, onExample }) {
+  const ref = useRef(null);
+  useDismiss(ref, onExplore, { level: DISMISS_LEVEL.onboarding });
+  return (
+    <div className="onboarding" ref={ref} role="region" aria-label="Getting started">
+      <div className="onboarding-head">
+        <strong>Welcome to Carta Datum</strong>
+        <button className="icon-btn" onClick={onExplore} title="Dismiss" aria-label="Dismiss">✕</button>
+      </div>
+      <p className="dim small">Start anywhere — nothing you do here leaves your browser.</p>
+      <div className="onboarding-actions">
+        <button className="btn" onClick={onExplore}>Just explore the map</button>
+        <button className="btn" onClick={onImport}>Import my data</button>
+        <button className="btn primary" onClick={onExample}>Try an example dataset</button>
+      </div>
+    </div>
+  );
+}

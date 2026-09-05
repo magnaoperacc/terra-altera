@@ -1,7 +1,22 @@
+import { normalizePoints } from './points.js';
 // CSV import/export for region data. Geography is always the built-in Natural
 // Earth data and is never accepted from user input.
 
 export function parseCSV(text) {
+  text = text.replace(/^\uFEFF/, '');
+  const counts = { ',': 0, ';': 0, '\t': 0 };
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '"') {
+      if (quoted && text[i + 1] === '"') i++;
+      else quoted = !quoted;
+    } else if (!quoted) {
+      if (c === '\r' || c === '\n') break;
+      if (Object.hasOwn(counts, c)) counts[c]++;
+    }
+  }
+  const delimiter = Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0];
   const rows = [];
   let row = [], cur = '', inQ = false;
   for (let i = 0; i < text.length; i++) {
@@ -11,7 +26,7 @@ export function parseCSV(text) {
         if (text[i + 1] === '"') { cur += '"'; i++; } else inQ = false;
       } else cur += c;
     } else if (c === '"') inQ = true;
-    else if (c === ',') { row.push(cur); cur = ''; }
+    else if (c === delimiter) { row.push(cur); cur = ''; }
     else if (c === '\n' || c === '\r') {
       if (c === '\r' && text[i + 1] === '\n') i++;
       row.push(cur); cur = '';
@@ -48,6 +63,18 @@ export function csvToData(text, regions) {
   const rows = parseCSV(text);
   if (rows.length < 2) throw new Error('CSV needs a header row plus at least one data row.');
   const header = rows[0];
+  const latCol = header.findIndex((h) => /^(lat|latitude)$/i.test(h.trim()));
+  const lngCol = header.findIndex((h) => /^(lng|lon|longitude)$/i.test(h.trim()));
+  if (latCol >= 0 && lngCol >= 0) {
+    const column = (pattern) => header.findIndex((h) => pattern.test(h.trim()));
+    const nameCol = column(/^(name|label|id)$/i), sizeCol = column(/^(size|radius)$/i), colorCol = column(/^(color|colour|fill|hex)$/i);
+    const points = normalizePoints(rows.slice(1).map((row, index) => ({
+      id: `point-${index}`, name: row[nameCol], lat: row[latCol], lng: row[lngCol], size: row[sizeCol], color: row[colorCol],
+      fields: header.flatMap((k, c) => [latCol, lngCol, colorCol, sizeCol].includes(c) ? [] : [{ k, v: row[c] || '' }])
+    })));
+    return { patch: {}, points, matched: points.length, missed: rows.slice(1).filter((row) =>
+      !normalizePoints([{lat:row[latCol],lng:row[lngCol]}]).length).map((row) => row[nameCol] || 'Invalid coordinates') };
+  }
   const colorCol = header.findIndex((h) => /^(color|colour|fill|hex)$/i.test(h.trim()));
   const match = buildMatcher(regions);
   const patch = {};
@@ -58,16 +85,35 @@ export function csvToData(text, regions) {
     const key = match(id);
     if (!key) { missed.push(id); continue; }
     matched++;
-    const entry = { fields: [] };
+    const entry = patch[key] || { fields: [] };
     for (let c = 1; c < header.length; c++) {
       const v = (row[c] ?? '').trim();
       if (!v) continue;
       if (c === colorCol) entry.color = v;
-      else entry.fields.push({ k: header[c].trim(), v });
+      else {
+        const k = header[c].trim();
+        entry.fields = [...entry.fields.filter((field) => field.k !== k), { k, v }];
+      }
     }
     patch[key] = entry;
   }
   return { patch, matched, missed };
+}
+
+/** Compose imports by field name, retaining manual fills unless supplied. */
+export function mergeDataPatch(data, patch) {
+  const merged = { ...data };
+  let newFields = 0;
+  for (const [key, entry] of Object.entries(patch)) {
+    const previous = data[key] || {};
+    const fields = new Map((previous.fields || []).map((field) => [field.k, field]));
+    for (const field of entry.fields || []) {
+      if (!fields.has(field.k)) newFields++;
+      fields.set(field.k, field);
+    }
+    merged[key] = { ...previous, ...entry, fields: [...fields.values()] };
+  }
+  return { data: merged, newFields };
 }
 
 // --- timeline CSVs -----------------------------------------------------------

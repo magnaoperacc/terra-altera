@@ -10,7 +10,7 @@
 // matter how many regions are displayed.
 // ---------------------------------------------------------------------------
 
-import { BufferAttribute, BufferGeometry, Color } from 'three';
+import { BufferAttribute, BufferGeometry, Color, Points, ShaderMaterial } from 'three';
 import { geoDistance } from 'd3-geo';
 import earcut, { flatten } from 'earcut';
 import GeoJsonGeometry from 'three-geojson-geometry';
@@ -53,6 +53,7 @@ export const ALT = {
   // below, and giving the pair one rung keeps the ladder — and the sag budget
   // the geometry tests assert — exactly as it was.
   focus: SURFACE_ALTITUDE + 5 * LAYER_STEP,
+  points: SURFACE_ALTITUDE + 6 * LAYER_STEP,
   selection: SURFACE_ALTITUDE + 5 * LAYER_STEP
 };
 
@@ -517,4 +518,30 @@ export function graticuleGeometries(step = 15) {
     out.push({ type: 'LineString', coordinates });
   }
   return out;
+}
+
+/** One merged point layer, with per-point pixel sizes and literal colors. */
+export function buildPoints(points, radius) {
+  const positions = [], colors = [], sizes = [];
+  for (const point of points) {
+    const lat = point.lat * Math.PI / 180, lng = point.lng * Math.PI / 180;
+    const r = radius * (1 + ALT.points);
+    positions.push(r * Math.cos(lat) * Math.sin(lng), r * Math.sin(lat), r * Math.cos(lat) * Math.cos(lng));
+    const color = new Color(point.color); colors.push(color.r, color.g, color.b);
+    sizes.push(point.size * 2);
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3));
+  geometry.setAttribute('pointColor', new BufferAttribute(new Float32Array(colors), 3));
+  geometry.setAttribute('pointSize', new BufferAttribute(new Float32Array(sizes), 1));
+  const material = new ShaderMaterial({
+    depthTest: true, depthWrite: false, uniforms: { pixelRatio: { value: 1 } },
+    vertexShader: 'uniform float pixelRatio; attribute vec3 pointColor; attribute float pointSize; varying vec3 vColor; void main() { vColor = pointColor; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_PointSize = pointSize * pixelRatio; }',
+    fragmentShader: 'varying vec3 vColor; void main() { if (distance(gl_PointCoord, vec2(0.5)) > 0.5) discard; gl_FragColor = vec4(vColor, 1.0); #include <colorspace_fragment> }'.replace(' #include', '\n#include').replace('> }', '>\n}')
+  });
+  const object = new Points(geometry, material);
+  object.onBeforeRender = (renderer) => { material.uniforms.pixelRatio.value = renderer.getPixelRatio(); };
+  object.renderOrder = 7;
+  object.raycast = () => {};
+  return object;
 }

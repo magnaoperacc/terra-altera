@@ -1,36 +1,46 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import GlobeView from './GlobeView.jsx';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import MapView, { PROJECTIONS } from './MapView.jsx';
-import { useStore, set, undo, redo, getState, loadDocument, commit, normalizeTimeline, normalizeRotation, setFocus, clearFocus, putSeries } from './store.js';
+import { useStore, set, undo, redo, getState, loadDocument, commit, normalizeTimeline, normalizeRotation, setFocus, clearFocus, putSeries, createProject } from './store.js';
 import { loadRegions, loadRaw, labelPoint, regionCentroid } from './geo.js';
 import { clampIndex, hasTimeline, timelineExtent, timelineFrame, yearAt } from './timeline.js';
-import { codesTemplateCSV, csvToData, csvToTimeline, dataToCSV, isTimelineCSV, timelineTemplateCSV } from './parsers.js';
-import { buildShareUrl, decodeState } from './share.js';
+import { codesTemplateCSV, csvToData, csvToTimeline, dataToCSV, isTimelineCSV, timelineTemplateCSV, mergeDataPatch, parseCSV } from './parsers.js';
+import { buildShareUrl, decodeState, sanitizePayload } from './share.js';
 import { getMapPalette } from './palette.js';
 import { dimOutsideFocus, focusForBox, focusMembership, isBoxFocus, normalizeFocus, resolveFocus } from './focus.js';
-import { buildColorModel, defaultChoropleth } from './choropleth.js';
+import { analyzeFields, analyzeFrameFields, buildColorModel, defaultChoropleth } from './choropleth.js';
 import {
   SearchBox, RegionPanel, Tooltip, TimelinePanel, ThemeSwitch, SharePanel, HistoryButtons, Toast,
   download, downloadBlob, DataPanel, ChoroplethPanel, Legend, AppearancePanel, ValueLabels,
   WorkPanel, WorkNav, ExplorePanel, Onboarding, FocusBar, FieldSwitch, NumbersPanel
 } from './ui.jsx';
+import { CSVPreview } from './ui/overlays/CSVPreview.jsx';
 import { ResponsiveBrand } from './site/Brand.jsx';
 import { SiteLink } from './site/SiteChrome.jsx';
 import { consumeExample, exampleDataset, EXAMPLE_CHOROPLETH } from './example.js';
-import { GIF_MAX_WIDTH, composeFrame, createGIFWriter, canvasToDataURL, labelFont, loadImage, readChrome, EXPORT_FORMATS } from './exporter.js';
+import { GIF_MAX_WIDTH, composeFrame, createGIFWriter, createWebMWriter, webmSupported, canvasToDataURL, labelFont, loadImage, readChrome, EXPORT_FORMATS } from './exporter.js';
 import { frameLabels, placeLabels } from './labels.js';
 import logoMarkLight from './assets/logo-mark-light.svg';
 import logoMarkDark from './assets/logo-mark-dark.svg';
 
+const GlobeView = lazy(() => import('./GlobeView.jsx'));
+
 function detectWebGL() {
   try {
-    const c = document.createElement('canvas');
-    return !!(c.getContext('webgl2') || c.getContext('webgl'));
+    let c = document.createElement('canvas');
+    const context = c.getContext('webgl2') || c.getContext('webgl');
+    const supported = !!context;
+    context?.getExtension('WEBGL_lose_context')?.loseContext();
+    c = null;
+    return supported;
   } catch { return false; }
 }
 
 export default function App() {
   const s = useStore((x) => x);
+  const [globeMounted, setGlobeMounted] = useState(false);
+  useEffect(() => {
+    if (s.webglOk && s.view === 'globe') setGlobeMounted(true);
+  }, [s.webglOk, s.view]);
   const [regions, setRegions] = useState([]);
   const [rivers, setRivers] = useState(null);
   const [lakes, setLakes] = useState(null);
@@ -48,6 +58,11 @@ export default function App() {
     return getState().onboarded ? 'explore' : null;
   });
   const [jsonDraft, setJsonDraft] = useState('');
+  const [pendingPanel, setPendingPanel] = useState(undefined);
+  const pickPanel = (next) => {
+    if (panel === 'data' && jsonDraft.trim() && next !== 'data') setPendingPanel(next);
+    else setPanel(next);
+  };
   const [jsonError, setJsonError] = useState('');
   const [exporting, setExporting] = useState('');
   const [exportProgress, setExportProgress] = useState(null);
@@ -59,6 +74,11 @@ export default function App() {
   });
   const [exampleBusy, setExampleBusy] = useState(false);
   const [shareOptions, setShareOptions] = useState({ viewOnly: false, interactiveTimeline: true });
+  const [incomingShare, setIncomingShare] = useState(null);
+  const [csvPreview, setCSVPreview] = useState(null);
+  const [draggingFile, setDraggingFile] = useState(false);
+  const dragDepth = useRef(0);
+  const [pendingShare, setPendingShare] = useState(null);
   const [drawing, setDrawing] = useState(false);
   const globeApi = useRef(null);
   const mapApi = useRef(null);
@@ -103,14 +123,18 @@ export default function App() {
       if (!match || match[1] === lastHash) return;
       lastHash = match[1];
       decodeState(match[1])
-        .then((p) => { applyPayload(p); if (announce) say('Loaded visualization from share link.'); })
+        .then((p) => {
+          const current = getState();
+          if (Object.keys(current.data).length || hasTimeline(current.timeline) || current.points?.length) setIncomingShare(p);
+          else { applyPayload(p); if (announce) say('Loaded visualization from share link.'); }
+        })
         .catch((e) => say(`Could not open that link — ${e.message}.`));
     };
     openFromHash(true);
     const onHash = () => openFromHash(true);
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
-  }, []);
+  }, [say]);
 
   // Theme and favicon are applied for every route by `useThemeSync` in Root.
 
@@ -122,14 +146,14 @@ export default function App() {
       .then((r) => { if (!dead) { setRegions(r); setLoading(false); } })
       .catch((e) => { if (!dead) { setLoading(false); say(`Failed to load map data: ${e.message}`); } });
     return () => { dead = true; };
-  }, [s.detail]);
+  }, [s.detail, say]);
 
   useEffect(() => {
     if (s.layers.rivers && !rivers) loadRaw('rivers').then(setRivers).catch(() => say('Failed to load rivers layer.'));
-  }, [s.layers.rivers]);
+  }, [s.layers.rivers, rivers, say]);
   useEffect(() => {
     if (s.layers.lakes && !lakes) loadRaw('lakes').then(setLakes).catch(() => say('Failed to load lakes layer.'));
-  }, [s.layers.lakes]);
+  }, [s.layers.lakes, lakes, say]);
 
   // --- keyboard undo/redo --------------------------------------------------------
   useEffect(() => {
@@ -170,8 +194,8 @@ export default function App() {
   // The timeline is not a second colouring path: the active year is folded into
   // the ordinary region data and everything downstream is unchanged.
   const frameData = useMemo(
-    () => timelineFrame(s.data, s.timeline, s.frameIndex),
-    [s.data, s.timeline, s.frameIndex]
+    () => timelineFrame(s.data, s.timeline, s.frameIndex, s.derived),
+    [s.data, s.timeline, s.frameIndex, s.derived]
   );
   // Locking the scale keeps the ramp fitted to every year at once, so a frame
   // change shows the data moving rather than the legend rescaling under it.
@@ -187,9 +211,11 @@ export default function App() {
     };
   }, [s.choropleth, s.timeline]);
 
+  const baseFields = useMemo(() => analyzeFields(s.data), [s.data]);
   const colorModel = useMemo(
-    () => buildColorModel(frameData, frameChoropleth, getMapPalette(s.theme, s.mapColors)),
-    [frameData, frameChoropleth, s.theme, s.mapColors]
+    () => buildColorModel(frameData, frameChoropleth, getMapPalette(s.theme, s.mapColors),
+      s.derived.length ? analyzeFields(frameData) : hasTimeline(s.timeline) ? analyzeFrameFields(frameData, s.timeline.label || 'Value', baseFields) : baseFields),
+    [frameData, frameChoropleth, s.theme, s.mapColors, s.timeline, s.derived, baseFields]
   );
   // The export loop advances the frame and reads the model back on the next
   // commit; a value captured in the loop's own closure would be the first
@@ -219,7 +245,7 @@ export default function App() {
    * throttled. Colouring is a pure function of (data, choropleth, palette), so
    * the loop can just ask for it.
    */
-  const modelForFrame = (index) => {
+  const modelForFrame = (index, baseFields) => {
     const st = getState();
     let choro = st.choropleth;
     if (hasTimeline(st.timeline) && st.timeline.lockScale !== false
@@ -227,7 +253,9 @@ export default function App() {
       const extent = timelineExtent(st.timeline);
       if (extent) choro = { ...choro, min: choro.min ?? extent.min, max: choro.max ?? extent.max };
     }
-    return buildColorModel(timelineFrame(st.data, st.timeline, index), choro, getMapPalette(st.theme, st.mapColors));
+    const data = timelineFrame(st.data, st.timeline, index, st.derived);
+    return buildColorModel(data, choro, getMapPalette(st.theme, st.mapColors),
+      st.derived.length ? analyzeFields(data) : analyzeFrameFields(data, st.timeline.label || 'Value', baseFields));
   };
 
   // Field metadata is derived from the current frame, so with a locked scale the
@@ -246,7 +274,7 @@ export default function App() {
     if (!colorModel.fields.some((f) => f.field === s.choropleth.field)) {
       set({ choropleth: defaultChoropleth(frameData, s.choropleth) });
     }
-  }, [frameData, colorModel.fields, s.choropleth.field]);
+  }, [frameData, colorModel.fields, s.choropleth]);
 
   // Keep the scrubber inside the loaded range when a new CSV shortens it.
   useEffect(() => {
@@ -268,7 +296,7 @@ export default function App() {
   // "Try an example dataset" from the landing page, and the same action from
   // the first-visit card.
   const applyExample = useCallback(() => {
-    const rows = getState().detail === 'countries' ? regions : regions;
+    const rows = regions;
     if (!rows.length) { say('Map data is still loading — try again in a moment.'); return; }
     commit({ data: exampleDataset(rows), choropleth: { ...getState().choropleth, ...EXAMPLE_CHOROPLETH } });
     set({ onboarded: true });
@@ -403,19 +431,21 @@ export default function App() {
         meta: shareOptions.viewOnly ? getState().shareMeta : null,
         interactiveTimeline: shareOptions.interactiveTimeline !== false
       });
+      if (url.length > 8000) { setPendingShare(url); return; }
       await navigator.clipboard.writeText(url);
       say(`${shareOptions.viewOnly ? 'View-only link' : 'Share link'} copied (${(url.length / 1024).toFixed(1)} KB).`);
     } catch (e) { say(`Share failed: ${e.message}`); }
   };
 
   function applyPayload(p) {
+    p = sanitizePayload(p);
     const timeline = normalizeTimeline(p.timeline);
     const themePreference = ['system', 'light', 'dark'].includes(p.themePreference)
       ? p.themePreference
       : ['light', 'dark'].includes(p.theme) ? p.theme : 'system';
     loadDocument(
       {
-        data: p.data || {}, timeline,
+        data: p.data || {}, points: p.points || [], derived: p.derived || [], timeline, sources: p.sources,
         choropleth: { ...getState().choropleth, ...(p.choropleth || {}) }
       },
       {
@@ -491,7 +521,7 @@ export default function App() {
     say(`Timeline imported: ${matched} regions across ${years.length} years (${years[0]}–${years[years.length - 1]})${missedNote(missed)}.`);
   };
 
-  const onImportFile = async (file, mode = 'auto') => {
+  const onImportFile = async (file, mode = 'auto', confirmed = false) => {
     try {
       // Read once into a local, and never keep the File itself: holding the
       // handle keeps the whole picked file alive, and the <input> is reset
@@ -500,14 +530,26 @@ export default function App() {
       const source = { kind: 'file', name: file.name };
       const isJSON = !file.name.toLowerCase().endsWith('.csv') && text.trimStart().startsWith('{');
       if (isJSON) { loadJSONString(text, source); return; }
+      if (!confirmed) {
+        const rows = parseCSV(text);
+        if (rows.length < 2) throw new Error('CSV needs a header row plus at least one data row.');
+        setCSVPreview({ rows, name: file.name, mode });
+        return;
+      }
       if (mode === 'timeline' || mode === 'timeline-replace' || (mode === 'auto' && isTimelineCSV(text))) {
         importTimelineCSV(text, mode === 'timeline-replace' ? 'replace' : 'add', source);
         return;
       }
-      const { patch, matched, missed } = csvToData(text, regions);
-      commit({ data: { ...getState().data, ...patch } });
-      set({ sources: { ...getState().sources, data: source } });
-      say(`CSV imported: ${matched} regions matched${missedNote(missed)}.`);
+      const { patch, points, matched, missed } = csvToData(text, regions);
+      if (points) {
+        if (!matched) throw new Error('No valid latitude/longitude rows.');
+        commit({ points: [...getState().points, ...points.map((point, index) => ({ ...point, id: `point-${getState().points.length + index}` }))] });
+        say(`${matched} points imported${missedNote(missed)}.`); return;
+      }
+      if (!matched) throw new Error('No region matched a code or name.');
+      const { data, newFields } = mergeDataPatch(getState().data, patch);
+      commit({ data, sources: { ...getState().sources, data: source } });
+      say(`${Object.keys(patch).length} regions updated, ${newFields} new fields${missedNote(missed)}.`);
     } catch (e) { say(`Import failed: ${e.message}`); }
   };
 
@@ -521,6 +563,7 @@ export default function App() {
    */
   const deleteLoaded = (id) => {
     const st = getState();
+    if (id === 'points') { commit({ points: [] }); say('Point data removed.'); return; }
     if (id === 'data') {
       commit({ data: {} });
       set({ sources: { ...st.sources, data: null } });
@@ -552,7 +595,7 @@ export default function App() {
     try { j = JSON.parse(text); } catch (e) { setJsonError(`That is not valid JSON — ${e.message}`); return false; }
     try {
       if (j.v || j.data || j.timeline || j.choropleth) applyPayload({ v: 1, ...j });
-      else commit({ data: j });
+      else commit({ data: sanitizePayload({ data: j }).data });
       set({ sources: { ...getState().sources, data: source } });
       setJsonError('');
       setJsonDraft('');
@@ -564,11 +607,11 @@ export default function App() {
   const exportJSON = () => {
     const st = getState();
     const doc = {
-      v: 1, data: st.data, timeline: st.timeline, projection: st.projection,
+      v: 1, data: st.data, points: st.points, derived: st.derived, timeline: st.timeline, projection: st.projection,
       choropleth: st.choropleth, theme: st.theme, themePreference: st.themePreference,
       layers: st.layers, mapColors: st.mapColors,
       detail: st.detail, view: st.view, rotationsPerMinute: st.rotationsPerMinute,
-      focus: st.focus
+      focus: st.focus, meta: st.shareMeta, sources: st.sources
     };
     download('carta-datum.json', JSON.stringify(doc, null, 2), 'application/json');
   };
@@ -624,7 +667,7 @@ export default function App() {
       labelMeasure.current = ctx;
     }
     const ctx = labelMeasure.current;
-    const rows = frameLabels(timelineFrame(st.data, st.timeline, index), st.choropleth, regions, {
+    const rows = frameLabels(timelineFrame(st.data, st.timeline, index, st.derived), st.choropleth, regions, {
       compact: st.timeline.compactValues !== false,
       pointFor: (region) => labelPoint(region.feature)
     });
@@ -655,6 +698,7 @@ export default function App() {
       background: getMapPalette(st.theme, st.mapColors).spaceBg,
       chrome: readChrome(),
       legend: exportOptions.legend ? model.legend : null,
+      meta: exportOptions.includeMeta ? st.shareMeta : null,
       caption: exportOptions.caption && hasTimeline(st.timeline)
         ? yearAt(st.timeline, frameIndex ?? st.frameIndex)
         : null,
@@ -697,7 +741,10 @@ export default function App() {
     const suppressed = exportOptions.highlight === false ? getState().focus : null;
     if (suppressed) set({ focus: null });
     try {
-      if (exportOptions.format === 'gif') {
+      if (['gif', 'webm'].includes(exportOptions.format)) {
+        const video = exportOptions.format === 'webm' && webmSupported();
+        if (exportOptions.format === 'webm' && !video) say('WebM is unavailable in this browser — exporting GIF instead.');
+        const animationFormat = video ? 'WebM' : 'GIF';
         const timeline = getState().timeline;
         if (!hasTimeline(timeline)) throw new Error('Import a timeline CSV first.');
         const restore = getState().frameIndex;
@@ -710,7 +757,7 @@ export default function App() {
         // spin only applies to a globe export — and asking for it means giving
         // up the fast path, because each frame is now a different view.
         const spin = s.view === 'globe' ? Number(exportOptions.gifSpin) || 0 : 0;
-        const writer = createGIFWriter({ delayMs: Math.round(seconds * 1000) });
+        const writer = (video ? createWebMWriter : createGIFWriter)({ delayMs: Math.round(seconds * 1000) });
         // The 2D map can replay a timeline from cached geometry instead of
         // re-rasterizing the whole SVG once per year; see MapView.frameRenderer.
         const fast = s.view === 'map'
@@ -718,6 +765,7 @@ export default function App() {
           : null;
         const startView = spin ? globeApi.current?.pointOfView?.() : null;
         const started = performance.now();
+        const exportFields = analyzeFields(getState().data);
         try {
           for (let i = 0; i < timeline.years.length; i++) {
             if (run.cancelled) break;
@@ -737,8 +785,8 @@ export default function App() {
               // because the user had switched away from it.
               if (i % 5 === 0) await new Promise((resolve) => setTimeout(resolve, 0));
               else await Promise.resolve();
-              writer.add(await composeCurrentFrame({
-                maxWidth: GIF_MAX_WIDTH, frameIndex: i, renderer: fast, model: modelForFrame(i), highlight,
+              await writer.add(await composeCurrentFrame({
+                maxWidth: GIF_MAX_WIDTH, frameIndex: i, renderer: fast, model: modelForFrame(i, exportFields), highlight,
                 labels: labelsForFrame(i)
               }));
             } else {
@@ -751,19 +799,20 @@ export default function App() {
               await settle();
               // Laid out after the camera has moved, so a spinning export puts
               // each number where its region actually is in that frame.
-              writer.add(await composeCurrentFrame({
+              await writer.add(await composeCurrentFrame({
                 maxWidth: GIF_MAX_WIDTH, frameIndex: i, highlight, labels: labelsForFrame(i)
               }));
             }
           }
           if (run.cancelled) { say('Export cancelled.'); return; }
-          setExporting('Encoding GIF…');
+          setExporting(`Encoding ${animationFormat}…`);
           setExportProgress({ done: timeline.years.length, total: timeline.years.length });
-          const blob = writer.finish();
+          const blob = await writer.finish();
           const seconds = (performance.now() - started) / 1000;
-          downloadBlob(`carta-datum-${stamp}.gif`, blob);
-          say(`GIF exported — ${writer.frames} frames, ${(blob.size / 1048576).toFixed(1)} MB, ${seconds.toFixed(1)}s.`);
+          downloadBlob(`carta-datum-${stamp}.${video ? 'webm' : 'gif'}`, blob);
+          say(`${animationFormat} exported — ${writer.frames} frames, ${(blob.size / 1048576).toFixed(1)} MB, ${seconds.toFixed(1)}s.`);
         } finally {
+          writer.dispose?.();
           fast?.dispose();
           if (startView) globeApi.current?.flyTo?.(startView, 0);
           set({ frameIndex: restore, playing: wasPlaying });
@@ -812,7 +861,7 @@ export default function App() {
           <ResponsiveBrand />
         </SiteLink>
 
-        <WorkNav items={editable} active={panel} onPick={setPanel} className="work-nav-top" />
+        <WorkNav items={editable} active={panel} onPick={pickPanel} className="work-nav-top" />
 
         <div className="topbar-tail">
           <SearchBox regions={regions} onPick={onSearchPick} />
@@ -835,15 +884,27 @@ export default function App() {
         </div>
       )}
 
-      <main className="stage">
-        {s.webglOk && (
-          <div className={`view-layer ${s.view === 'globe' ? 'shown' : 'hidden'}`}>
-            <GlobeView {...viewProps} apiRef={globeApi} />
+      <main className="stage"
+        onDragEnter={(event) => { if (s.viewOnly || !event.dataTransfer.types.includes('Files')) return; event.preventDefault(); dragDepth.current++; setDraggingFile(true); }}
+        onDragOver={(event) => { if (!s.viewOnly && event.dataTransfer.types.includes('Files')) { event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; } }}
+        onDragLeave={() => { dragDepth.current = Math.max(0, dragDepth.current - 1); if (!dragDepth.current) setDraggingFile(false); }}
+        onDrop={(event) => {
+          event.preventDefault(); dragDepth.current = 0; setDraggingFile(false);
+          if (s.viewOnly) return;
+          const file = [...event.dataTransfer.files].find((entry) => /\.(csv|json)$/i.test(entry.name));
+          if (file) onImportFile(file, 'auto'); else say('Could not import: drop a CSV or JSON file.');
+        }}>
+        {draggingFile && <div className="drop-target">Drop a CSV or JSON file to import</div>}
+        {s.webglOk && globeMounted && (
+          <div aria-hidden={s.view !== 'globe'} className={`view-layer ${s.view === 'globe' ? 'shown' : 'hidden'}`}>
+            <Suspense fallback={<div role="status">Loading globe…</div>}>
+              <GlobeView {...viewProps} apiRef={globeApi} />
+            </Suspense>
             <ValueLabels apiRef={globeApi} labels={valueLabels} active={s.view === 'globe'} placementRef={labelPlacement} onHover={onHover} />
           </div>
         )}
-        <div className={`view-layer ${s.view === 'map' ? 'shown' : 'hidden'}`}>
-          <MapView {...viewProps} apiRef={mapApi} drawing={drawing} onDrawn={finishDrawing} />
+        <div aria-hidden={s.view !== 'map'} className={`view-layer ${s.view === 'map' ? 'shown' : 'hidden'}`}>
+          <MapView {...viewProps} active={s.view === 'map'} apiRef={mapApi} drawing={drawing} onDrawn={finishDrawing} />
           <ValueLabels apiRef={mapApi} labels={valueLabels} active={s.view === 'map'} placementRef={labelPlacement} onHover={onHover} />
           {s.view === 'map' && (
             <div className="zoom-controls">
@@ -887,7 +948,9 @@ export default function App() {
           <WorkPanel
             title={panelTitles[panel][0]}
             subtitle={panelTitles[panel][1]}
-            onClose={() => setPanel(null)}
+            onClose={() => { setJsonDraft(''); setPanel(pendingPanel === undefined ? null : pendingPanel); setPendingPanel(undefined); }}
+            discardRequested={pendingPanel !== undefined}
+            onKeepEditing={() => setPendingPanel(undefined)}
             hasDraft={panel === 'data' && !!jsonDraft.trim()}
           >
             {panel === 'explore' && <ExplorePanel
@@ -964,10 +1027,37 @@ export default function App() {
         {colorModel.active && <Legend legend={colorModel.legend} />}
       </main>
 
-      <WorkNav items={editable} active={panel} onPick={setPanel} className="work-nav-bottom" />
+      <WorkNav items={editable} active={panel} onPick={pickPanel} className="work-nav-bottom" />
 
+      <div className="sr-only" role="status" aria-live="polite">{typeof hover === 'string' ? regionsByKey.get(hover)?.name : ''}</div>
       <Tooltip hover={hover} regionsByKey={regionsByKey} data={frameData} />
       <Toast msg={toast} />
+      {s.saveError && <div className="save-warning" role="alert">
+        <p>Too large to save in this browser — export a JSON project to keep it</p>
+        <button className="btn" onClick={exportJSON}>Export JSON project</button>
+        <button className="btn" onClick={() => set({ saveError: false })}>Dismiss</button>
+      </div>}
+      {incomingShare && <WorkPanel title="Open shared visualization?" onClose={() => setIncomingShare(null)} className="share-warning">
+        <p>Your current project will be saved before the shared visualization opens as a new project.</p>
+        <button className="btn" onClick={() => {
+          if (!createProject(incomingShare.meta?.title || 'Shared visualization')) { say('Could not save your current project. Export it before opening the link.'); return; }
+          applyPayload(incomingShare); setIncomingShare(null);
+        }}>Save current and open link</button>
+        <button className="btn" onClick={() => setIncomingShare(null)}>Keep current project</button>
+      </WorkPanel>}
+      {csvPreview && <CSVPreview rows={csvPreview.rows} regions={regions} onClose={() => setCSVPreview(null)} onConfirm={(text) => {
+        const { name, mode } = csvPreview;
+        setCSVPreview(null);
+        onImportFile({ name, text: async () => text }, mode, true);
+      }} />}
+      {pendingShare && <WorkPanel title="This share link is very long" onClose={() => setPendingShare(null)} className="share-warning">
+        <p>This link has {pendingShare.length.toLocaleString()} characters. Some apps may cut it short.</p>
+        <button className="btn" onClick={() => { exportJSON(); setPendingShare(null); }}>Download JSON project instead</button>
+        <button className="btn" onClick={async () => {
+          try { await navigator.clipboard.writeText(pendingShare); setPendingShare(null); say('Share link copied.'); }
+          catch (error) { say(`Share failed: ${error.message}`); }
+        }}>Copy anyway</button>
+      </WorkPanel>}
 
       <input ref={importRef} type="file" accept={acceptTypes} hidden
         onChange={(e) => { if (e.target.files[0]) onImportFile(e.target.files[0], importMode.current); e.target.value = ''; }} />

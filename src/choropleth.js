@@ -11,6 +11,7 @@ import {
 } from 'd3-scale-chromatic';
 
 export const RAMPS = {
+  categories: { label: 'Category colors', kind: 'categorical' },
   blues: { label: 'Blues', kind: 'sequential', fn: interpolateBlues },
   viridis: { label: 'Viridis', kind: 'sequential', fn: interpolateViridis },
   warm: { label: 'Warm', kind: 'sequential', fn: interpolateYlOrRd },
@@ -79,7 +80,9 @@ function fieldValues(data) {
   return fields;
 }
 
+const analysisCache = new WeakMap();
 export function analyzeFields(data) {
+  if (analysisCache.has(data)) return analysisCache.get(data);
   const out = [];
   for (const [field, values] of fieldValues(data)) {
     const parsed = values.map(parseNumeric);
@@ -99,7 +102,17 @@ export function analyzeFields(data) {
       out.push({ field, kind: 'categorical', coverage: values.length, categories });
     }
   }
-  return out.sort((a, b) => b.coverage - a.coverage || (a.kind === 'numeric' ? -1 : 1));
+  out.sort((a, b) => b.coverage - a.coverage || (a.kind === 'numeric' ? -1 : 1));
+  analysisCache.set(data, out);
+  return out;
+}
+
+/** Reuse unchanged field analysis while recomputing the timeline's field. */
+export function analyzeFrameFields(data, label, baseFields) {
+  const dynamic = Object.fromEntries(Object.entries(data).map(([key, entry]) =>
+    [key, { fields: (entry.fields || []).filter((field) => field.k === label) }]));
+  return [...baseFields.filter((field) => field.field !== label), ...analyzeFields(dynamic)]
+    .sort((a, b) => b.coverage - a.coverage || (a.kind === 'numeric' ? -1 : 1));
 }
 
 export function defaultChoropleth(data, current = {}) {
@@ -108,7 +121,6 @@ export function defaultChoropleth(data, current = {}) {
   const chosen = existing || fields.find((f) => f.kind === 'numeric') || fields[0];
   if (!chosen) return { ...current, field: '', kind: null };
   return {
-    ramp: chosen.kind === 'numeric' ? 'blues' : 'categories',
     scale: 'linear',
     min: null,
     max: null,
@@ -203,8 +215,7 @@ export function resolveRamp(choropleth = {}) {
   return named.custom ? customRamp(choropleth.customColors) : named;
 }
 
-export function buildColorModel(data, choropleth, palette) {
-  const fields = analyzeFields(data);
+export function buildColorModel(data, choropleth, palette, fields = analyzeFields(data)) {
   const meta = fields.find((f) => f.field === choropleth?.field);
   const noData = palette.noData;
   if (!meta) {
@@ -235,7 +246,8 @@ export function buildColorModel(data, choropleth, palette) {
   if (!Number.isFinite(max)) max = meta.max;
   if (min > max) [min, max] = [max, min];
   if (min === max) max = min + 1;
-  const ramp = resolveRamp(choropleth);
+  const resolved = resolveRamp(choropleth);
+  const ramp = resolved.kind === 'categorical' ? RAMPS.blues : resolved;
   const interpolator = reverseInterpolator(ramp.fn, !!choropleth.reverse);
   const clamped = values.map((v) => Math.max(min, Math.min(max, v)));
   let scale;

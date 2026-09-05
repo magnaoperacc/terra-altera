@@ -1,3 +1,4 @@
+import { decodeDataset } from '../src/geo.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -8,7 +9,7 @@ import { clampIndex, coverageAt, hasTimeline, timelineExtent, timelineFrame, yea
 import { toRegions } from '../src/geo.js';
 import { buildColorModel } from '../src/choropleth.js';
 
-const read = (name) => JSON.parse(readFileSync(resolve('public/data', name), 'utf8'));
+const read = (name) => decodeDataset(JSON.parse(readFileSync(resolve('public/data', name), 'utf8')));
 const palette = { land: '#dddddd', noData: '#eeeeee', water: '#ffffff', border: '#000000' };
 
 // --- format detection ---------------------------------------------------------
@@ -19,8 +20,8 @@ assert.ok(!isTimelineCSV(tall), 'ordinary field CSVs must not be mistaken for ti
 assert.ok(!isTimelineCSV('code,2020\nUSA,1\n'), 'a single year column is not a timeline');
 
 // --- parsing ------------------------------------------------------------------
-const countries = toRegions(read('ne_10m_admin_0_countries_dissolved.geojson'), 'countries');
-const provinces = toRegions(read('ne_10m_admin_1_states_provinces_sharp.geojson'), 'provinces');
+const countries = toRegions(read('ne_10m_admin_0_countries_dissolved.topo.json'), 'countries');
+const provinces = toRegions(read('ne_10m_admin_1_states_provinces_sharp.topo.json'), 'provinces');
 
 const parsed = csvToTimeline(wide, countries);
 assert.equal(parsed.label, 'Population', 'the top-left cell names the series');
@@ -109,3 +110,16 @@ const filled = codesTemplateCSV(countries, 'countries').split('\n')
 assert.equal(csvToData(filled, countries).missed.length, 0, 'the national template imports as field data too');
 
 console.log(`timeline tests passed: ${countries.length} national and ${provinces.length} subnational codes round-trip through both CSV templates`);
+const arithmeticData = { USA: {fields:[{k:'A',v:'100'},{k:'B',v:'20'}]}, CAN:{fields:[{k:'A',v:'50'},{k:'B',v:'0'}]} };
+const definitions = [{name:'Ratio',a:'A',b:'B',op:'ratio'},{name:'Difference',a:'A',b:'B',op:'difference'},{name:'Percent',a:'A',b:'B',op:'percent'}];
+const calculated = timelineFrame(arithmeticData, null, 0, definitions);
+assert.equal(calculated.USA.fields.find(f=>f.k==='Ratio').v,'5');
+assert.equal(calculated.USA.fields.find(f=>f.k==='Difference').v,'80');
+assert.equal(calculated.USA.fields.find(f=>f.k==='Percent').v,'500');
+assert.equal(calculated.CAN.fields.some(f=>f.k==='Ratio'),false);
+assert.equal(arithmeticData.USA.fields.length,2);
+const annual={label:'A',years:['2020','2021'],values:{USA:{2020:'100',2021:'130'}}};
+const delta=timelineFrame(arithmeticData,annual,1,[{name:'Change',a:'A',op:'yoy'}]);
+assert.equal(delta.USA.fields.find(f=>f.k==='Change').v,'30');
+assert.equal(timelineFrame(arithmeticData,annual,0,[{name:'Change',a:'A',op:'yoy'}]).USA.fields.some(f=>f.k==='Change'),false);
+console.log('PASS derived ratio, difference, percentage, YoY and missing/zero handling');

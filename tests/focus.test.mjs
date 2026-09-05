@@ -1,3 +1,4 @@
+import { decodeDataset } from '../src/geo.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -10,8 +11,8 @@ import { mixColor, parseColor, PALETTES, getMapPalette } from '../src/palette.js
 import { labelPoint, rewindFeature, toRegions } from '../src/geo.js';
 import { buildColorModel } from '../src/choropleth.js';
 
-const read = (name) => JSON.parse(readFileSync(resolve('public/data', name), 'utf8'));
-const countries = toRegions(read('ne_10m_admin_0_countries_dissolved.geojson'), 'countries');
+const read = (name) => decodeDataset(JSON.parse(readFileSync(resolve('public/data', name), 'utf8')));
+const countries = toRegions(read('ne_10m_admin_0_countries_dissolved.topo.json'), 'countries');
 const byKey = new Map(countries.map((r) => [r.key, r]));
 const region = (key) => byKey.get(key);
 

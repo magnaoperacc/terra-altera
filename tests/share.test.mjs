@@ -1,0 +1,21 @@
+import assert from 'node:assert/strict';
+import {encodeState,decodeState,gzip,gunzip,toBase64Url,fromBase64Url,sanitizePayload} from '../src/share.js';
+const state={data:{USA:{fields:[{k:'name',v:'United States 🇺🇸'}]}},view:'map',timeline:{label:'GDP',years:['2020'],values:{USA:{2020:'1'}}}};
+const decoded=await decodeState(await encodeState(state));
+assert.equal(decoded.v,1);assert.deepEqual(decoded.data,state.data);assert.deepEqual(decoded.timeline,state.timeline);
+const encode=async p=>toBase64Url(await gzip(new TextEncoder().encode(JSON.stringify(p))));
+await assert.rejects(decodeState(await encode({v:2})),/format 2/);
+for(let n=0;n<260;n++) {
+ const bytes=Uint8Array.from({length:n},(_,i)=>i);
+ assert.deepEqual(fromBase64Url(toBase64Url(bytes)),bytes);
+}
+assert.throws(()=>sanitizePayload({data:[]}),/must be an object/);
+assert.throws(()=>sanitizePayload({timeline:{values:[]}}),/must be an object/);
+const safe=sanitizePayload(JSON.parse('{"data":{"__proto__":{},"USA":{"fields":[{"k":1,"v":2}],"constructor":{}}},"timeline":{"values":{"prototype":{}}}}'));
+assert.equal(Object.hasOwn(safe.data,'__proto__'),false);
+assert.deepEqual(safe.data.USA.fields,[{k:'1',v:'2'}]);assert.deepEqual(safe.timeline.values,{});
+assert.deepEqual(sanitizePayload({sources:{data:{kind:'file',name:'data.csv'},series:{GDP:{kind:'file',name:'gdp.csv'},bad:{}}}}).sources,
+ {data:{kind:'file',name:'data.csv'},series:{GDP:{kind:'file',name:'gdp.csv'}}});
+assert.deepEqual(sanitizePayload({}).sources,{data:null,series:{}});
+await assert.rejects(gunzip(await gzip(new Uint8Array(32*1024*1024+1))),/32 MB/);
+console.log('PASS share round-trip, versions, base64url, sanitation and decompression ceiling');

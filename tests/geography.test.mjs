@@ -1,9 +1,10 @@
+import { decodeDataset } from '../src/geo.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const dataDir = resolve('public/data');
-const read = (name) => JSON.parse(readFileSync(resolve(dataDir, name), 'utf8'));
+const read = (name) => decodeDataset(JSON.parse(readFileSync(resolve(dataDir, name), 'utf8')));
 const prop = (properties, ...keys) => {
   for (const key of keys) {
     const entry = Object.entries(properties || {}).find(([name]) => name.toLowerCase() === key.toLowerCase());
@@ -12,10 +13,10 @@ const prop = (properties, ...keys) => {
   return null;
 };
 
-const countries = read('ne_10m_admin_0_countries_dissolved.geojson');
-const provinces = read('ne_10m_admin_1_states_provinces_sharp.geojson');
+const countries = read('ne_10m_admin_0_countries_dissolved.topo.json');
+const provinces = read('ne_10m_admin_1_states_provinces_sharp.topo.json');
 const reference = JSON.parse(readFileSync(resolve('data/source/ne_110m_admin_0_countries.geojson'), 'utf8'));
-const lakes = read('ne_10m_lakes_ranked.geojson');
+const lakes = read('ne_10m_lakes_ranked.topo.json');
 
 const pointsIn = (features) => features.reduce((total, feature) => {
   const polygons = feature.geometry.type === 'Polygon' ? [feature.geometry.coordinates] : feature.geometry.coordinates;

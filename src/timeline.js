@@ -28,8 +28,8 @@ export function yearAt(timeline, index) {
  * A region carrying its own manual field of the same name keeps the manual one
  * only when the timeline has nothing for it that year.
  */
-export function timelineFrame(data, timeline, index) {
-  if (!hasTimeline(timeline)) return data;
+export function timelineFrame(data, timeline, index, derived = []) {
+  if (!hasTimeline(timeline)) return applyDerived(data, timeline, index, derived);
   const year = yearAt(timeline, index);
   const label = timeline.label || 'Value';
   const merged = { ...data };
@@ -40,7 +40,7 @@ export function timelineFrame(data, timeline, index) {
     const fields = (entry.fields || []).filter((f) => f.k !== label);
     merged[key] = { ...entry, fields: [...fields, { k: label, v }] };
   }
-  return merged;
+  return applyDerived(merged, timeline, index, derived);
 }
 
 /**
@@ -86,4 +86,40 @@ export function switchableFields(fields, timeline) {
   if (hasTimeline(timeline)) return [];
   const usable = (fields || []).filter((f) => f && f.field && f.coverage > 0);
   return usable.length > 1 ? usable : [];
+}
+
+/** Safe, explicit arithmetic; missing values and division by zero stay absent. */
+export function normalizeDerived(definitions) {
+  if (!Array.isArray(definitions)) return [];
+  return definitions.filter((item) => item && typeof item.name === 'string' && item.name.trim()
+    && typeof item.a === 'string' && ['ratio', 'difference', 'percent', 'yoy'].includes(item.op))
+    .map((item) => ({ name: item.name.trim(), a: item.a, b: String(item.b || ''), op: item.op }));
+}
+function applyDerived(data, timeline, index, definitions) {
+  const derived = normalizeDerived(definitions);
+  if (!derived.length) return data;
+  const year = yearAt(timeline, index);
+  const result = {};
+  for (const [key, entry] of Object.entries(data)) {
+    const fields = [...(entry.fields || [])];
+    for (const definition of derived) {
+      const value = (name) => parseNumeric(fields.find((field) => field.k === name)?.v);
+      const a = value(definition.a), b = value(definition.b);
+      let v = null;
+      if (definition.op === 'yoy' && year !== null) {
+        const source = definition.a === timeline?.label ? timeline : timeline?.series?.[definition.a];
+        const current = parseNumeric(source?.values?.[key]?.[year]);
+        const previous = parseNumeric(source?.values?.[key]?.[String(Number(year) - 1)]);
+        if (current !== null && previous !== null) v = current - previous;
+      } else if (a !== null && b !== null) {
+        if (definition.op === 'difference') v = a - b;
+        else if (b !== 0) v = definition.op === 'percent' ? a / b * 100 : a / b;
+      }
+      const old = fields.findIndex((field) => field.k === definition.name);
+      if (old >= 0) fields.splice(old, 1);
+      if (v !== null && Number.isFinite(v)) fields.push({ k: definition.name, v: String(v) });
+    }
+    result[key] = { ...entry, fields };
+  }
+  return result;
 }

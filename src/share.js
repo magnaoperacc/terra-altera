@@ -1,3 +1,5 @@
+import { normalizeDerived } from './timeline.js';
+import { normalizePoints } from './points.js';
 // ---------------------------------------------------------------------------
 // Shareable links: JSON → gzip → base64url → URL hash (#d=...).
 // Uses native CompressionStream/DecompressionStream (no library needed).
@@ -9,12 +11,77 @@ async function pipe(bytes, stream) {
 }
 
 export async function gzip(bytes) { return pipe(bytes, new CompressionStream('gzip')); }
+const MAX_DECOMPRESSED_BYTES = 32 * 1024 * 1024;
 export async function gunzip(bytes) {
+  const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')).getReader();
+  let size = 0;
+  const chunks = [];
   try {
-    return await pipe(bytes, new DecompressionStream('gzip'));
-  } catch {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      size += value.length;
+      if (size > MAX_DECOMPRESSED_BYTES) {
+        await reader.cancel();
+        throw new RangeError('the link exceeds the 32 MB decompressed size limit');
+      }
+      chunks.push(value);
+    }
+    const result = new Uint8Array(size);
+    let offset = 0;
+    for (const chunk of chunks) { result.set(chunk, offset); offset += chunk.length; }
+    return result;
+  } catch (error) {
+    if (error instanceof RangeError) throw error;
     throw new Error('the link is damaged — it may have been cut short when it was copied');
+  } finally {
+    reader.releaseLock();
   }
+}
+
+const forbiddenKeys = new Set(['__proto__', 'constructor', 'prototype']);
+const plainObject = (value) => value !== null && typeof value === 'object'
+  && [Object.prototype, null].includes(Object.getPrototypeOf(value));
+
+/** Remove unsafe keys throughout both imported projects and decoded links. */
+export function sanitizePayload(payload) {
+  if (!plainObject(payload)) throw new Error('The project must be an object.');
+  const requireObject = (value, label) => {
+    if (value !== undefined && !plainObject(value)) throw new Error(`${label} must be an object.`);
+  };
+  requireObject(payload.data, 'Region data');
+  requireObject(payload.timeline, 'Timeline');
+  requireObject(payload.timeline?.values, 'Timeline values');
+  requireObject(payload.timeline?.series, 'Timeline series');
+  for (const entry of Object.values(payload.timeline?.series || {})) {
+    requireObject(entry, 'Timeline series entry');
+    requireObject(entry?.values, 'Timeline series values');
+  }
+  function clean(value, depth = 0) {
+    if (depth > 100) throw new Error('The project is nested too deeply.');
+    if (Array.isArray(value)) return value.map((entry) => clean(entry, depth + 1));
+    if (!plainObject(value)) return value;
+    return Object.fromEntries(Object.entries(value)
+      .filter(([key]) => !forbiddenKeys.has(key))
+      .map(([key, entry]) => [key, clean(entry, depth + 1)]));
+  }
+  const safe = clean(payload);
+  const source = (value) => plainObject(value) && typeof value.kind === 'string'
+    ? { kind: value.kind, name: typeof value.name === 'string' ? value.name : '' } : null;
+  safe.sources = {
+    data: source(safe.sources?.data),
+    series: Object.fromEntries(Object.entries(plainObject(safe.sources?.series) ? safe.sources.series : {})
+      .map(([key, value]) => [key, source(value)]).filter(([, value]) => value))
+  };
+  safe.points = normalizePoints(safe.points);
+  safe.derived = normalizeDerived(safe.derived);
+  safe.data = Object.fromEntries(Object.entries(safe.data || {}).filter(([, entry]) => plainObject(entry))
+    .map(([key, entry]) => [key, {
+      ...entry,
+      fields: (Array.isArray(entry.fields) ? entry.fields : []).filter(plainObject)
+        .map((field) => ({ k: String(field.k ?? ''), v: String(field.v ?? '') }))
+    }]));
+  return safe;
 }
 
 export function toBase64Url(bytes) {
@@ -43,6 +110,8 @@ export async function encodeState(s, { viewOnly = false, meta = null, interactiv
     viewOnly: viewOnly || undefined,
     meta: meta && Object.values(meta).some(Boolean) ? meta : undefined,
     data: s.data,
+    points: s.points?.length ? s.points : undefined,
+    derived: s.derived?.length ? s.derived : undefined,
     timeline: s.timeline,
     // The year the sharer was looking at. Absent on older links, where it
     // decodes as 0 — exactly the frame those links have always opened on.
@@ -86,7 +155,7 @@ export async function decodeState(encoded) {
   if (payload.v !== 1) {
     throw new Error(`this link was made by a newer version of Carta Datum (format ${payload.v})`);
   }
-  return payload;
+  return sanitizePayload(payload);
 }
 
 export async function buildShareUrl(state, options) {

@@ -1,3 +1,4 @@
+import { decodeDataset } from '../src/geo.js';
 // Guards the merged globe cap geometry in src/globeLayers.js.
 //
 // The regression this exists for: three-conic-polygon-geometry triangulates
@@ -20,7 +21,7 @@ const { toRegions } = await import('../src/geo.js');
 const { buildRegionIndex } = await import('../src/pick.js');
 
 const RADIUS = 100;
-const read = (name) => JSON.parse(readFileSync(resolve('public/data', name), 'utf8'));
+const read = (name) => decodeDataset(JSON.parse(readFileSync(resolve('public/data', name), 'utf8')));
 
 /**
  * Per-feature surface area, plus the smallest distance from the globe centre to
@@ -503,12 +504,12 @@ function checkLayer(label, features, altitude, detail = DETAIL.land) {
   };
 }
 
-const provinceRegions = toRegions(read('ne_10m_admin_1_states_provinces_sharp.geojson'), 'provinces');
-const countryRegions = toRegions(read('ne_10m_admin_0_countries_dissolved.geojson'), 'countries');
+const provinceRegions = toRegions(read('ne_10m_admin_1_states_provinces_sharp.topo.json'), 'provinces');
+const countryRegions = toRegions(read('ne_10m_admin_0_countries_dissolved.topo.json'), 'countries');
 
 const provinces = checkLayer('provinces', provinceRegions.map((r) => r.feature), ALT.land);
 const countries = checkLayer('countries', countryRegions.map((r) => r.feature), ALT.land);
-const lakeFeatures = read('ne_10m_lakes_ranked.geojson').features
+const lakeFeatures = read('ne_10m_lakes_ranked.topo.json').features
   .filter((f) => ['Polygon', 'MultiPolygon'].includes(f.geometry?.type));
 const lakes = checkLayer('lakes', lakeFeatures, ALT.lake, DETAIL.lake);
 const lakeSamples = checkLakesAboveLand(lakeFeatures, provinceRegions);

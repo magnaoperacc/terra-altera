@@ -10,10 +10,10 @@ import { fileURLToPath } from 'node:url';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 const DATASETS = {
-  countries: 'public/data/ne_10m_admin_0_countries_dissolved.geojson',
-  provinces: 'public/data/ne_10m_admin_1_states_provinces_sharp.geojson',
-  rivers: 'public/data/ne_50m_rivers_lake_centerlines.geojson',
-  lakes: 'public/data/ne_10m_lakes_ranked.geojson'
+  countries: 'public/data/ne_10m_admin_0_countries_dissolved.topo.json',
+  provinces: 'public/data/ne_10m_admin_1_states_provinces_sharp.topo.json',
+  rivers: 'public/data/ne_50m_rivers_lake_centerlines.topo.json',
+  lakes: 'public/data/ne_10m_lakes_ranked.topo.json'
 };
 
 const payloads = {};

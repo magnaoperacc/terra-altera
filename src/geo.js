@@ -1,3 +1,4 @@
+import { feature } from 'topojson-client';
 import { geoArea, geoCentroid } from 'd3-geo';
 
 // ---------------------------------------------------------------------------
@@ -8,23 +9,28 @@ import { geoArea, geoCentroid } from 'd3-geo';
 // ---------------------------------------------------------------------------
 
 const DATA_FILES = {
-  countries: 'data/ne_10m_admin_0_countries_dissolved.geojson',
-  provinces: 'data/ne_10m_admin_1_states_provinces_sharp.geojson',
-  rivers: 'data/ne_50m_rivers_lake_centerlines.geojson',
-  lakes: 'data/ne_10m_lakes_ranked.geojson'
+  countries: 'data/ne_10m_admin_0_countries_dissolved.topo.json',
+  provinces: 'data/ne_10m_admin_1_states_provinces_sharp.topo.json',
+  rivers: 'data/ne_50m_rivers_lake_centerlines.topo.json',
+  lakes: 'data/ne_10m_lakes_ranked.topo.json'
 };
 
 const cache = {};
+
+export function decodeDataset(data) {
+  return data.type === 'Topology' ? feature(data, data.objects.geography) : data;
+}
 
 async function fetchDataset(name) {
   // Offline single-file build injects window.__IDG_DATA__ (gzip+base64 payloads
   // decoded at startup into plain objects).
   if (typeof window !== 'undefined' && window.__IDG_DATA__ && window.__IDG_DATA__[name]) {
-    return window.__IDG_DATA__[name];
+    const data = await window.__IDG_DATA__[name];
+    return decodeDataset(data);
   }
   const res = await fetch(DATA_FILES[name]);
   if (!res.ok) throw new Error(`Failed to load ${name}: HTTP ${res.status}`);
-  return res.json();
+  return decodeDataset(await res.json());
 }
 
 export async function loadRaw(name) {

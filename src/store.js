@@ -1,3 +1,6 @@
+import { normalizeDerived } from './timeline.js';
+import { normalizePoints } from './points.js';
+import { activeProjectId, newProjectId, readProject, readProjects, removeProject, selectProject, writeProject } from './projects.js';
 import { useSyncExternalStore } from 'react';
 import { DEFAULT_MAP_COLORS } from './palette.js';
 import { focusFor, normalizeFocus } from './focus.js';
@@ -15,6 +18,8 @@ function systemTheme() {
 
 const defaults = {
   // document (undoable)
+  points: [],
+  derived: [],
   data: {},            // { [regionKey]: { color, fields: [{k,v}] } }
   // Timeline: one wide CSV of region × year. `values[key][year]` holds the raw
   // cell text; the active year is turned into an ordinary data field and run
@@ -55,6 +60,7 @@ const defaults = {
   playing: false,
   frameIndex: 0,
   webglOk: true,
+  saveError: false,
   // View-only is a presentation mode, not a security boundary: the data still
   // travels inside the link. It is view state, never persisted, so a visitor
   // who makes an editable copy is not stuck in it on their next visit.
@@ -138,15 +144,25 @@ export function putSeries(timeline, label, years, values) {
   return { ...timeline, label, years, values, series };
 }
 
+let projectId = activeProjectId() || newProjectId();
+let projectName = readProjects().find((project) => project.id === projectId)?.name || 'Untitled project';
+let migratingLegacy = false;
+
 function restore() {
   try {
-    const saved = JSON.parse(localStorage.getItem('idg-state') || 'null');
+    let saved = readProject(projectId);
+    if (!saved && !activeProjectId()) {
+      saved = JSON.parse(localStorage.getItem('idg-state') || 'null');
+      migratingLegacy = !!saved;
+    }
     if (!saved || typeof saved !== 'object') return defaults;
     const themePreference = ['light', 'dark'].includes(saved.themePreference) ? saved.themePreference : 'system';
     return {
       ...defaults,
       ...saved,
       data: saved.data && typeof saved.data === 'object' ? saved.data : {},
+      points: normalizePoints(saved.points),
+      derived: normalizeDerived(saved.derived),
       timeline: normalizeTimeline(saved.timeline),
       choropleth: {
         ...defaults.choropleth,
@@ -185,7 +201,7 @@ const listeners = new Set();
 
 function persist() {
   try {
-    const { webglOk, selection, playing, frameIndex, viewOnly, staticTimeline, ...clean } = state;
+    const { webglOk, selection, playing, frameIndex, viewOnly, staticTimeline, saveError, ...clean } = state;
     // The active series is deliberately duplicated in memory — at the top level
     // and inside `series` — so every reader sees the shape it always saw. In
     // storage that duplicate is pure waste against an uncompressed quota: a
@@ -196,22 +212,58 @@ function persist() {
       const { years, values, ...rest } = timeline;
       clean.timeline = rest;
     }
-    localStorage.setItem('idg-state', JSON.stringify(clean));
-  } catch { /* storage may be disabled or full */ }
+    writeProject(projectId, projectName, clean);
+    if (migratingLegacy) { localStorage.removeItem('idg-state'); migratingLegacy = false; }
+    if (state.saveError) {
+      state = { ...state, saveError: false };
+      listeners.forEach((listener) => listener());
+    }
+    return true;
+  } catch (error) {
+    // Storage may be disabled or full; quota failures need a visible escape.
+    if (error?.name === 'QuotaExceededError' && !state.saveError) {
+      state = { ...state, saveError: true };
+      listeners.forEach((listener) => listener());
+    }
+    return false;
+  }
 }
 
-function emit() { persist(); listeners.forEach((l) => l()); }
+let persistTimer = null;
+function flushPersist() {
+  if (persistTimer === null) return;
+  clearTimeout(persistTimer);
+  persistTimer = null;
+  persist();
+}
+
+function emit(patch) {
+  if (!patch || Object.keys(patch).some((key) => !['frameIndex', 'selection', 'playing', 'saveError'].includes(key))) {
+    clearTimeout(persistTimer);
+    persistTimer = setTimeout(flushPersist, 400);
+  }
+  listeners.forEach((l) => l());
+}
+
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', flushPersist);
+if (typeof window !== 'undefined') window.addEventListener('pagehide', flushPersist);
 
 export function getState() { return state; }
 
 export function subscribe(l) { listeners.add(l); return () => listeners.delete(l); }
 
-function docSlice(s) { return { data: s.data, timeline: s.timeline, choropleth: s.choropleth }; }
+function docSlice(s) {
+  return { data: s.data, timeline: s.timeline, choropleth: s.choropleth, sources: s.sources, focus: s.focus, points: s.points, derived: s.derived };
+}
+
+function snapshotLike(s, snapshot) {
+  return Object.fromEntries(Object.keys(snapshot).map((key) => [key, s[key]]));
+}
 
 /** Update view-level state (no history entry). */
 export function set(patch) {
   state = { ...state, ...patch };
-  emit();
+  emit(patch);
 }
 
 /** Update document state, pushing an undo step. */
@@ -225,15 +277,17 @@ export function commit(patch) {
 
 export function undo() {
   if (!past.length) return;
-  future.push(docSlice(state));
-  state = { ...state, ...past.pop() };
+  const snapshot = past.pop();
+  future.push(snapshotLike(state, snapshot));
+  state = { ...state, ...snapshot };
   emit();
 }
 
 export function redo() {
   if (!future.length) return;
-  past.push(docSlice(state));
-  state = { ...state, ...future.pop() };
+  const snapshot = future.pop();
+  past.push(snapshotLike(state, snapshot));
+  state = { ...state, ...snapshot };
   emit();
 }
 
@@ -241,8 +295,14 @@ export function canUndo() { return past.length > 0; }
 export function canRedo() { return future.length > 0; }
 
 /** Replace the whole document (share-link load, JSON import). */
-export function loadDocument(doc, viewPatch = {}) {
-  past.push(docSlice(state));
+export function loadDocument(doc, viewPatch = {}, { snapshotView = true } = {}) {
+  const snapshot = docSlice(state);
+  if (snapshotView) {
+    for (const key of ['view', 'detail', 'projection', 'layers', 'mapColors']) {
+      if (Object.hasOwn(viewPatch, key)) snapshot[key] = state[key];
+    }
+  }
+  past.push(snapshot);
   if (past.length > HISTORY_LIMIT) past.shift();
   future = [];
   state = { ...state, ...doc, ...viewPatch };
@@ -300,3 +360,50 @@ export function resetRegion(key) {
 export function useStore(selector = (s) => s) {
   return useSyncExternalStore(subscribe, () => selector(state));
 }
+
+// --- named local projects ---------------------------------------------------
+export function getProjects() { return readProjects(); }
+export function getProjectId() { return projectId; }
+export function saveProject(name = projectName) {
+  projectName = name.trim() || 'Untitled project';
+  clearTimeout(persistTimer); persistTimer = null;
+  const saved = persist();
+  state = { ...state };
+  listeners.forEach((listener) => listener());
+  return saved;
+}
+export function createProject(name = 'Untitled project', duplicate = false) {
+  if (!saveProject()) return false;
+  projectId = newProjectId(); projectName = name.trim() || 'Untitled project';
+  if (!duplicate) state = { ...defaults, theme: state.theme, themePreference: state.themePreference, onboarded: true, webglOk: state.webglOk, view: state.webglOk ? 'globe' : 'map' };
+  else state = { ...state, viewOnly: false, staticTimeline: false };
+  past = []; future = [];
+  return saveProject();
+}
+export function openProject(id) {
+  if (id === projectId) return true;
+  if (!saveProject()) return false;
+  const record = readProjects().find((row) => row.id === id);
+  if (!record || !readProject(id)) return false;
+  selectProject(id); projectId = id; projectName = record.name;
+  const webglOk = state.webglOk;
+  state = { ...restore(), webglOk };
+  if (!webglOk) state.view = 'map';
+  past = []; future = [];
+  listeners.forEach((listener) => listener());
+  return true;
+}
+export function deleteProject(id) {
+  const webglOk = state.webglOk;
+  removeProject(id);
+  if (id === projectId) {
+    const next = readProjects()[0];
+    if (next) { selectProject(next.id); projectId = next.id; projectName = next.name; state = restore(); }
+    else { projectId = newProjectId(); projectName = 'Untitled project'; state = { ...defaults, onboarded: true }; saveProject(); }
+    state = { ...state, webglOk, view: webglOk ? state.view : 'map' };
+    past = []; future = [];
+  }
+  state = { ...state }; listeners.forEach((listener) => listener());
+}
+
+if (migratingLegacy) persist();

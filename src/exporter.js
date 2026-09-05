@@ -12,6 +12,7 @@ import { GIFEncoder, applyPalette, quantize } from 'gifenc';
 export const EXPORT_FORMATS = [
   { id: 'png', label: 'PNG', extension: 'png', mime: 'image/png', hint: 'Lossless, transparent-capable.' },
   { id: 'jpeg', label: 'JPEG', extension: 'jpg', mime: 'image/jpeg', hint: 'Smaller file, no transparency.' },
+  { id: 'webm', label: 'WebM video', extension: 'webm', mime: 'video/webm', hint: 'Records the timeline in real time with full color.' },
   { id: 'gif', label: 'GIF', extension: 'gif', mime: 'image/gif', hint: 'Animates the timeline, one frame per year.' }
 ];
 
@@ -75,8 +76,9 @@ export function drawLegend(ctx, legend, chrome, { x, y, scale = 1 }) {
   if (!legend) return 0;
   const pad = 14 * scale;
   const width = 260 * scale;
-  const rows = legend.kind === 'categorical' ? Math.min(legend.items.length, 8) : 0;
-  const height = (legend.kind === 'categorical' ? 48 + rows * 20 : 98) * scale;
+  const rows = legend.kind === 'categorical' ? Math.min(legend.items.length, 12) : 0;
+  const overflow = legend.kind === 'categorical' ? Math.max(0, legend.items.length - rows) : 0;
+  const height = (legend.kind === 'categorical' ? 48 + (rows + (overflow ? 1 : 0)) * 20 : 98) * scale;
   const top = y - height;
 
   ctx.save();
@@ -104,6 +106,7 @@ export function drawLegend(ctx, legend, chrome, { x, y, scale = 1 }) {
       ctx.fillStyle = chrome.muted;
       ctx.fillText(item.label, x + pad + 16 * scale, ry - scale, width - pad * 2 - 20 * scale);
     });
+    if (overflow) ctx.fillText(`+${overflow} more`, x + pad, top + (32 + rows * 20) * scale);
   } else {
     const barY = top + 34 * scale;
     const barW = width - pad * 2;
@@ -196,7 +199,7 @@ export function drawWatermark(ctx, logo, { width, scale = 1 }) {
  * One finished frame: the view, then the legend, the caption and the mark.
  * `source` is the canvas a view just rendered into.
  */
-export function composeFrame({ source, background, chrome, legend, caption, logo, labels, viewWidth, maxWidth }) {
+export function composeFrame({ source, background, chrome, legend, caption, meta, logo, labels, viewWidth, maxWidth }) {
   const ratio = maxWidth && source.width > maxWidth ? maxWidth / source.width : 1;
   const width = Math.round(source.width * ratio);
   const height = Math.round(source.height * ratio);
@@ -221,6 +224,18 @@ export function composeFrame({ source, background, chrome, legend, caption, logo
   if (labels?.length) drawLabels(ctx, labels, chrome, { k, width, height, scale: chromeScale });
   if (legend) drawLegend(ctx, legend, chrome, { x: margin, y: height - margin, scale: chromeScale });
   if (caption) drawCaption(ctx, caption, chrome, { x: margin, y: margin, scale: chromeScale });
+  if (meta?.title || meta?.source) {
+    const lines = [meta.title, meta.source ? `Source: ${meta.source}` : ''].filter(Boolean);
+    const x = margin, y = margin + (caption ? 58 * chromeScale : 0);
+    const panelWidth = Math.min(width - margin * 2, 440 * chromeScale);
+    ctx.fillStyle = chrome.surface;
+    ctx.fillRect(x, y, panelWidth, (lines.length * 22 + 20) * chromeScale);
+    ctx.fillStyle = chrome.text; ctx.textBaseline = 'top';
+    lines.forEach((line, index) => {
+      ctx.font = `${index === 0 && meta.title ? 600 : 400} ${13 * chromeScale}px ${FONT}`;
+      ctx.fillText(String(line), x + 10 * chromeScale, y + (10 + index * 22) * chromeScale, panelWidth - 20 * chromeScale);
+    });
+  }
   drawWatermark(ctx, logo, { width, scale: chromeScale });
   return canvas;
 }
@@ -267,3 +282,46 @@ export function createGIFWriter({ delayMs = 1000 } = {}) {
 }
 
 export { GIF_MAX_WIDTH };
+
+/** Record composed frames through the browser's native WebM encoder. */
+export function webmSupported() {
+  return typeof MediaRecorder !== 'undefined' && typeof HTMLCanvasElement !== 'undefined'
+    && !!HTMLCanvasElement.prototype.captureStream
+    && ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].some((mime) => MediaRecorder.isTypeSupported(mime));
+}
+export function createWebMWriter({ delayMs }) {
+  const canvas = document.createElement('canvas');
+  let recorder, stream, frames = 0, stopped, recordingError;
+  const chunks = [];
+  const mimeType = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find((mime) => MediaRecorder.isTypeSupported(mime));
+  return {
+    get frames() { return frames; },
+    async add(frame) {
+      if (!recorder) {
+        canvas.width = frame.width; canvas.height = frame.height;
+        canvas.getContext('2d').drawImage(frame, 0, 0);
+        stream = canvas.captureStream(30);
+        recorder = new MediaRecorder(stream, { mimeType });
+        stopped = new Promise((resolve) => { recorder.onstop = resolve; });
+        recorder.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
+        recorder.onerror = (event) => { recordingError = event.error || new Error('Video recording failed.'); };
+        recorder.start();
+      } else canvas.getContext('2d').drawImage(frame, 0, 0, canvas.width, canvas.height);
+      frames++;
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+      if (recordingError) throw recordingError;
+    },
+    async finish() {
+      if (!recorder) throw new Error('No frames to record.');
+      if (recorder.state !== 'inactive') recorder.stop();
+      await stopped;
+      stream.getTracks().forEach((track) => track.stop());
+      if (recordingError) throw recordingError;
+      return new Blob(chunks, { type: mimeType });
+    },
+    dispose() {
+      if (recorder && recorder.state !== 'inactive') recorder.stop();
+      stream?.getTracks().forEach((track) => track.stop());
+    }
+  };
+}
