@@ -3,7 +3,14 @@ import fs from 'node:fs';
 import { decodeDataset, toRegions } from '../src/geo.js';
 import { ALTERA_PROJECTION_IDS, buildImageProjection } from '../src/altera/projections.js';
 import { buildEarthLandMask } from '../src/altera/landMask.js';
-import { buildWarpedProjection, createWarpMeshPins, fitWarpField, warpImageToEquirectangular } from '../src/altera/warp.js';
+import {
+  buildWarpedProjection,
+  createRegionBoxPins,
+  createWarpMeshPins,
+  fitWarpField,
+  regionBoxWeight,
+  warpImageToEquirectangular
+} from '../src/altera/warp.js';
 import { detectMapProjection } from '../src/altera/detectProjection.js';
 import {
   absorbPolity,
@@ -66,6 +73,32 @@ for (const id of ALTERA_PROJECTION_IDS) {
   const uv = warped.lngLatToSourceUV(10, 45);
   const back = warped.sourceUVToLngLat(uv[0], uv[1]);
   assert.ok(Math.abs(back[0] - 10) < 0.3 && Math.abs(back[1] - 45) < 0.3);
+
+  // Localized Region Box distortion: distorts inside box, strictly 0 spill outside box!
+  const euBox = { nx0: 0.44, ny0: 0.14, nx1: 0.62, ny1: 0.36 };
+  assert.equal(regionBoxWeight(0.2, 0.5, euBox), 0);
+  assert.equal(regionBoxWeight(0.53, 0.25, euBox), 1);
+  const rPins = createRegionBoxPins({ projection: 'robinson', centralMeridian: 0 }, euBox, 3, 3);
+  assert.equal(rPins.length, 9);
+  rPins[4].du = 0.03;
+  rPins[4].dv = -0.02;
+  const baseOnly = buildWarpedProjection({ projection: 'robinson', centralMeridian: 0 });
+  const withBox = buildWarpedProjection({
+    projection: 'robinson',
+    centralMeridian: 0,
+    regionWarps: [{ id: 'eu', label: 'Europe', bounds: euBox, pins: rPins }]
+  });
+  const [cLng, cLat] = rPins[4].targetLngLat;
+  const baseCenter = baseOnly.lngLatToSourceUV(cLng, cLat);
+  const warpedCenter = withBox.lngLatToSourceUV(cLng, cLat);
+  assert.ok(Math.abs((warpedCenter[0] - baseCenter[0]) - 0.03) < 0.001, 'Center pin u should match +0.03');
+  assert.ok(Math.abs((warpedCenter[1] - baseCenter[1]) + 0.02) < 0.001, 'Center pin v should match -0.02');
+  const baseEu = baseOnly.lngLatToSourceUV(10, 48);
+  const warpedEu = withBox.lngLatToSourceUV(10, 48);
+  assert.ok(Math.hypot(warpedEu[0] - baseEu[0], warpedEu[1] - baseEu[1]) > 0.005, 'Interior of region box should warp smoothly');
+  const baseAus = baseOnly.lngLatToSourceUV(135, -25);
+  const warpedAus = withBox.lngLatToSourceUV(135, -25);
+  assert.deepEqual(warpedAus, baseAus, 'Coordinates outside region box must remain untouched');
 }
 
 // Helper: synthesize an alternate-history raster map in any projection/meridian/crop.

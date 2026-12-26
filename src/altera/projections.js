@@ -129,6 +129,7 @@ export const DEFAULT_ALIGNMENT = {
   crop: { x: 0, y: 0, w: 1, h: 1 },
   rotationDeg: 0,
   pins: [],
+  regionWarps: [],
   warpStiffness: 0.0005
 };
 

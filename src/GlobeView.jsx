@@ -271,6 +271,9 @@ function GlobeView({ regions, rivers, lakes, onSelect, onHover, colorForRegion, 
           const pov = globe.pointOfView();
           globe.pointOfView({ ...pov, altitude: Math.max(0.00404, Math.min(20, pov.altitude / factor)) }, shouldAnimate() ? 240 : 0);
         },
+        resetView() {
+          globe.pointOfView({ lat: 25, lng: -20, altitude: 2.2 }, shouldAnimate() ? 400 : 0);
+        },
         pointOfView() {
           return globe.pointOfView();
         },

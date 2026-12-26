@@ -191,9 +191,31 @@ export function fitWarpField(points, stiffness = 0.0005) {
   };
 }
 
+function smoothstep01(t) {
+  const c = Math.max(0, Math.min(1, t));
+  return c * c * (3 - 2 * c);
+}
+
 /**
- * Build a complete warped sampler combining a fitted global projection with
- * optional Thin-Plate Spline control pins.
+ * C1-smooth box feather weight: strictly 0 outside [nx0..nx1, ny0..ny1],
+ * ramping smoothly to 1 across the outer 16% margin so interior pins move 1:1
+ * while the rest of the world outside the box stays completely untouched.
+ */
+export function regionBoxWeight(nx, ny, bounds) {
+  const { nx0, ny0, nx1, ny1 } = bounds;
+  if (nx <= nx0 || nx >= nx1 || ny <= ny0 || ny >= ny1) return 0;
+  const bw = Math.max(1e-6, nx1 - nx0);
+  const bh = Math.max(1e-6, ny1 - ny0);
+  const margin = 0.16;
+  const wx = smoothstep01((nx - nx0) / (bw * margin)) * smoothstep01((nx1 - nx) / (bw * margin));
+  const wy = smoothstep01((ny - ny0) / (bh * margin)) * smoothstep01((ny1 - ny) / (bh * margin));
+  return wx * wy;
+}
+
+/**
+ * Build a complete warped sampler combining a fitted global projection,
+ * optional global Thin-Plate Spline control pins, and any number of localized
+ * region-box warps (`alignment.regionWarps`).
  *
  * `lngLatToSourceUV(lng, lat)` maps any point on Earth to the exact normalized
  * coordinate [u, v] to sample in the uploaded map image.
@@ -218,11 +240,72 @@ export function buildWarpedProjection(alignment) {
 
   const warp = fitWarpField(tpsPoints, alignment?.warpStiffness ?? 0.0005);
 
+  // Compile localized box-scoped warps in normalized map space [nx, ny].
+  const compiledRegions = [];
+  for (const rw of alignment?.regionWarps || []) {
+    if (!rw?.bounds || !rw.pins?.length) continue;
+    const pts = [];
+    let hasMovement = false;
+    for (const pin of rw.pins) {
+      if (!pin?.targetLngLat) continue;
+      const nm = base.lngLatToNormalizedMap(pin.targetLngLat[0], pin.targetLngLat[1]);
+      if (!nm) continue;
+      const du = Number(pin.du) || 0;
+      const dv = Number(pin.dv) || 0;
+      if (Math.abs(du) > 1e-6 || Math.abs(dv) > 1e-6) hasMovement = true;
+      pts.push({ baseU: nm[0], baseV: nm[1], du, dv });
+    }
+    if (!pts.length || !hasMovement) continue;
+    // Scale RBF radius / stiffness cleanly to the region box dimensions.
+    const bw = Math.max(0.01, rw.bounds.nx1 - rw.bounds.nx0);
+    const bh = Math.max(0.01, rw.bounds.ny1 - rw.bounds.ny0);
+    const boxScale = Math.max(bw, bh);
+    const normPts = pts.map((p) => ({
+      baseU: (p.baseU - rw.bounds.nx0) / bw,
+      baseV: (p.baseV - rw.bounds.ny0) / bh,
+      du: p.du,
+      dv: p.dv
+    }));
+    const field = fitWarpField(normPts, rw.stiffness ?? Math.max(1e-5, 0.0004 * boxScale));
+    compiledRegions.push({ bounds: rw.bounds, bw, bh, field });
+  }
+
+  const hasAnyWarp = warp.pinCount > 0 || compiledRegions.length > 0;
+
+  function evalTotalDelta(baseU, baseV, nm) {
+    let du = 0;
+    let dv = 0;
+    if (warp.pinCount > 0) {
+      const [gdu, gdv] = warp.evalDelta(baseU, baseV);
+      du += gdu;
+      dv += gdv;
+    }
+    if (compiledRegions.length > 0 && nm) {
+      const nx = nm[0];
+      const ny = nm[1];
+      for (let i = 0; i < compiledRegions.length; i++) {
+        const reg = compiledRegions[i];
+        const w = regionBoxWeight(nx, ny, reg.bounds);
+        if (w <= 0) continue;
+        const [ldu, ldv] = reg.field.evalDelta(
+          (nx - reg.bounds.nx0) / reg.bw,
+          (ny - reg.bounds.ny0) / reg.bh
+        );
+        du += w * ldu;
+        dv += w * ldv;
+      }
+    }
+    return [du, dv];
+  }
+
   function lngLatToSourceUV(lng, lat) {
+    const nm = base.lngLatToNormalizedMap(lng, lat);
+    if (!nm) return null;
     const baseUV = base.lngLatToImageUV(lng, lat);
     if (!baseUV) return null;
-    if (warp.pinCount === 0) return baseUV;
-    return warp.apply(baseUV[0], baseUV[1]);
+    if (!hasAnyWarp) return baseUV;
+    const [du, dv] = evalTotalDelta(baseUV[0], baseUV[1], nm);
+    return [baseUV[0] + du, baseUV[1] + dv];
   }
 
   /**
@@ -230,11 +313,13 @@ export function buildWarpedProjection(alignment) {
    * corresponding Earth (lng, lat) via fixed-point iteration on the warp field.
    */
   function sourceUVToLngLat(u, v) {
-    if (warp.pinCount === 0) return base.imageUVToLngLat(u, v);
+    if (!hasAnyWarp) return base.imageUVToLngLat(u, v);
     let bu = u;
     let bv = v;
     for (let iter = 0; iter < 6; iter++) {
-      const [du, dv] = warp.evalDelta(bu, bv);
+      const ll = base.imageUVToLngLat(bu, bv);
+      const nm = ll ? base.lngLatToNormalizedMap(ll[0], ll[1]) : null;
+      const [du, dv] = evalTotalDelta(bu, bv, nm);
       const errU = (bu + du) - u;
       const errV = (bv + dv) - v;
       bu -= errU * 0.8;
@@ -249,7 +334,7 @@ export function buildWarpedProjection(alignment) {
     warp,
     lngLatToSourceUV,
     sourceUVToLngLat,
-    hasWarp: warp.pinCount > 0
+    hasWarp: hasAnyWarp
   };
 }
 
@@ -277,6 +362,38 @@ export function createWarpMeshPins(alignment, cols = 5, rows = 3) {
         targetLngLat: [lng, lat],
         sourceUV: [uv[0], uv[1]],
         fromGrid: true
+      });
+    }
+  }
+  return pins;
+}
+
+/**
+ * Create an interior lattice of localized control pins inside a user-selected
+ * region box (`bounds = { nx0, ny0, nx1, ny1 }` in normalized map space).
+ */
+export function createRegionBoxPins(alignment, bounds, cols = 3, rows = 3) {
+  const base = buildImageProjection(alignment);
+  const { nx0, ny0, nx1, ny1 } = bounds;
+  const bw = nx1 - nx0;
+  const bh = ny1 - ny0;
+  const pins = [];
+
+  // Place interior grid at 22%..78% so every seeded pin sits inside full C1 weight.
+  for (let r = 0; r < rows; r++) {
+    const fy = rows === 1 ? 0.5 : 0.22 + (0.56 * r) / (rows - 1);
+    const ny = ny0 + fy * bh;
+    for (let c = 0; c < cols; c++) {
+      const fx = cols === 1 ? 0.5 : 0.22 + (0.56 * c) / (cols - 1);
+      const nx = nx0 + fx * bw;
+      const uv = [base.crop.x + nx * base.crop.w, base.crop.y + ny * base.crop.h];
+      const ll = base.imageUVToLngLat(uv[0], uv[1]);
+      if (!ll) continue;
+      pins.push({
+        id: `rpin-${r}-${c}-${Date.now().toString(36)}`,
+        targetLngLat: ll,
+        du: 0,
+        dv: 0
       });
     }
   }

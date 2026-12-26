@@ -42,12 +42,17 @@ function emit() {
 
 if (typeof window !== 'undefined') window.addEventListener('popstate', emit);
 
-export function navigate(path) {
+export function navigate(to) {
   if (typeof history === 'undefined' || FILE_PROTOCOL) return;
-  if (path === current) return;
+  const [rawPath, rawSearch] = String(to).split('?');
+  const nextPath = rawPath.replace(/\/+$/, '') || '/';
+  const nextSearch = rawSearch !== undefined
+    ? `?${rawSearch}`
+    : location.search.replace(/[?&]p=[^&]*/, '');
+  if (nextPath === current && nextSearch === location.search) return;
   // Share payloads live in the hash; carry them only within the workspace.
-  const hash = path === '/app' ? location.hash : '';
-  history.pushState(null, '', `${path}${location.search.replace(/[?&]p=[^&]*/, '')}${hash}`);
+  const hash = nextPath === '/app' ? location.hash : '';
+  history.pushState(null, '', `${nextPath}${nextSearch}${hash}`);
   current = readPath();
   listeners.forEach((fn) => fn());
 }

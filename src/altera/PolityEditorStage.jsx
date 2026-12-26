@@ -52,6 +52,7 @@ export function PolityEditorStage({
   const [search, setSearch] = useState('');
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [spaceDown, setSpaceDown] = useState(false);
   const [undoStack, setUndoStack] = useState([]);
   const [redoStack, setRedoStack] = useState([]);
   const [hoverPolity, setHoverPolity] = useState(null);
@@ -93,6 +94,82 @@ export function PolityEditorStage({
     setUndoStack((s) => [...s.slice(-24), clonePolityDoc(doc)]);
     onChangeDoc(next);
   }, [redoStack, doc, onChangeDoc]);
+
+  const resetView = useCallback(() => {
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+  }, []);
+
+  const zoomAtPoint = useCallback((factor, sx = CANVAS_W * 0.5, sy = CANVAS_H * 0.5) => {
+    setZoom((prevZoom) => {
+      const nextZoom = Math.max(1, Math.min(16, prevZoom * factor));
+      const ratio = nextZoom / prevZoom;
+      setPan((prevPan) => {
+        if (nextZoom <= 1.001) return { x: 0, y: 0 };
+        return {
+          x: (sx - CANVAS_W * 0.5) * (1 - ratio) + prevPan.x * ratio,
+          y: (sy - CANVAS_H * 0.5) * (1 - ratio) + prevPan.y * ratio
+        };
+      });
+      return nextZoom;
+    });
+  }, []);
+
+  // Standard keyboard shortcuts inside Polity Editor
+  useEffect(() => {
+    const isTyping = (el) => {
+      if (!el) return false;
+      const t = el.tagName;
+      return t === 'INPUT' || t === 'TEXTAREA' || t === 'SELECT' || el.isContentEditable;
+    };
+
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        if (isTyping(document.activeElement)) { document.activeElement.blur(); return; }
+        if (tool !== 'select') { setTool('select'); e.preventDefault(); return; }
+        if (mergeChecks.size) { setMergeChecks(new Set()); e.preventDefault(); return; }
+        return;
+      }
+      if (isTyping(document.activeElement)) return;
+
+      const mod = e.metaKey || e.ctrlKey;
+      const k = e.key.toLowerCase();
+      if (mod && k === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) handleRedo();
+        else handleUndo();
+        return;
+      }
+      if (mod && k === 'y') {
+        e.preventDefault();
+        handleRedo();
+        return;
+      }
+      if (e.code === 'Space' && !e.repeat) {
+        e.preventDefault();
+        setSpaceDown(true);
+        return;
+      }
+      if (e.key === '+' || e.key === '=') { e.preventDefault(); zoomAtPoint(1.35); return; }
+      if (e.key === '-' || e.key === '_') { e.preventDefault(); zoomAtPoint(1 / 1.35); return; }
+      if (e.key === '0') { e.preventDefault(); resetView(); return; }
+      if (!mod && !e.altKey) {
+        if (k === 'v') setTool('select');
+        else if (k === 'b') setTool('brush');
+        else if (k === 'g') setTool('fill');
+        else if (k === 'i') setTool('eyedropper');
+        else if (e.key === '[') setBrushDeg((b) => Math.max(1, Math.round((b - 0.5) * 2) / 2));
+        else if (e.key === ']') setBrushDeg((b) => Math.min(14, Math.round((b + 0.5) * 2) / 2));
+      }
+    };
+    const onKeyUp = (e) => { if (e.code === 'Space') setSpaceDown(false); };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
+  }, [tool, mergeChecks.size, handleUndo, handleRedo, zoomAtPoint, resetView]);
 
   // Precompute aligned source-map equirectangular overlay when image & alignment exist.
   const sourceOverlayCanvas = useMemo(() => {
@@ -214,14 +291,17 @@ export function PolityEditorStage({
 
   const onWheel = (e) => {
     e.preventDefault();
+    const rect = canvasRef.current.getBoundingClientRect();
+    const sx = ((e.clientX - rect.left) / rect.width) * CANVAS_W;
+    const sy = ((e.clientY - rect.top) / rect.height) * CANVAS_H;
     const factor = e.deltaY < 0 ? 1.25 : 0.8;
-    setZoom((z) => Math.max(1, Math.min(10, z * factor)));
+    zoomAtPoint(factor, sx, sy);
   };
 
   const onPointerDown = (e) => {
     e.currentTarget.setPointerCapture?.(e.pointerId);
-    // Middle mouse or Alt+drag always pans.
-    if (e.button === 1 || e.altKey) {
+    // Middle mouse, Alt+drag, or Space+drag always pans.
+    if (e.button === 1 || e.altKey || spaceDown) {
       dragRef.current = { kind: 'pan', startX: e.clientX, startY: e.clientY, startPan: { ...pan } };
       return;
     }
@@ -368,10 +448,10 @@ export function PolityEditorStage({
       <div className="altera-canvas-col">
         <div className="altera-canvas-bar">
           <div className="btn-group" role="toolbar" aria-label="Polity editing tools">
-            <button className={`btn ${tool === 'select' ? 'active' : ''}`} onClick={() => setTool('select')}>Select</button>
-            <button className={`btn ${tool === 'brush' ? 'active' : ''}`} onClick={() => setTool('brush')}>Paint Brush</button>
-            <button className={`btn ${tool === 'fill' ? 'active' : ''}`} onClick={() => setTool('fill')}>Flood Fill</button>
-            <button className={`btn ${tool === 'eyedropper' ? 'active' : ''}`} onClick={() => setTool('eyedropper')}>Eyedropper</button>
+            <button className={`btn ${tool === 'select' ? 'active' : ''}`} onClick={() => setTool('select')} title="Select polity (V · Esc)">Select</button>
+            <button className={`btn ${tool === 'brush' ? 'active' : ''}`} onClick={() => setTool('brush')} title="Paint brush (B · [ / ] size)">Paint Brush</button>
+            <button className={`btn ${tool === 'fill' ? 'active' : ''}`} onClick={() => setTool('fill')} title="Flood fill contiguous region (G)">Flood Fill</button>
+            <button className={`btn ${tool === 'eyedropper' ? 'active' : ''}`} onClick={() => setTool('eyedropper')} title="Pick polity from map (I)">Eyedropper</button>
           </div>
 
           {tool === 'brush' && (
@@ -391,11 +471,13 @@ export function PolityEditorStage({
           )}
 
           <div className="btn-group">
-            <button className="btn" disabled={!undoStack.length} onClick={handleUndo} title="Undo polity edit">↶</button>
-            <button className="btn" disabled={!redoStack.length} onClick={handleRedo} title="Redo polity edit">↷</button>
-            <button className="btn" onClick={() => setZoom((z) => Math.min(10, z * 1.4))} title="Zoom in">＋</button>
-            <button className="btn" onClick={() => setZoom((z) => Math.max(1, z / 1.4))} title="Zoom out">−</button>
-            <button className="btn" onClick={() => { setZoom(1); setPan({ x: 0, y: 0 }); }} title="Reset view">⟲</button>
+            <button className="btn" disabled={!undoStack.length} onClick={handleUndo} title="Undo (Ctrl+Z)">↶</button>
+            <button className="btn" disabled={!redoStack.length} onClick={handleRedo} title="Redo (Ctrl+Y)">↷</button>
+            <button className="btn" onClick={() => zoomAtPoint(1.4)} title="Zoom in (+)">＋</button>
+            <button className="btn" onClick={() => zoomAtPoint(1 / 1.4)} title="Zoom out (−)">−</button>
+            <button className="btn" onClick={resetView} title="Reset zoom (0)">
+              {zoom > 1.02 ? `${Math.round(zoom * 100)}%` : '⟲'}
+            </button>
           </div>
         </div>
 
@@ -404,7 +486,7 @@ export function PolityEditorStage({
             ref={canvasRef}
             width={CANVAS_W}
             height={CANVAS_H}
-            className={`altera-canvas ${tool === 'select' ? 'grab' : 'crosshair'}`}
+            className={`altera-canvas ${spaceDown || tool === 'select' ? 'grab' : 'crosshair'}`}
             onWheel={onWheel}
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
@@ -421,10 +503,10 @@ export function PolityEditorStage({
         </div>
 
         <p className="dim small altera-canvas-hint">
-          {tool === 'select' && 'Click any polity to edit its name, color, or merge/split it. Drag to pan, scroll to zoom.'}
-          {tool === 'brush' && `Painting "${selected?.name || 'none'}" — drag over land to fix borders or erase text artifacts. Ocean coastlines are protected automatically.`}
-          {tool === 'fill' && `Flood Fill armed for "${selected?.name || 'none'}" — click any contiguous territory patch to reassign it in one click.`}
-          {tool === 'eyedropper' && 'Click any territory on the map to pick its polity as your active brush.'}
+          {tool === 'select' && 'Click any polity to edit. Drag to pan, scroll or +/− to zoom, Ctrl+Z / Ctrl+Y undo/redo, B brush, G fill, I eyedropper.'}
+          {tool === 'brush' && `Painting "${selected?.name || 'none'}" — drag over land to fix borders ([ / ] changes size, Space+drag pans, Esc returns to Select).`}
+          {tool === 'fill' && `Flood Fill armed for "${selected?.name || 'none'}" — click any contiguous territory patch to reassign it (Esc returns to Select).`}
+          {tool === 'eyedropper' && 'Click any territory on the map to pick its polity as your active brush (Esc returns to Select).'}
         </p>
       </div>
 

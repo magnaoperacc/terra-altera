@@ -44,7 +44,9 @@ export function AlteraWorkflow({
   const [doc, setDoc] = useState(() => existingWorld?.doc || null);
   const [worldName, setWorldName] = useState(() => existingWorld?.name || 'Alternate Earth');
   const [dragActive, setDragActive] = useState(false);
+  const [showShortcuts, setShowShortcuts] = useState(false);
   const fileInputRef = useRef(null);
+  const consumedExampleRef = useRef(false);
 
   // Build reference Earth land masks & coastline vectors lazily once base countries load.
   const detectMask = useMemo(
@@ -96,6 +98,7 @@ export function AlteraWorkflow({
             crop: { ...best.crop },
             rotationDeg: 0,
             pins: [],
+            regionWarps: [],
             warpStiffness: 0.0005
           });
           setStep('align');
@@ -125,7 +128,7 @@ export function AlteraWorkflow({
     }
   };
 
-  const handleExample = async (ex) => {
+  const handleExample = useCallback(async (ex) => {
     setError('');
     setBusy(`Loading example: ${ex.title}…`);
     try {
@@ -135,7 +138,21 @@ export function AlteraWorkflow({
       setBusy('');
       setError(err.message);
     }
-  };
+  }, [processLoadedImage]);
+
+  // Auto-launch an example map when arriving from the landing page via /app?example=<id>.
+  useEffect(() => {
+    if (consumedExampleRef.current || !detectMask || typeof location === 'undefined') return;
+    const params = new URLSearchParams(location.search);
+    const exId = params.get('example');
+    if (!exId) return;
+    const found = EXAMPLE_MAPS.find((m) => m.id === exId);
+    consumedExampleRef.current = true;
+    params.delete('example');
+    const qs = params.toString();
+    history.replaceState(null, '', location.pathname + (qs ? `?${qs}` : '') + location.hash);
+    if (found) handleExample(found);
+  }, [detectMask, handleExample]);
 
   const runPolityDetection = useCallback((opts = extractOptions) => {
     if (!image || !extractMask) return;
@@ -213,6 +230,14 @@ export function AlteraWorkflow({
         </div>
 
         <div className="altera-header-actions">
+          <button
+            className={`btn ${showShortcuts ? 'active' : ''}`}
+            onClick={() => setShowShortcuts((v) => !v)}
+            aria-expanded={showShortcuts}
+            title="View keyboard shortcuts"
+          >
+            Shortcuts ?
+          </button>
           {onCancel && (
             <button className="btn" onClick={onCancel}>
               Back to studio
@@ -220,6 +245,19 @@ export function AlteraWorkflow({
           )}
         </div>
       </div>
+
+      {showShortcuts && (
+        <div className="altera-shortcuts-bar" role="region" aria-label="Keyboard shortcuts">
+          <span><kbd>Ctrl+Z</kbd> Undo</span>
+          <span><kbd>Ctrl+Y</kbd> / <kbd>Ctrl+Shift+Z</kbd> Redo</span>
+          <span><kbd>+</kbd> / <kbd>−</kbd> / <kbd>0</kbd> Zoom &amp; reset</span>
+          <span><kbd>Space</kbd>+drag Pan</span>
+          <span><kbd>Esc</kbd> Exit region box / Select</span>
+          <span><kbd>1</kbd>–<kbd>4</kbd> Align modes</span>
+          <span><kbd>V</kbd> <kbd>B</kbd> <kbd>G</kbd> <kbd>I</kbd> Edit tools</span>
+          <span><kbd>[</kbd> / <kbd>]</kbd> Brush size</span>
+        </div>
+      )}
 
       {busy && (
         <div className="altera-busy-bar" role="status" aria-live="polite">

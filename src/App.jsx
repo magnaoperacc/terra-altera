@@ -58,6 +58,7 @@ export default function App() {
   const [baseCountries, setBaseCountries] = useState([]);
   const [alteraMode, setAlteraMode] = useState(() => {
     if (typeof location !== 'undefined' && new URLSearchParams(location.search).get('admin') === '1') return null;
+    if (typeof location !== 'undefined' && new URLSearchParams(location.search).get('example')) return 'upload';
     if (typeof location !== 'undefined' && /^#d=/.test(location.hash)) return null;
     return getState().alteraWorld ? null : 'upload';
   });
@@ -258,19 +259,44 @@ export default function App() {
     if (s.layers.lakes && !lakes) loadRaw('lakes').then(setLakes).catch(() => say('Failed to load lakes layer.'));
   }, [s.layers.lakes, lakes, say]);
 
-  // --- keyboard undo/redo --------------------------------------------------------
+  // --- keyboard shortcuts (undo/redo, zoom, escape) ----------------------------
   useEffect(() => {
+    if (alteraMode) return undefined;
     const onKey = (e) => {
+      const el = document.activeElement;
+      const typing = el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
+
+      if (e.key === 'Escape') {
+        if (typing) { el.blur(); return; }
+        if (drawing) { setDrawing(false); e.preventDefault(); return; }
+        if (getState().selection) { set({ selection: null }); e.preventDefault(); return; }
+        return;
+      }
+      if (typing) return;
+
       const mod = e.metaKey || e.ctrlKey;
-      if (!mod || e.key.toLowerCase() !== 'z') return;
-      const tag = document.activeElement?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
-      e.preventDefault();
-      e.shiftKey ? redo() : undo();
+      const k = e.key.toLowerCase();
+      if (mod && k === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) redo();
+        else undo();
+        return;
+      }
+      if (mod && k === 'y') {
+        e.preventDefault();
+        redo();
+        return;
+      }
+      if (!mod && !e.altKey) {
+        const api = getState().view === 'globe' ? globeApi.current : mapApi.current;
+        if (e.key === '+' || e.key === '=') { e.preventDefault(); api?.zoomBy?.(1.5); }
+        else if (e.key === '-' || e.key === '_') { e.preventDefault(); api?.zoomBy?.(1 / 1.5); }
+        else if (e.key === '0') { e.preventDefault(); api?.resetView?.(); }
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [alteraMode, drawing]);
 
   const regionsByKey = useMemo(() => new Map(regions.map((r) => [r.key, r])), [regions]);
   const selected = s.selection ? regionsByKey.get(s.selection) : null;
@@ -1175,14 +1201,14 @@ export default function App() {
         <div aria-hidden={s.view !== 'map'} className={`view-layer ${s.view === 'map' ? 'shown' : 'hidden'} ${comparing ? 'comparison-a' : ''}`}>
           <MapView {...viewProps} active={s.view === 'map'} apiRef={mapApi} drawing={drawing} onDrawn={finishDrawing} />
           <ValueLabels apiRef={mapApi} labels={valueLabels} active={s.view === 'map'} placementRef={labelPlacement} onHover={onHover} />
-          {s.view === 'map' && (
-            <div className="zoom-controls">
-              <button className="btn" onClick={() => mapApi.current.zoomBy(1.5)} title="Zoom in" aria-label="Zoom in">＋</button>
-              <button className="btn" onClick={() => mapApi.current.zoomBy(1 / 1.5)} title="Zoom out" aria-label="Zoom out">−</button>
-              <button className="btn" onClick={() => mapApi.current.resetView()} title="Reset view" aria-label="Reset view">⟲</button>
-            </div>
-          )}
         </div>
+        {!alteraMode && (
+          <div className="zoom-controls" aria-label="Zoom controls">
+            <button className="btn" onClick={() => activeApi()?.zoomBy?.(1.5)} title="Zoom in (+)" aria-label="Zoom in">＋</button>
+            <button className="btn" onClick={() => activeApi()?.zoomBy?.(1 / 1.5)} title="Zoom out (−)" aria-label="Zoom out">−</button>
+            <button className="btn" onClick={() => activeApi()?.resetView?.()} title="Reset view (0)" aria-label="Reset view">⟲</button>
+          </div>
+        )}
 
         {comparing && <div className="view-layer shown comparison-b">
           <MapView {...viewProps} colorForRegion={dimOutsideFocus(comparisonModel.color, isFocused, pal)} apiRef={comparisonApi} />
