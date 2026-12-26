@@ -1,0 +1,158 @@
+{
+  "version": 1,
+  "reviewed_on": "2026-09-06",
+  "purpose": "Year-scoped identity corrections and evidence audit; geometry candidates require separate review before publication.",
+  "names": [
+    {
+      "from": 1900,
+      "to": 1907,
+      "match_names": [
+        "Belgian Congo"
+      ],
+      "name": "Congo Free State",
+      "qid": "Q76048",
+      "reason": "The source labels 1900-1910 Belgian Congo, but Belgian annexation occurred in 1908. This changes the entity label, not its frontier geometry.",
+      "evidence": [
+        "https://history.state.gov/historicaldocuments/frus1908/d523",
+        "https://api.parliament.uk/historic-hansard/commons/1908/dec/09/the-congo-free-state"
+      ]
+    }
+  ],
+  "events": {
+    "1908": [
+      {
+        "text": "Belgium annexes the Congo Free State as the Belgian Congo.",
+        "url": "https://history.state.gov/historicaldocuments/frus1908/d523"
+      }
+    ],
+    "1910": [
+      {
+        "text": "The Lado Enclave passes from Belgian administration to Anglo-Egyptian Sudan.",
+        "url": "https://api.parliament.uk/historic-hansard/commons/1910/jul/14/lado-enclave-belgian-garrisons"
+      }
+    ]
+  },
+  "geometry_findings": [
+    {
+      "year": 1900,
+      "records": [
+        "clio-13787",
+        "clio-13791"
+      ],
+      "finding": "Ottoman Empire and its parenthesized aggregate are topologically equal after polygon validity repair. They have no distinct frontier to draw twice. The pre-repair exported border network has no segments more than 0.001 degrees inside this source polygon. This does not certify the source frontier: it is generalized, has tiny holes near Beirut and Netanya, and uses a different sovereignty/administration convention from the OHM candidate."
+    },
+    {
+      "year": 1900,
+      "records": [
+        "clio-13777",
+        "clio-13800",
+        "clio-13808",
+        "clio-13795"
+      ],
+      "finding": "French Africa is wholly contained in the (Second French Empire) aggregate and British Africa in (British Empire). Preserve source MemberOf/Components when deciding polity hierarchy; do not treat aggregate overlap as competing sovereign frontiers."
+    },
+    {
+      "year": 1900,
+      "records": [
+        "clio-13700",
+        "clio-13800"
+      ],
+      "finding": "Wadai Empire and French Africa overlap by 0.05441754 square degrees; 2.37436769 degrees of source boundary falls more than 0.001 degrees inside French Africa. It produces doubled narrow slivers, not an evidence-backed disputed-border classification."
+    },
+    {
+      "year": 1900,
+      "records": [
+        "clio-13809",
+        "clio-13722"
+      ],
+      "finding": "Congo and Portuguese source polygons overlap by 0.00837016 square degrees near the lower Congo. The pre-repair rendered network included an interior sliver around longitude 12.46-12.64, latitude -5.99 to -5.97."
+    }
+  ],
+  "references": [
+    {
+      "title": "Empire Ottoman: division administrative, R. Huber, 1899",
+      "url": "https://www.loc.gov/item/2007633930/",
+      "rights": "Library of Congress Geography and Map Division: free to use and reuse unless otherwise stated.",
+      "status": "Dated primary map identified; catalog verified. Do not claim a traced boundary from catalog metadata alone."
+    },
+    {
+      "title": "OpenHistoricalMap copyright and acknowledgements",
+      "url": "https://www.openhistoricalmap.org/copyright",
+      "rights": "Default CC0; individual feature and member attribution/license tags must also be inspected."
+    },
+    {
+      "title": "U.S. Department of State International Boundary Study No.127 (1972)",
+      "url": "https://library.law.fsu.edu/Digital-Collections/LimitsinSeas/pdf/ibs127.pdf",
+      "rights": "U.S. government work.",
+      "status": "Full treaty chronology inspected. The Congo-French Congo boundary was demarcated in stages in 1885, 1887, 1894, 1903 and 1908; the study says the exact Congo river alignment remained indefinite outside Stanley Pool. Modern vector precision does not establish historical precision."
+    },
+    {
+      "title": "Congo Free State: recognition and demise, U.S. Department of State",
+      "url": "https://history.state.gov/countries/congo-free-state",
+      "rights": "U.S. government work.",
+      "status": "Explicitly confirms Belgian annexation on November 15, 1908; strongest concise support for the year-scoped rename."
+    },
+    {
+      "title": "The Morocco-Congo Agreement: Neukamerun, German Federal Archives",
+      "url": "https://www.bundesarchiv.de/themen-entdecken/online-entdecken/geschichtsgalerien/flaggenwechsel-ueber-neukamerun-das-marokko-kongo-abkommen/",
+      "status": "Primary agreement, 1911 map and 1912-1913 boundary-commission records catalogued and historical chronology read. Agreement signed1911; actual transfers staged1912-1913; substantial boundary agreement inBrussels1914. Do not treat one polygon dated1911 as a precise annual administration survey."
+    }
+  ],
+  "limitations": [
+    "A dated map is evidence of contemporary cartographic representation and may reflect a political claim, occupation or protectorate rather than a settled sovereign border.",
+    "Names and event dates are verified independently; they do not validate every coordinate or annual frontier.",
+    "The 1900 Congo outline requires separate treatment of the Lado Enclave, which is absent from both the inspected Cliopatria country and OHM Congo Free State candidate.",
+    "OHM Ottoman relation 2692584 includes nominal sovereignty over Bosnia, Bulgaria, Cyprus and Kuwait and carries unresolved source/event fixme tags; rejected as a blanket replacement of the existing administrative map.",
+    "German Cameroon OHM relation2690857 ends1911 and relation2828752 spans1911-1916. The Federal Archives establishes that the territorial agreement, physical handovers and boundary survey occurred across1911-1914. These remain candidates until the atlas convention and individual frontier sections are reconciled."
+  ],
+  "acquisition": {
+    "retrieved": "2026-09-06",
+    "endpoint": "https://overpass-api.openhistoricalmap.org/api/interpreter",
+    "query": "[out:json][timeout:150];relation(id:2692584,2839756,2918492,2690857);(._;>>;);out body;",
+    "bytes": 9487587,
+    "sha256": "7a7de217b3bcf38b460592d9a09c8137c0d82ae67fc927a58427c725999f1c95",
+    "license_audit": "Existing relationGeometry recursively inspected all included geometry members; no unsupported licenses or extra required credits found."
+  },
+  "geometry_candidates": [
+    {
+      "id": "ohm-2692584",
+      "name": "Ottoman Empire",
+      "start_date": "1898",
+      "end_date": "1908-10-06",
+      "fingerprint": "1ac73a6f09978102b0bcc2336a31e05073fc8798d7c891c1b9147c0a7e70e089",
+      "requiredCredits": [],
+      "status": "candidate-not-published",
+      "source_url": "https://www.openhistoricalmap.org/relation/2692584"
+    },
+    {
+      "id": "ohm-2839756",
+      "name": "Congo Free State",
+      "start_date": "1885-07-01",
+      "end_date": "1908-11-15",
+      "fingerprint": "8b6308daca32a4ff8631b0d6e01f1c6d724c6f8531b6e07b3640a74324ca31ad",
+      "requiredCredits": [],
+      "status": "candidate-not-published",
+      "source_url": "https://www.openhistoricalmap.org/relation/2839756"
+    },
+    {
+      "id": "ohm-2918492",
+      "name": "French Congo",
+      "start_date": "1900-09-05",
+      "end_date": "1903-12-29",
+      "fingerprint": "007e91db9b942eb0b1f8697bea6d12deb2bd476d35b855bff81883842bc9e18a",
+      "requiredCredits": [],
+      "status": "candidate-not-published",
+      "source_url": "https://www.openhistoricalmap.org/relation/2918492"
+    },
+    {
+      "id": "ohm-2690857",
+      "name": "German Cameroon",
+      "start_date": "1884-08-17",
+      "end_date": "1911-11-04",
+      "fingerprint": "08c8fec20bb097fb01da56e871188c43b02c72980f2afb089e3223b4a0624164",
+      "requiredCredits": [],
+      "status": "candidate-not-published",
+      "source_url": "https://www.openhistoricalmap.org/relation/2690857"
+    }
+  ]
+}

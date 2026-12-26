@@ -1,0 +1,96 @@
+{
+  "snapshot_date": "2026-10-01",
+  "source_profile": "Magna Opera Arched Pages concept 03",
+  "files": [
+    {
+      "path": "assets/BRAND-GUIDE.md",
+      "source": "/Users/calvincarpenter/Documents/Magna Opera/arched-pages-app-guide/BRAND-GUIDE.md",
+      "sha256": "c80e5b7476c5dff81a0a1e125305d593f895b49469ed3920d4391cb26a8548e3",
+      "bytes": 2605
+    },
+    {
+      "path": "assets/colors.css",
+      "source": "/Users/calvincarpenter/Documents/Magna Opera/arched-pages-app-guide/colors.css",
+      "sha256": "06c0b91dcd6fd667aad912e288ed2a72b51a3f9ab6297182db7039f8d859a8bd",
+      "bytes": 7158
+    },
+    {
+      "path": "assets/logo-original.svg",
+      "source": "/Users/calvincarpenter/Documents/Magna Opera/arched-pages-app-guide/logo-original.svg",
+      "sha256": "91b45b6b3e59404b282d4172f4a5edd57e44ce3fb39418df954413ead8f521b3",
+      "bytes": 4610
+    },
+    {
+      "path": "assets/logo-app-light.svg",
+      "source": "/Users/calvincarpenter/Documents/Magna Opera/arched-pages-app-guide/logo-app-light.svg",
+      "sha256": "7e93560557115a73de303e1f4a1acb19f1bc378c43612f56bc550ddfa71cf300",
+      "bytes": 4586
+    },
+    {
+      "path": "assets/logo-app-dark.svg",
+      "source": "/Users/calvincarpenter/Documents/Magna Opera/arched-pages-app-guide/logo-app-dark.svg",
+      "sha256": "52087478469f9aeefd11351692f48402c1cea02ba2e073224ccdd264460b2461",
+      "bytes": 4586
+    },
+    {
+      "path": "assets/fonts/LICENSE-Geist.txt",
+      "source": "/Users/calvincarpenter/Documents/Magna Opera/arched-pages-app-guide/fonts/LICENSE-Geist.txt",
+      "sha256": "18aabf190848725e2576eefb5c29ba06aac1029d02132252a7f312eac2e50cf3",
+      "bytes": 4314
+    },
+    {
+      "path": "assets/fonts/LICENSE-IBMPlexMono.txt",
+      "source": "/Users/calvincarpenter/Documents/Magna Opera/arched-pages-app-guide/fonts/LICENSE-IBMPlexMono.txt",
+      "sha256": "18aabf190848725e2576eefb5c29ba06aac1029d02132252a7f312eac2e50cf3",
+      "bytes": 4314
+    },
+    {
+      "path": "assets/fonts/fonts.css",
+      "source": "/Users/calvincarpenter/Documents/Magna Opera/arched-pages-app-guide/fonts/fonts.css",
+      "sha256": "3ddbf8d295e7b45a5d176cc656a5a85d2e444bf9c1197a94695cabafadbdd22e",
+      "bytes": 1133
+    },
+    {
+      "path": "assets/fonts/geist-latin-400-normal.woff2",
+      "source": "/Users/calvincarpenter/Documents/Magna Opera/arched-pages-app-guide/fonts/geist-latin-400-normal.woff2",
+      "sha256": "b0b100102383185bfa74d8d1eedaf9d226971436f11d1d10ddc9fda8a6b6a150",
+      "bytes": 12512
+    },
+    {
+      "path": "assets/fonts/geist-latin-500-normal.woff2",
+      "source": "/Users/calvincarpenter/Documents/Magna Opera/arched-pages-app-guide/fonts/geist-latin-500-normal.woff2",
+      "sha256": "a842b03c57c8a476ba382f8d6ddc812ba58aa0af40a05a0712313ec5aaf3a04e",
+      "bytes": 12804
+    },
+    {
+      "path": "assets/fonts/geist-latin-600-normal.woff2",
+      "source": "/Users/calvincarpenter/Documents/Magna Opera/arched-pages-app-guide/fonts/geist-latin-600-normal.woff2",
+      "sha256": "9a2135612c5ab4a4ed2eb429ff5b303fe312c6dfc88dfbb807f000764e0c228a",
+      "bytes": 12812
+    },
+    {
+      "path": "assets/fonts/geist-latin-700-normal.woff2",
+      "source": "/Users/calvincarpenter/Documents/Magna Opera/arched-pages-app-guide/fonts/geist-latin-700-normal.woff2",
+      "sha256": "c4fc5c01e7d3c41c715fb1641e89273afef359b7642938fa35f00c2528f66197",
+      "bytes": 12856
+    },
+    {
+      "path": "assets/fonts/ibm-plex-mono-latin-400-normal.woff2",
+      "source": "/Users/calvincarpenter/Documents/Magna Opera/arched-pages-app-guide/fonts/ibm-plex-mono-latin-400-normal.woff2",
+      "sha256": "3c5a451f9ec27a354b0c2bcca636c6ec17a651281aabf29f8427e210a1d31e85",
+      "bytes": 14812
+    },
+    {
+      "path": "assets/fonts/ibm-plex-mono-latin-500-normal.woff2",
+      "source": "/Users/calvincarpenter/Documents/Magna Opera/arched-pages-app-guide/fonts/ibm-plex-mono-latin-500-normal.woff2",
+      "sha256": "756026ff72eb76fd971ac4b7504cec55eef62109d2684c2cad8da32170b80b37",
+      "bytes": 14988
+    },
+    {
+      "path": "assets/fonts/ibm-plex-mono-latin-600-normal.woff2",
+      "source": "/Users/calvincarpenter/Documents/Magna Opera/arched-pages-app-guide/fonts/ibm-plex-mono-latin-600-normal.woff2",
+      "sha256": "c4d3deb734a27e6d0dc7a6b464779f70ba1c272e26287860a14e35e85acb5b76",
+      "bytes": 15704
+    }
+  ]
+}

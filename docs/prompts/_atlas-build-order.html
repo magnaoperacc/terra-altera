@@ -1,0 +1,694 @@
+<title>Atlas Build Order</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Serif:ital,wght@0,400;0,600;1,400&display=swap">
+<style>
+  :root{
+    --paper:#eef1f2; --plate:#f7f9f9; --ink:#16222b; --ink-soft:#4a5b64; --ink-faint:#7d8c94;
+    --rule:#c2ced2; --rule-soft:#d9e2e4; --verdigris:#14685c; --oxide:#9b482c;
+    --grat:rgba(22,34,43,.045); --tint:rgba(20,104,92,.07); --oxide-tint:rgba(155,72,44,.07);
+    --code-bg:#e5eaeb;
+    --measure:70ch; --rail:3.25rem;
+    --f-display:"IBM Plex Sans Condensed","Helvetica Neue",Arial,sans-serif;
+    --f-body:"IBM Plex Serif",Georgia,"Times New Roman",serif;
+    --f-data:"IBM Plex Mono",ui-monospace,"SF Mono",Menlo,monospace;
+  }
+  @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+    --paper:#0d151a; --plate:#141f26; --ink:#dbe4e7; --ink-soft:#a0b0b7; --ink-faint:#74868e;
+    --rule:#2c3d46; --rule-soft:#212f37; --verdigris:#5cbcaa; --oxide:#d4795a;
+    --grat:rgba(219,228,231,.05); --tint:rgba(92,188,170,.09); --oxide-tint:rgba(212,121,90,.09);
+    --code-bg:#0a1116;
+  }}
+  :root[data-theme="dark"]{
+    --paper:#0d151a; --plate:#141f26; --ink:#dbe4e7; --ink-soft:#a0b0b7; --ink-faint:#74868e;
+    --rule:#2c3d46; --rule-soft:#212f37; --verdigris:#5cbcaa; --oxide:#d4795a;
+    --grat:rgba(219,228,231,.05); --tint:rgba(92,188,170,.09); --oxide-tint:rgba(212,121,90,.09);
+    --code-bg:#0a1116;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background-color:var(--paper);
+    background-image:repeating-linear-gradient(to right,var(--grat) 0 1px,transparent 1px 88px),
+                     repeating-linear-gradient(to bottom,var(--grat) 0 1px,transparent 1px 88px);
+    color:var(--ink); font-family:var(--f-body); font-size:17px; line-height:1.62;
+    -webkit-font-smoothing:antialiased;
+  }
+  .sheet{max-width:calc(var(--measure) + var(--rail) + 4rem); margin:0 auto; padding:3.5rem 2rem 6rem}
+  .slug{font-family:var(--f-data); font-size:.7rem; letter-spacing:.13em; text-transform:uppercase;
+    color:var(--verdigris); display:flex; flex-wrap:wrap; gap:.4rem 1.1rem;
+    padding-bottom:.7rem; border-bottom:2px solid var(--ink)}
+  .slug span:last-child{color:var(--ink-faint)}
+  h1{font-family:var(--f-display); font-weight:700; font-size:clamp(2.4rem,6.5vw,3.6rem); line-height:1.02;
+    letter-spacing:-.015em; text-wrap:balance; margin:1.5rem 0 .85rem}
+  .standfirst{font-size:1.14rem; line-height:1.55; color:var(--ink-soft); max-width:60ch; margin:0}
+  .standfirst em{color:var(--ink); font-style:italic}
+  section{margin-top:3.4rem}
+  .head{display:grid; grid-template-columns:var(--rail) 1fr; align-items:baseline; column-gap:.75rem;
+    border-bottom:1px solid var(--rule); padding-bottom:.55rem; margin-bottom:1.5rem}
+  .head .no{font-family:var(--f-data); font-size:.82rem; color:var(--verdigris)}
+  .head h2{font-family:var(--f-display); font-weight:700; font-size:1.62rem; line-height:1.15;
+    letter-spacing:-.01em; text-wrap:balance; margin:0}
+  .body{padding-left:0}
+  @media (min-width:720px){.body{padding-left:calc(var(--rail) + .75rem)}}
+  .body > *{max-width:var(--measure)}
+  h3{font-family:var(--f-display); font-weight:600; font-size:1.02rem; margin:2.1rem 0 .6rem}
+  h3:first-child{margin-top:0}
+  p{margin:0 0 1.05rem} p:last-child{margin-bottom:0}
+  strong{font-weight:600} em{font-style:italic}
+  a{color:var(--verdigris); text-underline-offset:2px}
+  a:focus-visible{outline:2px solid var(--verdigris); outline-offset:2px}
+  code{font-family:var(--f-data); font-size:.86em; color:var(--ink-soft); background:var(--tint);
+    padding:.08em .34em; border-radius:2px}
+  ul,ol{margin:0 0 1.05rem; padding-left:1.25rem}
+  li{margin-bottom:.42rem; padding-left:.2rem}
+  li::marker{color:var(--ink-faint)}
+  .lede{font-family:var(--f-display); font-weight:500; font-size:1.2rem; line-height:1.42; margin-bottom:1.15rem}
+  .tw{overflow-x:auto; margin:0 0 1.3rem; max-width:var(--measure)}
+  table{border-collapse:collapse; width:100%; font-family:var(--f-display); font-size:.93rem;
+    font-variant-numeric:tabular-nums}
+  caption{caption-side:top; text-align:left; font-family:var(--f-data); font-size:.68rem;
+    letter-spacing:.11em; text-transform:uppercase; color:var(--ink-faint); padding-bottom:.55rem}
+  th,td{text-align:left; padding:.52rem .9rem .52rem 0; border-bottom:1px solid var(--rule-soft); vertical-align:top}
+  thead th{font-weight:600; font-size:.72rem; letter-spacing:.09em; text-transform:uppercase;
+    color:var(--ink-faint); border-bottom:1px solid var(--rule); white-space:nowrap}
+  td:last-child,th:last-child{padding-right:0}
+  .num{text-align:right; font-family:var(--f-data); font-size:.88rem; white-space:nowrap}
+  tbody tr:last-child td{border-bottom:1px solid var(--rule)}
+  tr.hot td{color:var(--oxide)} tr.cool td.num{color:var(--verdigris)}
+  .rule-note{border-left:3px solid var(--verdigris); background:var(--tint); padding:1rem 1.1rem;
+    margin:0 0 1.3rem; max-width:var(--measure)}
+  .rule-note p{margin:0} .rule-note p + p{margin-top:.7rem}
+  .caution{border-left-color:var(--oxide); background:var(--oxide-tint)}
+  /* phase list */
+  .phases{list-style:none; padding:0; margin:0; counter-reset:ph}
+  .phase{counter-increment:ph; border-top:1px solid var(--rule-soft); padding:1.15rem 0;
+    display:grid; grid-template-columns:2.2rem 1fr; gap:.9rem; margin:0}
+  .phase:first-child{border-top:1px solid var(--rule)}
+  .phase:last-child{border-bottom:1px solid var(--rule)}
+  .phase::before{content:"P" counter(ph); font-family:var(--f-data); font-size:.9rem;
+    color:var(--verdigris); padding-top:.15rem}
+  .phase h4{font-family:var(--f-display); font-weight:600; font-size:1.08rem; margin:0 0 .15rem}
+  .phase .meta{font-family:var(--f-data); font-size:.7rem; letter-spacing:.08em; text-transform:uppercase;
+    color:var(--ink-faint); margin-bottom:.5rem; display:flex; flex-wrap:wrap; gap:.3rem .9rem}
+  .phase p{margin:0 0 .55rem; font-size:.98rem}
+  .phase .gate{font-family:var(--f-display); font-size:.93rem; color:var(--ink-soft);
+    border-left:2px solid var(--verdigris); padding-left:.7rem; margin:0}
+  .phase .gate b{color:var(--verdigris); font-weight:600}
+  .freeze .gate{border-left-color:var(--oxide)} .freeze .gate b{color:var(--oxide)}
+  /* prompts */
+  .prompt{margin:0 0 1.75rem; border:1px solid var(--rule); background:var(--plate); max-width:var(--measure)}
+  .prompt header{display:flex; align-items:baseline; justify-content:space-between; gap:1rem;
+    padding:.7rem .9rem; border-bottom:1px solid var(--rule-soft); flex-wrap:wrap}
+  .prompt .pname{font-family:var(--f-display); font-weight:600; font-size:1rem}
+  .prompt .ppath{font-family:var(--f-data); font-size:.68rem; color:var(--ink-faint)}
+  .prompt button{font-family:var(--f-data); font-size:.68rem; letter-spacing:.09em; text-transform:uppercase;
+    color:var(--verdigris); background:transparent; border:1px solid var(--verdigris);
+    padding:.3rem .6rem; border-radius:2px; cursor:pointer}
+  .prompt button:hover{background:var(--tint)}
+  .prompt button:focus-visible{outline:2px solid var(--verdigris); outline-offset:2px}
+  pre{margin:0; padding:.9rem; max-height:22rem; overflow:auto; background:var(--code-bg)}
+  pre code{font-size:.78rem; line-height:1.55; background:transparent; padding:0; color:var(--ink-soft);
+    white-space:pre; display:block}
+  footer{margin-top:4rem; padding-top:1rem; border-top:2px solid var(--ink); font-family:var(--f-data);
+    font-size:.72rem; letter-spacing:.06em; color:var(--ink-faint); display:flex; flex-wrap:wrap; gap:.4rem 1.4rem}
+  @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+
+<div class="sheet">
+  <header>
+    <div class="slug">
+      <span>Carta Datum &middot; Build Plan</span>
+      <span>Historical borders</span>
+      <span>6 September 2026</span>
+      <span>Follows R2</span>
+    </div>
+    <h1>Atlas Build Order</h1>
+    <p class="standfirst">Six phases from the current line-based pipeline to a space-time composite, sized against what <em>GPT-6 Astra</em> can actually be trusted to do — plus the three prompts that run it.</p>
+  </header>
+
+  <section>
+    <div class="head"><span class="no">&sect;1</span><h2>Sizing the work to the model</h2></div>
+    <div class="body">
+      <p>Astra shipped 3 September 2026. Its published numbers set the shape of every work unit below — not as trivia, but because three of them make the plan's core rule non-negotiable.</p>
+      <div class="tw">
+        <table>
+          <caption>GPT-6 Astra &mdash; published specs, and what each one forces</caption>
+          <thead><tr><th>Spec</th><th class="num">Value</th><th>Consequence for this build</th></tr></thead>
+          <tbody>
+            <tr><td>Context window</td><td class="num">1,050,000</td><td>One year of 10m world borders is ~5.6M tokens. The largest context on the market still cannot hold <em>one year</em>. The no-coordinates rule is arithmetic, not taste.</td></tr>
+            <tr><td>Max output</td><td class="num">128,000</td><td>A 15,000-row tenure table is ~450k tokens of output. Generation must be chunked by event. One event, one call.</td></tr>
+            <tr><td>MRCR v2, 8-needle</td><td class="num">100% / 96.3%</td><td>Perfect retrieval at 256&ndash;512K; 96.3% at 512K&ndash;1M. Keep every work unit under <strong>400K</strong> and stay in the clean band.</td></tr>
+            <tr class="hot"><td>Terminal-Bench 4.0</td><td class="num">57.7%</td><td>Roughly four in ten long terminal chains fail. Never more than <strong>5 tool calls between deterministic gates</strong>.</td></tr>
+            <tr class="hot"><td>Agents' Last Exam</td><td class="num">59.3%</td><td>Long-horizon autonomy is a coin flip plus a bit. Every unit must be small, idempotent and resumable.</td></tr>
+            <tr><td>DeepSWE v1.1</td><td class="num">74.1%</td><td>Good enough to write the pipeline under test. Not good enough to trust untested.</td></tr>
+            <tr><td>OSWorld 2.0</td><td class="num">72.6%</td><td>Computer use works, at ~40 min per task and a 1-in-4 failure rate. Georeference with the GDAL CLI, not by driving QGIS.</td></tr>
+            <tr><td>ScreenSpot-Pro</td><td class="num">92.7%</td><td>Excellent at locating UI elements. That does not transfer to judging map geometry &mdash; see R2 &sect;5.3.</td></tr>
+            <tr class="cool"><td>Pricing / M tokens</td><td class="num">$10 &middot; $50 &middot; $1</td><td>Input, output, cache read. Full build pass lands near $2,000; see &sect;4.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="rule-note caution">
+        <p><strong>One caveat worth designing around.</strong> OpenAI disclosed that Astra's written reasoning is <em>harder to monitor</em> than its predecessor's, and said progress in intelligence does not guarantee progress in alignment. Practical translation: do not plan to catch a bad tenure row by reading the model's explanation of itself. Catch it with the validator. Every phase below therefore ends in a deterministic gate that does not consult the model.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="head"><span class="no">&sect;2</span><h2>The six phases</h2></div>
+    <div class="body">
+      <p class="lede">Freeze the geometry completely before a single ownership fact is researched.</p>
+      <p>This is a reordering of the obvious sequence, and it is the most important decision in the plan. See &sect;3 for why.</p>
+
+      <ol class="phases">
+        <li class="phase">
+          <div>
+            <h4>Atlas Foundry &mdash; arcs, faces, validator, 2024 seed</h4>
+            <div class="meta"><span>Prompt P1</span><span>~1 week</span><span>Deterministic</span></div>
+            <p>Node the vendored Natural Earth layers into one planar arc graph, polygonize into faces, assign content-hashed stable IDs, and seed every face with its modern owner. Build the Tier 0 validator in the same pass so nothing after this runs ungated.</p>
+            <p class="gate"><b>Gate</b> &mdash; face count in 4,000&ndash;12,000; dissolving by modern owner reproduces the current countries layer at <em>Hausdorff distance 0</em>, not "close"; all 16 test suites green.</p>
+          </div>
+        </li>
+        <li class="phase">
+          <div>
+            <h4>Runtime adaptation &mdash; render from faces + tenure</h4>
+            <div class="meta"><span>Prompt P2</span><span>1&ndash;2 weeks</span><span>Parallel track</span></div>
+            <p>One mesh built once; a date change becomes a recolor plus a border index swap. Arc&rarr;face adjacency is precomputed at pack time, never derived in the browser. The existing annual path stays alive behind a flag &mdash; do not delete it until P5 lands.</p>
+            <p class="gate"><b>Gate</b> &mdash; p95 date change under 100&nbsp;ms; <code>as_of = 2024-01-01</code> produces the same land-path hash as the ordinary countries view; offline build still under 15&nbsp;MB.</p>
+          </div>
+        </li>
+        <li class="phase">
+          <div>
+            <h4>OHM harvest &mdash; import what is already traced</h4>
+            <div class="meta"><span>Scripted</span><span>1 week</span><span>Deterministic</span></div>
+            <p>Query OpenHistoricalMap (CC0) by <code>start_date</code>/<code>end_date</code> for admin_level 2 relations across 1900&ndash;2026, extract ways, and snap them into the arc graph at the same 1e-6 precision. Astra writes the Overpass queries and the snapping rules; it never writes a coordinate. Whatever OHM already has is free detail.</p>
+            <p class="gate"><b>Gate</b> &mdash; every imported arc snaps to the existing graph without creating a face under 5&nbsp;km&sup2;; the partition invariant still holds.</p>
+          </div>
+        </li>
+        <li class="phase freeze">
+          <div>
+            <h4>Gap-list arcs &mdash; trace the remainder, then freeze</h4>
+            <div class="meta"><span>Human-bound</span><span>3&ndash;6 weeks</span><span>The long pole</span></div>
+            <p>The 200&ndash;400 borders in R2 &sect;3.3 that follow no modern line and OHM does not carry: interwar Poland, Ottoman Anatolia, Manchukuo, the princely states, the Neutral Zones, the armistice lines. Georeference public-domain atlas scans with GDAL ground control points and trace in QGIS. Astra's role is to produce the ticket &mdash; which arc, which dates, which scan, which faces it splits &mdash; not the geometry.</p>
+            <p class="gate"><b>Freeze</b> &mdash; once this closes, <code>faces.csv</code> is immutable. Every face ID that P5 will reference now exists. Re-run the full validator and tag the commit.</p>
+          </div>
+        </li>
+        <li class="phase">
+          <div>
+            <h4>Tenure walk &mdash; 2024 backwards to 1900</h4>
+            <div class="meta"><span>Prompt P3 &times; ~1,000</span><span>1&ndash;2 weeks wall clock</span><span>Mostly compute</span></div>
+            <p>One run per territorial change event, newest first, so each event's "after" state is already validated when its "before" is researched. Batch ~15 events per year in parallel, gate per year. Output is strict JSON: tenure rows, citations, confidence, and <code>NEEDS_ARC</code> tickets for anything the frozen geometry cannot express.</p>
+            <p class="gate"><b>Gate</b> &mdash; validator green per year; every row carries a citation supporting <em>that</em> claim; area within &plusmn;3% and capital-in-polygon for every polity.</p>
+          </div>
+        </li>
+        <li class="phase">
+          <div>
+            <h4>Tier 2 raster QA &mdash; screen what is left</h4>
+            <div class="meta"><span>Astra vision</span><span>~1 week</span><span>Screening only</span></div>
+            <p>Render each region-year to PNG at a fixed projection and diff against a georeferenced reference scan. Only for what P5 could not settle. Treat every result as a lead, not a verdict &mdash; this catches a missing state or a 100&nbsp;km extent error, and reliably misses 10&nbsp;km.</p>
+            <p class="gate"><b>Gate</b> &mdash; every flagged region resolved to either a tenure edit, a documented <code>confidence: low</code>, or an explicit "reference disagrees, ours is sourced better" note.</p>
+          </div>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <section>
+    <div class="head"><span class="no">&sect;3</span><h2>The failure mode this ordering avoids</h2></div>
+    <div class="body">
+      <div class="rule-note caution">
+        <p><strong>Adding an arc splits faces, and splitting a face changes its ID.</strong> If you research tenure first and trace the gap-list arcs afterwards, every split invalidates the tenure rows attached to the parent face &mdash; silently, because the orphaned rows still parse. You would discover it as a validator failure across hundreds of unrelated years, weeks after the cause.</p>
+        <p>Hence P3 and P4 come before P5. Geometry freezes; then facts attach to it.</p>
+      </div>
+      <p>Carry insurance anyway, because a missed arc will surface during P5 as a <code>NEEDS_ARC</code> ticket and you will want to add it without redoing the walk. Emit <code>data/atlas/face_lineage.csv</code> on every rebuild &mdash; <code>old_face_id, new_face_id, relation</code> &mdash; and make the build remap tenure by point-in-polygon of the old face's representative point. Assert that no tenure row is dropped in a remap. Treat any remap that loses rows as a build failure.</p>
+      <p>Second risk, less severe: between P1 and P5 the shipping History tab is worse than what you have today, because the seeded atlas only knows 2024. P2's flag is what keeps the current annual path serving users while the new one fills in. Do not remove it early.</p>
+    </div>
+  </section>
+
+  <section>
+    <div class="head"><span class="no">&sect;4</span><h2>What it costs</h2></div>
+    <div class="body">
+      <div class="tw">
+        <table>
+          <caption>At Astra list pricing &mdash; $10/M in, $50/M out, $1/M cache read</caption>
+          <thead><tr><th>Phase</th><th class="num">Tokens</th><th class="num">Cost</th></tr></thead>
+          <tbody>
+            <tr><td>P1&ndash;P2 engineering, ~20 gated sessions</td><td class="num">~12M</td><td class="num">$180</td></tr>
+            <tr><td>P3 harvest scripting</td><td class="num">~3M</td><td class="num">$45</td></tr>
+            <tr><td>P4 arc tickets, ~300 &times; ~10K</td><td class="num">~3M</td><td class="num">$45</td></tr>
+            <tr><td>P5 tenure walk, ~1,000 events &times; ~100K in / 6K out</td><td class="num">~106M</td><td class="num">$1,300</td></tr>
+            <tr><td>P6 raster sweep, ~750 units</td><td class="num">~17M</td><td class="num">$200</td></tr>
+            <tr class="cool"><td><strong>Total, one pass</strong></td><td class="num">~141M</td><td class="num">$1,800</td></tr>
+            <tr class="hot"><td>For contrast: reading 125 years of 10m geometry once, no reasoning, no output</td><td class="num">700M</td><td class="num">$7,000</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Cache reads take a real bite out of P5 if you keep the schema, the region face slice and the polity table as a stable prefix across the batch &mdash; that portion drops from $10/M to $1/M. Expect the true P5 figure nearer $950 if the batching is done well, and budget for two passes rather than one, because the first will surface systematic errors worth re-running.</p>
+      <p>The wall-clock bottleneck is not tokens. It is P4: tracing 200&ndash;400 arcs from atlas scans is human work that no current model does reliably, and it gates P5 entirely.</p>
+    </div>
+  </section>
+
+  <section>
+    <div class="head"><span class="no">&sect;5</span><h2>The prompts</h2></div>
+    <div class="body">
+      <p>All three are written in the style of your existing <code>HISTORICAL_BORDERS_PROMPT.md</code> &mdash; role, invariants, deliverables with exact schemas, acceptance criteria tied to commands, and a stop-and-report protocol. They are saved in the repo at the paths shown. P3 is parameterized and runs once per event.</p>
+
+      <div class="prompt">
+        <header>
+          <span class="pname">P1 &mdash; Atlas Foundry</span>
+          <span class="ppath">docs/prompts/P1-atlas-foundry.md</span>
+          <button type="button" data-copy="p1">Copy</button>
+        </header>
+        <pre><code id="p1"># P1 — Atlas Foundry
+
+Paste everything below the line into the coding agent with the repository connected.
+Self-contained. Produces the geometry substrate only — **no historical research happens
+in this prompt.**
+
+---
+
+## ROLE &amp; GOAL
+
+You are a senior GIS engineer working in **Carta Datum**, a client-only React 18 + Vite
+app that renders political geography as a three.js globe or a d3-geo SVG map.
+
+The historical-borders feature currently derives **border lines** from Cliopatria polygon
+boundaries clipped to modern Natural Earth land (`scripts/history/prepare-annual.py`).
+That design caps line detail at Cliopatria's ~40 km resolution and produces lines rather
+than addressable regions.
+
+Replace the substrate with a **space-time composite**: one shared arc topology, a fixed
+set of faces, and a table of who owned which face when. This prompt builds the
+deterministic half — arcs, faces, validator, and a 2024 seed that must render identically
+to today's countries layer.
+
+**You will not research any historical fact in this task. You will not add, move or
+invent a single coordinate.** Every vertex you emit must come from a vendored Natural
+Earth file. If you find yourself needing a border that is not in one of those files,
+stop and report.
+
+## ENVIRONMENT
+
+- Node scripts run from `package.json`; existing commands: `npm run test | build |
+  build:offline | verify:offline | prepare:geography | prepare:history`.
+- Python 3 is present but **Shapely is not importable from the default interpreter**.
+  First step: create `scripts/atlas/requirements.txt` pinning `shapely==2.1.2` and
+  document the exact venv creation command in `scripts/atlas/README.md`. Verify with
+  `python -c "import shapely; print(shapely.__version__)"` before writing pipeline code.
+- Use `shapely.set_precision()` for grid snapping and `shapely.ops.polygonize` /
+  `unary_union` for the face build. Do not hand-roll planarization.
+
+## INPUTS — vendored or to be fetched into `data/source/`
+
+| Layer | Role |
+|---|---|
+| `ne_10m_admin_0_countries` | Modern international borders |
+| `ne_10m_admin_1_states_provinces` | Former international borders that are now subnational |
+| `ne_10m_admin_0_map_units` | Map-unit splits (UK constituent countries, French DOM) |
+| `ne_10m_admin_0_breakaway_disputed_areas` | Kosovo, W. Sahara, Somaliland, Kashmir LoC, Crimea, N. Cyprus, Abkhazia, S. Ossetia, Transnistria |
+| `ne_10m_land`, `ne_10m_lakes` | Land mask and lake exclusion |
+
+Record every fetched file in `data/sources/acquisition.json` in the existing format
+(url, bytes, sha256), matching how Cliopatria and OHM are already recorded.
+
+## INVARIANTS
+
+1. **The offline single-file build must keep working.** `build:offline` +
+   `verify:offline` must still produce a valid `dist-offline/Carta Datum (offline).html`.
+   If you change any dataset path or format, update `scripts/build-offline.mjs`.
+2. **All 16 existing test suites stay green.** Never weaken a test to make a change pass.
+3. **No new runtime dependency.** Build-time Python and the existing devDependencies
+   (`topojson-server`, `topojson-simplify`, `polygon-clipping`) are fine.
+4. Do not touch `scripts/history/` or `public/data/history/`. The existing annual
+   pipeline keeps running unchanged until P2 replaces it.
+5. Preserve existing doc comments; update them when behaviour changes, never delete them.
+
+## DELIVERABLES — exact paths and schemas
+
+### `data/atlas/arcs.topo.json`
+TopoJSON Topology. One `arcs` array; a single object `atlas` whose geometries are the
+faces. Quantization such that coordinates round-trip to ≤1e-6 degrees.
+
+### `data/atlas/faces.csv`
+```
+face_id,area_km2,centroid_lon,centroid_lat,modern_iso_a3,modern_admin1,is_disputed
+```
+`face_id` must be **stable across rebuilds**: derive it as the first 12 hex chars of
+`sha256(round(centroid_lon,5) + "," + round(centroid_lat,5) + "," + round(area_km2,3))`.
+Collisions are a build failure, not a warning.
+
+### `data/atlas/tenure.csv`
+```
+face_id,polity_qid,valid_from,valid_to,source_id,confidence,note
+```
+`valid_from` / `valid_to` are ISO dates; `valid_to` empty means open. `confidence` is
+`high|medium|low`. This file ships from P1 containing **only the 2024 seed** — one row
+per face, `valid_from=2024-01-01`, `valid_to` empty, `source_id=natural-earth`,
+`confidence=high`.
+
+### `data/atlas/build-report.json`
+Face count, total area vs land area, sliver merges performed (with face ids and areas),
+any unclosed rings, any face_id collisions, wall-clock per stage.
+
+### `scripts/atlas/build.py`
+The pipeline. `scripts/atlas/validate.py`. `scripts/atlas/README.md`.
+Add `npm run build:atlas` and `npm run validate:atlas` to `package.json`.
+
+## PIPELINE — `scripts/atlas/build.py`
+
+1. **Load and normalize.** All inputs to EPSG:4326, `make_valid` everything.
+2. **Snap.** `shapely.set_precision(geom, 1e-6)` on every input before any overlay.
+   Record how much area this moves; it must be under 1e-9 of total land.
+3. **Collect linework.** Boundaries of admin-0, admin-1, map units, and disputed areas,
+   unioned into one `MultiLineString`. Do **not** include lake boundaries yet.
+4. **Node and polygonize.** `unary_union` the linework (this nodes it), then
+   `polygonize` into faces. Clip the result to the `ne_10m_land` mask.
+5. **Sliver merge.** Any face under **5 km²** that is not a named island or a known
+   micro-entity merges into its longest-shared-edge neighbour. Emit every merge to the
+   build report. Maintain an explicit allow-list of micro-entities that must survive:
+   Vatican, Monaco, San Marino, Liechtenstein, Andorra, Gibraltar, Macau, Büsingen,
+   Llívia, Baarle enclaves, Campione d'Italia.
+6. **Attribute.** For each face, point-in-polygon its representative point against
+   admin-0 and admin-1 to fill `modern_iso_a3` / `modern_admin1`.
+7. **Assign face_ids, build the topology, emit** all four deliverables.
+
+## `scripts/atlas/validate.py` — the Tier 0 gate
+
+Must run in under 60 seconds and exit non-zero on any failure. Checks:
+
+1. **Partition.** `unary_union(faces).area` equals the land mask area within 1e-9
+   relative tolerance; pairwise face intersections have zero area.
+2. **Face id integrity.** Unique, stable, and every `tenure.face_id` resolves.
+3. **Tenure well-formedness.** For any date in range, every face is owned exactly once.
+   No overlapping spells for one face; no gaps in a face's timeline after its first row.
+4. **Schema.** All columns present, ISO dates parse, `confidence` in the enum,
+   `polity_qid` matches `^Q[0-9]+$`.
+5. **Owner set** for a given date matches `data/atlas/polities.csv` (P1 ships this file
+   containing only the ~195 modern sovereigns; later phases extend it).
+6. **Area check.** Each polity's dissolved area is within ±3% of the value in
+   `polities.csv`. Report every failure with the delta; do not auto-correct.
+7. **Capital containment.** Each polity's capital point (from `polities.csv`) falls
+   inside its dissolved geometry.
+
+## ACCEPTANCE CRITERIA
+
+State each with the command that verifies it and paste the real output.
+
+- [ ] `npm run build:atlas` completes; `build-report.json` shows a face count between
+      **4,000 and 12,000**. If it is outside that band, stop and report rather than
+      tuning thresholds to hit it.
+- [ ] `npm run validate:atlas` exits 0 on the 2024 seed.
+- [ ] Dissolving faces by `modern_iso_a3` reproduces `ne_10m_admin_0_countries_dissolved`
+      with **identical arc geometry** — assert Hausdorff distance 0, not "close".
+- [ ] Total sliver-merged area is under 0.01% of land area.
+- [ ] `npm test` green — all 16 suites.
+- [ ] `npm run build &amp;&amp; npm run build:offline &amp;&amp; npm run verify:offline` all pass.
+
+## HOW TO WORK
+
+- Work in the order above. **Run `npm run validate:atlas &amp;&amp; npm test` after every
+  numbered pipeline step** and paste the output. Do not proceed on red.
+- Never chain more than 5 tool calls without hitting a gate.
+- Output per turn: files changed, unified diff, one line per acceptance criterion, and
+  anything you could not do and why.
+- If a premise here does not match the code you find, stop and report the discrepancy
+  rather than improvising.
+- Never claim a command passed that you did not run.
+
+Begin with the venv and Shapely verification.</code></pre>
+      </div>
+
+      <div class="prompt">
+        <header>
+          <span class="pname">P2 &mdash; Runtime Adaptation</span>
+          <span class="ppath">docs/prompts/P2-runtime-adaptation.md</span>
+          <button type="button" data-copy="p2">Copy</button>
+        </header>
+        <pre><code id="p2"># P2 — Runtime Adaptation
+
+Run **after P1's acceptance criteria are all green.** Paste below the line into the
+coding agent with the repository connected.
+
+---
+
+## ROLE &amp; GOAL
+
+You are a senior frontend engineer in **Carta Datum**. P1 produced a space-time composite
+under `data/atlas/`: a shared arc topology (`arcs.topo.json`), a fixed face set
+(`faces.csv`) and an ownership table (`tenure.csv`).
+
+Make the app render from it. A date change becomes **a recolor plus a border index swap**,
+never a re-triangulation.
+
+You are not changing any geometry. You are changing what the app loads and how it maps
+faces to owners.
+
+## WHAT EXISTS TODAY
+
+- `src/geo.js` — `DATA_FILES` map, `loadRaw`, `toRegions(fc, datasetId)`, `labelPoint`,
+  `rewindFeature`. `loadRegions` clamps detail to `'countries' | 'provinces'`.
+- `src/GlobeView.jsx` + `src/globeLayers.js` — `buildSurface` returns `{ geometry, ranges }`
+  where `ranges[i]` is feature *i*'s vertex span; `paintRange` rewrites one feature's
+  vertex colors in place; `buildLines` / `mergeLines` build **indexed** `LineSegments`.
+- `src/MapView.jsx` — SVG + d3-zoom.
+- `src/App.jsx` — `applyPayload`, also clamps detail.
+- `src/timeline.js` + `TimelinePanel` in `src/ui.jsx` — year scrubber, play/pause.
+- `src/parsers.js` — `buildMatcher`, `codesTemplateCSV`.
+- `src/share.js` — `encodeState`, format `v: 1`.
+- The existing annual history path (`public/data/history/world-1900-2024.json`) still works.
+
+## INVARIANTS
+
+1. **Share links stay `v: 1` and backward-compatible.** New fields are optional keys older
+   readers ignore. A historical view travels as `(dataset_id, as_of)` — **never as geometry.**
+2. **The offline single-file build must keep working.** Update
+   `scripts/build-offline.mjs` for any new dataset path.
+3. **All existing test suites stay green.** They assert real rendering invariants —
+   watertight caps, borders on land, no color spill into open water. Never weaken one.
+4. Colors reach WebGL, SVG and canvas as literal values (`src/palette.js`), never CSS variables.
+5. **No new runtime dependency** beyond `topojson-client` (already present).
+6. Keep the existing annual path working behind a flag until the last acceptance
+   criterion passes. Do not delete it in this task.
+
+## BUILD STEP — `scripts/atlas/pack.mjs`
+
+Add `npm run pack:atlas`. Given `arcs.topo.json` + `faces.csv` + `tenure.csv` and a date
+range, emit to `public/data/atlas/`:
+
+- `atlas.topo.json` — the arc topology, `topojson-simplify`'d to a vertex budget
+  matching the existing provinces mesh (~880k positions is the proven ceiling).
+- `owners.bin` or `owners.json` — for each distinct **ownership epoch** in the range, a
+  `face_index → polity_index` array. Emit epochs, not years: consecutive years with an
+  identical assignment collapse to one epoch with a date range. Expect far fewer than 125.
+- `polities.json` — index → `{ qid, name, status, sovereign_qid, colors_hint }`.
+- `attributions.json` — per epoch, the set of `source_id`s that contributed.
+
+The runtime must never parse CSV. All CSV → binary/JSON conversion happens here.
+
+## RUNTIME CHANGES
+
+1. **Generalize detail.** `src/geo.js` `loadRegions` and `src/App.jsx` `applyPayload`
+   currently clamp to `'countries' | 'provinces'`. Make detail a
+   `{ dataset, as_of }` pair. `as_of` is an ISO date string, never a bare integer.
+2. **One mesh, built once.** Build the surface from the face set exactly as provinces are
+   built today. Face count and vertex count are known at build time; assert them.
+3. **Date change = recolor + index swap.**
+   - Resolve `as_of` → epoch index (binary search over epoch date ranges).
+   - For each face, `paintRange(faceIndex, colorOf(owners[epoch][faceIndex]))`.
+   - Rebuild the border `LineSegments` **index buffer only**, selecting arcs whose two
+     adjacent faces have different owners in that epoch. Positions stay static.
+   - Precompute the arc→(faceA, faceB) adjacency table at pack time and ship it. Do not
+     derive adjacency in the browser.
+   - **Target: under 100 ms.** Measure it in a test and assert p95. Re-triangulating per
+     date will not meet this.
+4. **No geometry morphing.** Borders change on treaty dates; a hard cut is historically
+   correct. An optional short crossfade is acceptable.
+5. **Timeline.** The existing scrubber drives `as_of`. For v1 lock the data timeline and
+   the border timeline to one value; expose divergence as a TODO, not a feature.
+6. **CSV join.** Extend `buildMatcher` to accept Wikidata QIDs and historical polity names
+   as additional namespaces. `codesTemplateCSV` must emit identifiers valid **at the
+   selected date** — a 1900 template contains Austria-Hungary, not Austria.
+7. **Tooltip and provenance.** Show name, status, sovereign, confidence, note and source.
+   `src/exporter.js` `composeFrame` must draw the epoch's attributions into image exports.
+   A CC BY obligation that only exists in a README is not satisfied.
+
+## TESTS — add `tests/atlas-runtime.test.mjs`, register it in the `test` script
+
+1. Every face resolves to exactly one owner for every epoch; none unowned or doubly owned.
+2. Date → epoch resolution is correct at epoch boundaries, including the first and last.
+3. Border index selection: an arc is drawn **iff** its two faces have different owners.
+   Include a case where a border disappears (unification) and one where it appears (partition).
+4. Position buffers are byte-identical before and after a date change.
+5. p95 date-change time under 100 ms over 200 random dates.
+6. Rendering `as_of = 2024-01-01` produces the **same land paths hash** as the ordinary
+   countries view at the same viewport and projection. This is the no-regression anchor.
+7. Attribution set for any epoch is complete and non-empty.
+8. Existing geography invariants still hold for the face mesh.
+
+## ACCEPTANCE CRITERIA
+
+- [ ] `npm run pack:atlas` emits all four artifacts; sizes reported.
+- [ ] `npm test` green including the new suite.
+- [ ] p95 date change under 100 ms, with the measured number pasted.
+- [ ] `as_of = 2024-01-01` land-path hash equals the ordinary countries view's.
+- [ ] Share link round-trips `(dataset_id, as_of)`; a `v: 1` reader without atlas support
+      still loads the document.
+- [ ] `npm run build &amp;&amp; npm run build:offline &amp;&amp; npm run verify:offline` pass, and the
+      offline HTML stays under 15 MB.
+
+## HOW TO WORK
+
+- One numbered section per turn. Run `npm test` after each and paste the output.
+- Never chain more than 5 tool calls without a gate.
+- Do not delete the existing annual history path in this task.
+- If a premise here does not match the code you find, stop and report rather than improvising.
+- Never claim a command passed that you did not run.
+
+Begin with the pack script.</code></pre>
+      </div>
+
+      <div class="prompt">
+        <header>
+          <span class="pname">P3 &mdash; Tenure Research Worker</span>
+          <span class="ppath">docs/prompts/P3-tenure-research-worker.md</span>
+          <button type="button" data-copy="p3">Copy</button>
+        </header>
+        <pre><code id="p3"># P3 — Tenure Research Worker
+
+A **repeatable** prompt. One run = one territorial change event. Run it once per event,
+newest first, walking 2024 → 1900. Substitute the bracketed values.
+
+Runs only after P1 is green and the gap-list arcs from P4 are frozen into the face graph.
+
+---
+
+## ROLE
+
+You are a historical-geography researcher producing machine-checkable ownership records
+for **Carta Datum**, a world political atlas covering 1900–2026.
+
+## THE ONE RULE
+
+**You never emit coordinates.** Not a latitude, not a longitude, not a bounding box, not
+a GeoJSON fragment. The geometry is fixed and was built from Natural Earth and traced
+sources; your job is to say *who owned which existing face, between which dates*.
+
+If the correct answer requires a border that does not exist in the face set, you do not
+approximate it with nearby faces. You emit a `NEEDS_ARC` ticket (schema below) and stop.
+An approximation that passes the validator is worse than a ticket, because it is silently wrong.
+
+## EVENT
+
+- **Event:** [e.g. "Dissolution of the United Arab Republic"]
+- **Nominal date:** [e.g. 1961-09-28]
+- **Region hint:** [e.g. Egypt, Syria]
+- **Prior state:** the tenure table is already validated for all dates **after** this event.
+
+## INPUTS AVAILABLE TO YOU
+
+- `data/atlas/faces.csv` — filtered to the region hint. Columns: `face_id`, `area_km2`,
+  `centroid_lon`, `centroid_lat`, `modern_iso_a3`, `modern_admin1`, `is_disputed`.
+- `data/atlas/tenure.csv` — current state.
+- `data/atlas/polities.csv` — known polities with QIDs, capitals, and reference areas.
+- `data/sources/annual-events.json` — the event spine.
+- Web search.
+
+Load **only the region slice** of `faces.csv`. Do not read the whole file.
+
+## WHAT TO PRODUCE
+
+Strict JSON matching this schema. Nothing else in your final message.
+
+```json
+{
+  "event": "string",
+  "effective_date": "YYYY-MM-DD",
+  "date_basis": "string — the instrument that fixes the date (treaty, proclamation, UN admission) with its own date",
+  "tenure_rows": [
+    {
+      "face_id": "string — must exist in faces.csv",
+      "polity_qid": "^Q[0-9]+$",
+      "valid_from": "YYYY-MM-DD",
+      "valid_to": "YYYY-MM-DD or null",
+      "source_id": "string",
+      "confidence": "high | medium | low",
+      "note": "string, may be empty"
+    }
+  ],
+  "new_polities": [
+    { "qid": "", "name": "", "status": "sovereign|colony|protectorate|dominion|condominium|occupied|disputed|unrecognized",
+      "sovereign_qid": "", "capital_qid": "", "reference_area_km2": 0, "area_source": "" }
+  ],
+  "needs_arc": [
+    { "description": "", "date_range": "", "faces_it_would_split": [""], "candidate_source": "", "why_no_modern_equivalent": "" }
+  ],
+  "citations": [ { "claim": "", "url": "", "publisher": "", "accessed": "YYYY-MM-DD" } ],
+  "uncertainty": "string — what you could not establish, and what would settle it"
+}
+```
+
+## RULES
+
+1. **Every `tenure_row` needs a citation** that supports *that specific* ownership claim.
+   A citation for the event in general does not license every row.
+2. **Prefer primary and institutional sources** — treaty texts, UN documents, national
+   gazettes, `history.state.gov`. Wikipedia is acceptable as a lead, not as the citation.
+3. **Dates are instrument dates**, not "the year it is usually associated with." If a
+   transfer took effect at midnight on a stated date, use that date; if it phased over
+   months, emit multiple spells and say so in `note`.
+4. **`confidence: low` is a correct answer.** Undelimited frontiers, contested control,
+   de facto vs de jure splits. Say so in `note` rather than picking a side silently.
+   Never raise confidence to make a check pass.
+5. **De jure sovereignty is the map's subject**, not military control, unless the event
+   is specifically an occupation — in which case use `status: occupied` and keep the
+   `sovereign_qid` pointing at the displaced sovereign.
+6. **Do not touch faces outside the region hint.** If the event has effects elsewhere,
+   list them in `uncertainty` as follow-up events; do not chase them.
+7. If two sources disagree on which faces changed hands, emit the disagreement in
+   `uncertainty` with both citations and set `confidence: low`. Do not average them.
+
+## SELF-CHECK BEFORE YOU ANSWER
+
+- [ ] Every `face_id` appears verbatim in the region slice you were given.
+- [ ] No coordinates anywhere in the output.
+- [ ] Every row's `valid_from` ≥ the event's `effective_date`, or is explained in `note`.
+- [ ] Total `reference_area_km2` of any new polity is within ±3% of the sum of its faces'
+      `area_km2` — if not, that is evidence you assigned the wrong faces. Report the
+      mismatch in `uncertainty` rather than adjusting the areas.
+- [ ] Each new polity's capital falls inside one of the faces you assigned to it.
+- [ ] Citations resolve and are dated.
+
+## AFTER YOU ANSWER
+
+The orchestrator applies your rows and runs `npm run validate:atlas`. If it fails you
+will receive the failure text and this same event. Fix the rows; do not weaken the
+validator, and do not fabricate a face_id to satisfy it.</code></pre>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="head"><span class="no">&sect;6</span><h2>Start here</h2></div>
+    <div class="body">
+      <p>Run P1 first and stop at its gate. If the face count comes back outside 4,000&ndash;12,000, or the Hausdorff assertion fails, the substrate is wrong and nothing downstream is worth building &mdash; report it rather than tuning thresholds until the number looks right. That single gate tells you within a week whether this whole approach holds on your actual data.</p>
+    </div>
+  </section>
+
+  <footer>
+    <span>Carta Datum</span>
+    <span>docs/prompts/</span>
+    <span>Astra figures from OpenAI, OpenRouter, DataCamp and The New Stack, Sept 2026</span>
+  </footer>
+</div>
+
+<script>
+  document.querySelectorAll("button[data-copy]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var el = document.getElementById(b.getAttribute("data-copy"));
+      var done = function (ok) { b.textContent = ok ? "Copied" : "Select and copy";
+        setTimeout(function () { b.textContent = "Copy"; }, 1800); };
+      try {
+        navigator.clipboard.writeText(el.textContent).then(function () { done(true); }, function () { done(false); });
+      } catch (e) { done(false); }
+    });
+  });
+</script>

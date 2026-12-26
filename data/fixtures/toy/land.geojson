@@ -1,0 +1,15 @@
+{
+  "type": "Feature",
+  "properties": {
+    "name": "Synthetic land mask with bay and inland water hole",
+    "source_ids": ["toy"],
+    "notes": "Original CC0 test geometry; not Natural Earth or real geography."
+  },
+  "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+      [[0,0],[40,0],[40,8],[36,8],[36,12],[40,12],[40,20],[0,20],[0,0]],
+      [[2,2],[2,4],[4,4],[4,2],[2,2]]
+    ]
+  }
+}

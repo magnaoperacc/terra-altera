@@ -1,0 +1,72 @@
+[
+  {
+    "id": "tianjin-municipal-concessions-source-scale",
+    "from": 1900,
+    "to": 1911,
+    "bbox": [
+      116.7,
+      38.6,
+      118.0,
+      40.05
+    ],
+    "recipient": "Qing Dynasty",
+    "donor_names": [
+      "Austria-Hungary",
+      "(British Empire)",
+      "(Empire of Japan)",
+      "(Kingdom of Italy)",
+      "(Second French Empire)",
+      "British Colonial Empire",
+      "Empire of Japan",
+      "French Indochina",
+      "German Empire",
+      "Kingdom of Belgium",
+      "Kingdom of Italy",
+      "Russian Empire"
+    ],
+    "whole_components": true,
+    "max_component_area_degrees2": 0.13,
+    "reason": "Foreign municipal concessions at Tianjin existed, but the native world-map source exaggerates their city-scale footprints into disconnected raster polygons hundreds of square kilometres in area. At this source scale their internal municipal limits are not delineated. Transfer only whole donor components contained by the Tianjin source-fragment review window into the surrounding Qing cartographic unit, preserving all donor geometry elsewhere. The window includes the misplaced Austrian source fragment north of Tianjin; it is not a historical concession boundary. This is a documented scale generalization, not a claim that foreign concessions or extraterritorial rights were absent.",
+    "evidence": [
+      "https://history.state.gov/historicaldocuments/frus1901/d60",
+      "https://history.state.gov/historicaldocuments/frus1901/d63",
+      "https://upload.wikimedia.org/wikipedia/commons/c/c5/China_-_notes_on_the_foreign_trade_of_Tientsin_during_the_years_1900-03_(IA_chinanotesonfore00grea).pdf"
+    ],
+    "source_id": "cliopatria",
+    "source_sha256": "c548494abe9569e6c71cc0dbc7fcd513a6214968fd0b2812187c5710c67be672",
+    "audit": {
+      "audit_date": "2026-09-06",
+      "source_record_count": 30,
+      "raw_component_count_per_year": {
+        "1900": 12,
+        "1901": 12,
+        "1902": 12,
+        "1903": 12,
+        "1904": 12,
+        "1905": 15,
+        "1906": 15,
+        "1907": 15,
+        "1908": 15,
+        "1909": 15,
+        "1910": 15,
+        "1911": 15
+      },
+      "counts_include_duplicate_aggregates": true,
+      "selected_bounds": [
+        116.79930877685547,
+        38.738853454589844,
+        117.8774642944336,
+        40.031734466552734
+      ],
+      "largest_component_area_degrees2": 0.12695223758055363,
+      "primary_reference": "The 1904 UK Foreign Office report, Notes on the Foreign Trade of Tientsin during 1900\u201303, printed pages 4\u20137, describes municipal settlements and an original British strip of 3400 by 810 feet, with subsequent extensions. Contemporary 1900\u20131901 diplomatic correspondence documents concession claims. The report's map and area table were not visually verified; this rule does not reconstruct precise municipal boundaries.",
+      "excluded_regions": [
+        "Kiaochow/Qingdao",
+        "Weihai",
+        "Dalian",
+        "Manchuria outside the Tianjin box"
+      ],
+      "austrian_fragment_review": "Added Austria-Hungary records and extended the window north to40.05 degrees to include their whole misplaced source component, whose northern bound is40.0317345. No donor geometry outside the review window is selected."
+    }
+  }
+]

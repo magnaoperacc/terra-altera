@@ -1,0 +1,44 @@
+{
+  "type": "Feature",
+  "properties": {
+    "id": "anchor",
+    "qid": null,
+    "name": "Toy Anchor",
+    "status": "sovereign",
+    "sovereign_qid": null,
+    "source_id": "patch",
+    "confidence": "high",
+    "notes": "Synthetic patch demonstration: corrected notes for Toy Anchor.",
+    "op": "replace",
+    "target": {
+      "id": "anchor"
+    }
+  },
+  "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+      [
+        [
+          0,
+          0
+        ],
+        [
+          10,
+          0
+        ],
+        [
+          10,
+          10
+        ],
+        [
+          0,
+          10
+        ],
+        [
+          0,
+          0
+        ]
+      ]
+    ]
+  }
+}

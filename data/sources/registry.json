@@ -1,0 +1,52 @@
+[
+  {
+    "id": "toy",
+    "name": "Synthetic border contract fixture",
+    "license": "CC0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "attribution": "Carta Datum \u2014 synthetic test geometry (CC0); not historical borders",
+    "source_url": "data/fixtures/toy/README.md",
+    "adapter": "scripts/sources/toy.mjs",
+    "coverage": {
+      "years": [
+        1900,
+        1920
+      ],
+      "bbox": [
+        0,
+        0,
+        40,
+        20
+      ],
+      "entity_types": [
+        "polity"
+      ]
+    },
+    "priority": 0
+  },
+  {
+    "id": "patch",
+    "name": "Original synthetic fixture corrections",
+    "license": "CC0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "attribution": "Carta Datum \u2014 synthetic test corrections (CC0); not historical borders",
+    "source_url": "data/patches/README.md",
+    "adapter": "scripts/sources/patch.mjs",
+    "coverage": {
+      "years": [
+        1900,
+        1920
+      ],
+      "bbox": [
+        0,
+        0,
+        40,
+        20
+      ],
+      "entity_types": [
+        "polity"
+      ]
+    },
+    "priority": 0
+  }
+]

@@ -1,0 +1,2626 @@
+{
+  "version": 1,
+  "created_utc": "2026-09-06T20:30:41.582366+00:00",
+  "scope": "Structural GIS validation of the unpacked annual render dataset; not a certification of historical accuracy.",
+  "input": {
+    "path": "/private/tmp/carta-annual-final.json",
+    "sha256": "e1b2f4157743cfbb09d919b11f376e567ab7447148e72da5b5d7a8d958949c9d",
+    "bytes": 112925987,
+    "years": [
+      1900,
+      1901,
+      1902,
+      1903,
+      1904,
+      1905,
+      1906,
+      1907,
+      1908,
+      1909,
+      1910,
+      1911,
+      1912,
+      1913,
+      1914,
+      1915,
+      1916,
+      1917,
+      1918,
+      1919,
+      1920,
+      1921,
+      1922,
+      1923,
+      1924,
+      1925,
+      1926,
+      1927,
+      1928,
+      1929,
+      1930,
+      1931,
+      1932,
+      1933,
+      1934,
+      1935,
+      1936,
+      1937,
+      1938,
+      1939,
+      1940,
+      1941,
+      1942,
+      1943,
+      1944,
+      1945,
+      1946,
+      1947,
+      1948,
+      1949,
+      1950,
+      1951,
+      1952,
+      1953,
+      1954,
+      1955,
+      1956,
+      1957,
+      1958,
+      1959,
+      1960,
+      1961,
+      1962,
+      1963,
+      1964,
+      1965,
+      1966,
+      1967,
+      1968,
+      1969,
+      1970,
+      1971,
+      1972,
+      1973,
+      1974,
+      1975,
+      1976,
+      1977,
+      1978,
+      1979,
+      1980,
+      1981,
+      1982,
+      1983,
+      1984,
+      1985,
+      1986,
+      1987,
+      1988,
+      1989,
+      1990,
+      1991,
+      1992,
+      1993,
+      1994,
+      1995,
+      1996,
+      1997,
+      1998,
+      1999,
+      2000,
+      2001,
+      2002,
+      2003,
+      2004,
+      2005,
+      2006,
+      2007,
+      2008,
+      2009,
+      2010,
+      2011,
+      2012,
+      2013,
+      2014,
+      2015,
+      2016,
+      2017,
+      2018,
+      2019,
+      2020,
+      2021,
+      2022,
+      2023,
+      2024,
+      2025,
+      2026
+    ],
+    "records": 1830,
+    "boundary_method": "same-year-exclusive-territory-adjacency"
+  },
+  "packed_asset": {
+    "path": "public/data/history/world-1900-2026.json",
+    "sha256": "5e875f9dfa154fa7c37bf4054be459d6dc015ee174be6e20c80a5f870613d702"
+  },
+  "passed": false,
+  "runtime_seconds": 23.985,
+  "checks": {
+    "all_127_years_present": true,
+    "record_ids_unique": true,
+    "all_record_geometries_valid_nonempty": true,
+    "unique_ownership_frames": 64,
+    "owner_frame_checks": 6958,
+    "pair_checks": 13365,
+    "unique_pair_intersections": 6462,
+    "maximum_pair_overlap_degrees2": 5.4095093727631446e-08,
+    "maximum_interior_border_length_degrees": 0,
+    "interior_buffer_degrees": 1e-06,
+    "raw_overlap_reporting_threshold_degrees2": 1e-08,
+    "overlap_inward_tolerance_degrees": 2e-07,
+    "overlap_after_inward_tolerance_failure_threshold_degrees2": 1e-12,
+    "interior_length_failure_threshold_degrees": 1e-08
+  },
+  "precision_scale_overlap_slivers": [
+    {
+      "year": 1911,
+      "records": [
+        166,
+        175
+      ],
+      "area_degrees2": 1.3152854005199894e-08,
+      "area_after_inward_2e_7_degrees": 0.0
+    },
+    {
+      "year": 1922,
+      "records": [
+        456,
+        468
+      ],
+      "area_degrees2": 1.6445599729846295e-08,
+      "area_after_inward_2e_7_degrees": 0.0
+    },
+    {
+      "year": 1923,
+      "records": [
+        456,
+        468
+      ],
+      "area_degrees2": 1.6445599729846295e-08,
+      "area_after_inward_2e_7_degrees": 0.0
+    },
+    {
+      "year": 1944,
+      "records": [
+        865,
+        873
+      ],
+      "area_degrees2": 2.4451826317880504e-08,
+      "area_after_inward_2e_7_degrees": 0.0
+    },
+    {
+      "year": 1944,
+      "records": [
+        873,
+        878
+      ],
+      "area_degrees2": 4.400383519523004e-08,
+      "area_after_inward_2e_7_degrees": 0.0
+    },
+    {
+      "year": 1961,
+      "records": [
+        1212,
+        1215
+      ],
+      "area_degrees2": 2.7299800626122482e-08,
+      "area_after_inward_2e_7_degrees": 0.0
+    },
+    {
+      "year": 1961,
+      "records": [
+        1215,
+        1222
+      ],
+      "area_degrees2": 1.0278370250074533e-08,
+      "area_after_inward_2e_7_degrees": 0.0
+    },
+    {
+      "year": 1963,
+      "records": [
+        1212,
+        1215
+      ],
+      "area_degrees2": 2.7299800626122482e-08,
+      "area_after_inward_2e_7_degrees": 0.0
+    },
+    {
+      "year": 1963,
+      "records": [
+        1215,
+        1249
+      ],
+      "area_degrees2": 1.0278370250074533e-08,
+      "area_after_inward_2e_7_degrees": 0.0
+    },
+    {
+      "year": 1967,
+      "records": [
+        1282,
+        1288
+      ],
+      "area_degrees2": 5.4095093727631446e-08,
+      "area_after_inward_2e_7_degrees": 0.0
+    },
+    {
+      "year": 1967,
+      "records": [
+        1264,
+        1290
+      ],
+      "area_degrees2": 1.631025386721838e-08,
+      "area_after_inward_2e_7_degrees": 0.0
+    },
+    {
+      "year": 1967,
+      "records": [
+        1282,
+        1290
+      ],
+      "area_degrees2": 1.5096479673816786e-08,
+      "area_after_inward_2e_7_degrees": 0.0
+    },
+    {
+      "year": 1967,
+      "records": [
+        1288,
+        1290
+      ],
+      "area_degrees2": 2.318925298109539e-08,
+      "area_after_inward_2e_7_degrees": 0.0
+    },
+    {
+      "year": 1967,
+      "records": [
+        1263,
+        1291
+      ],
+      "area_degrees2": 1.8693016780757158e-08,
+      "area_after_inward_2e_7_degrees": 0.0
+    },
+    {
+      "year": 1996,
+      "records": [
+        1573,
+        1577
+      ],
+      "area_degrees2": 1.036601644349813e-08,
+      "area_after_inward_2e_7_degrees": 0.0
+    }
+  ],
+  "annual_results": {
+    "1900": {
+      "owners": 84,
+      "max_pair_overlap_degrees2": 3.40742295075719e-09,
+      "max_interior_border_length_degrees": 0
+    },
+    "1901": {
+      "owners": 84,
+      "max_pair_overlap_degrees2": 3.40742295075719e-09,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 1900
+    },
+    "1902": {
+      "owners": 84,
+      "max_pair_overlap_degrees2": 3.40742295075719e-09,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 1900
+    },
+    "1903": {
+      "owners": 84,
+      "max_pair_overlap_degrees2": 3.40742295075719e-09,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 1900
+    },
+    "1904": {
+      "owners": 84,
+      "max_pair_overlap_degrees2": 3.40742295075719e-09,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 1900
+    },
+    "1905": {
+      "owners": 82,
+      "max_pair_overlap_degrees2": 3.208490094959858e-09,
+      "max_interior_border_length_degrees": 0
+    },
+    "1906": {
+      "owners": 82,
+      "max_pair_overlap_degrees2": 3.208490094959858e-09,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 1905
+    },
+    "1907": {
+      "owners": 82,
+      "max_pair_overlap_degrees2": 3.208490094959858e-09,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 1905
+    },
+    "1908": {
+      "owners": 78,
+      "max_pair_overlap_degrees2": 2.8077409779175384e-09,
+      "max_interior_border_length_degrees": 0
+    },
+    "1909": {
+      "owners": 78,
+      "max_pair_overlap_degrees2": 2.8077409779175384e-09,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 1908
+    },
+    "1910": {
+      "owners": 78,
+      "max_pair_overlap_degrees2": 2.8077409779175384e-09,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 1908
+    },
+    "1911": {
+      "owners": 76,
+      "max_pair_overlap_degrees2": 1.3152854005199894e-08,
+      "max_interior_border_length_degrees": 0
+    },
+    "1912": {
+      "owners": 76,
+      "max_pair_overlap_degrees2": 2.8077409779175384e-09,
+      "max_interior_border_length_degrees": 0
+    },
+    "1913": {
+      "owners": 78,
+      "max_pair_overlap_degrees2": 2.8077409779175384e-09,
+      "max_interior_border_length_degrees": 0
+    },
+    "1914": {
+      "owners": 76,
+      "max_pair_overlap_degrees2": 2.8077409779175384e-09,
+      "max_interior_border_length_degrees": 0
+    },
+    "1915": {
+      "owners": 75,
+      "max_pair_overlap_degrees2": 2.8077409779175384e-09,
+      "max_interior_border_length_degrees": 0
+    },
+    "1916": {
+      "owners": 71,
+      "max_pair_overlap_degrees2": 2.8077409779175384e-09,
+      "max_interior_border_length_degrees": 0
+    },
+    "1917": {
+      "owners": 71,
+      "max_pair_overlap_degrees2": 4.8999149961504745e-09,
+      "max_interior_border_length_degrees": 0
+    },
+    "1918": {
+      "owners": 82,
+      "max_pair_overlap_degrees2": 4.651077888781198e-09,
+      "max_interior_border_length_degrees": 0
+    },
+    "1919": {
+      "owners": 87,
+      "max_pair_overlap_degrees2": 3.006113157859238e-09,
+      "max_interior_border_length_degrees": 0
+    },
+    "1920": {
+      "owners": 83,
+      "max_pair_overlap_degrees2": 2.8077409779175384e-09,
+      "max_interior_border_length_degrees": 0
+    },
+    "1921": {
+      "owners": 83,
+      "max_pair_overlap_degrees2": 2.8077409779175384e-09,
+      "max_interior_border_length_degrees": 0
+    },
+    "1922": {
+      "owners": 85,
+      "max_pair_overlap_degrees2": 1.6445599729846295e-08,
+      "max_interior_border_length_degrees": 0
+    },
+    "1923": {
+      "owners": 84,
+      "max_pair_overlap_degrees2": 1.6445599729846295e-08,
+      "max_interior_border_length_degrees": 0
+    },
+    "1924": {
+      "owners": 83,
+      "max_pair_overlap_degrees2": 3.443397706727469e-09,
+      "max_interior_border_length_degrees": 0
+    },
+    "1925": {
+      "owners": 83,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0
+    },
+    "1926": {
+      "owners": 81,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0
+    },
+    "1927": {
+      "owners": 81,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0
+    },
+    "1928": {
+      "owners": 82,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0
+    },
+    "1929": {
+      "owners": 82,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0
+    },
+    "1930": {
+      "owners": 82,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0
+    },
+    "1931": {
+      "owners": 82,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 1930
+    },
+    "1932": {
+      "owners": 84,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0
+    },
+    "1933": {
+      "owners": 84,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 1932
+    },
+    "1934": {
+      "owners": 84,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 1932
+    },
+    "1935": {
+      "owners": 84,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 1932
+    },
+    "1936": {
+      "owners": 86,
+      "max_pair_overlap_degrees2": 9.818717683901228e-09,
+      "max_interior_border_length_degrees": 0
+    },
+    "1937": {
+      "owners": 86,
+      "max_pair_overlap_degrees2": 9.818717683901228e-09,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 1936
+    },
+    "1938": {
+      "owners": 85,
+      "max_pair_overlap_degrees2": 9.50704158976612e-09,
+      "max_interior_border_length_degrees": 0
+    },
+    "1939": {
+      "owners": 82,
+      "max_pair_overlap_degrees2": 9.833379395343302e-09,
+      "max_interior_border_length_degrees": 0
+    },
+    "1940": {
+      "owners": 72,
+      "max_pair_overlap_degrees2": 6.983006071013256e-09,
+      "max_interior_border_length_degrees": 0
+    },
+    "1941": {
+      "owners": 69,
+      "max_pair_overlap_degrees2": 7.591351224007411e-09,
+      "max_interior_border_length_degrees": 0
+    },
+    "1942": {
+      "owners": 70,
+      "max_pair_overlap_degrees2": 9.391934273142954e-09,
+      "max_interior_border_length_degrees": 0
+    },
+    "1943": {
+      "owners": 69,
+      "max_pair_overlap_degrees2": 9.391934273141877e-09,
+      "max_interior_border_length_degrees": 0
+    },
+    "1944": {
+      "owners": 69,
+      "max_pair_overlap_degrees2": 4.400383519523004e-08,
+      "max_interior_border_length_degrees": 0
+    },
+    "1945": {
+      "owners": 72,
+      "max_pair_overlap_degrees2": 5.854921552584293e-09,
+      "max_interior_border_length_degrees": 0
+    },
+    "1946": {
+      "owners": 80,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0
+    },
+    "1947": {
+      "owners": 89,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0
+    },
+    "1948": {
+      "owners": 93,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0
+    },
+    "1949": {
+      "owners": 93,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0
+    },
+    "1950": {
+      "owners": 91,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0
+    },
+    "1951": {
+      "owners": 90,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0
+    },
+    "1952": {
+      "owners": 90,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 1951
+    },
+    "1953": {
+      "owners": 94,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0
+    },
+    "1954": {
+      "owners": 94,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 1953
+    },
+    "1955": {
+      "owners": 94,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 1953
+    },
+    "1956": {
+      "owners": 100,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0
+    },
+    "1957": {
+      "owners": 100,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 1956
+    },
+    "1958": {
+      "owners": 98,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0
+    },
+    "1959": {
+      "owners": 98,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 1958
+    },
+    "1960": {
+      "owners": 104,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0
+    },
+    "1961": {
+      "owners": 120,
+      "max_pair_overlap_degrees2": 2.7299800626122482e-08,
+      "max_interior_border_length_degrees": 0
+    },
+    "1962": {
+      "owners": 120,
+      "max_pair_overlap_degrees2": 2.7299800626122482e-08,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 1961
+    },
+    "1963": {
+      "owners": 127,
+      "max_pair_overlap_degrees2": 2.7299800626122482e-08,
+      "max_interior_border_length_degrees": 0
+    },
+    "1964": {
+      "owners": 127,
+      "max_pair_overlap_degrees2": 2.7299800626122482e-08,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 1963
+    },
+    "1965": {
+      "owners": 127,
+      "max_pair_overlap_degrees2": 2.7299800626122482e-08,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 1963
+    },
+    "1966": {
+      "owners": 127,
+      "max_pair_overlap_degrees2": 2.7299800626122482e-08,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 1963
+    },
+    "1967": {
+      "owners": 138,
+      "max_pair_overlap_degrees2": 5.4095093727631446e-08,
+      "max_interior_border_length_degrees": 0
+    },
+    "1968": {
+      "owners": 138,
+      "max_pair_overlap_degrees2": 5.4095093727631446e-08,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 1967
+    },
+    "1969": {
+      "owners": 142,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0
+    },
+    "1970": {
+      "owners": 142,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 1969
+    },
+    "1971": {
+      "owners": 143,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0
+    },
+    "1972": {
+      "owners": 143,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 1971
+    },
+    "1973": {
+      "owners": 150,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0
+    },
+    "1974": {
+      "owners": 150,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 1973
+    },
+    "1975": {
+      "owners": 149,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0
+    },
+    "1976": {
+      "owners": 155,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0
+    },
+    "1977": {
+      "owners": 155,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 1976
+    },
+    "1978": {
+      "owners": 155,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 1976
+    },
+    "1979": {
+      "owners": 158,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0
+    },
+    "1980": {
+      "owners": 158,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 1979
+    },
+    "1981": {
+      "owners": 158,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 1979
+    },
+    "1982": {
+      "owners": 158,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 1979
+    },
+    "1983": {
+      "owners": 159,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0
+    },
+    "1984": {
+      "owners": 159,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 1983
+    },
+    "1985": {
+      "owners": 159,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 1983
+    },
+    "1986": {
+      "owners": 159,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 1983
+    },
+    "1987": {
+      "owners": 161,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0
+    },
+    "1988": {
+      "owners": 161,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 1987
+    },
+    "1989": {
+      "owners": 161,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 1987
+    },
+    "1990": {
+      "owners": 160,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0
+    },
+    "1991": {
+      "owners": 175,
+      "max_pair_overlap_degrees2": 9.41362851026103e-09,
+      "max_interior_border_length_degrees": 0
+    },
+    "1992": {
+      "owners": 183,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0
+    },
+    "1993": {
+      "owners": 184,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0
+    },
+    "1994": {
+      "owners": 184,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 1993
+    },
+    "1995": {
+      "owners": 184,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 1993
+    },
+    "1996": {
+      "owners": 184,
+      "max_pair_overlap_degrees2": 1.036601644349813e-08,
+      "max_interior_border_length_degrees": 0
+    },
+    "1997": {
+      "owners": 184,
+      "max_pair_overlap_degrees2": 1.036601644349813e-08,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 1996
+    },
+    "1998": {
+      "owners": 184,
+      "max_pair_overlap_degrees2": 1.036601644349813e-08,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 1996
+    },
+    "1999": {
+      "owners": 184,
+      "max_pair_overlap_degrees2": 1.036601644349813e-08,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 1996
+    },
+    "2000": {
+      "owners": 186,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0
+    },
+    "2001": {
+      "owners": 186,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 2000
+    },
+    "2002": {
+      "owners": 186,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 2000
+    },
+    "2003": {
+      "owners": 186,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 2000
+    },
+    "2004": {
+      "owners": 186,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 2000
+    },
+    "2005": {
+      "owners": 186,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 2000
+    },
+    "2006": {
+      "owners": 185,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0
+    },
+    "2007": {
+      "owners": 185,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 2006
+    },
+    "2008": {
+      "owners": 185,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 2006
+    },
+    "2009": {
+      "owners": 185,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 2006
+    },
+    "2010": {
+      "owners": 185,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 2006
+    },
+    "2011": {
+      "owners": 186,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0
+    },
+    "2012": {
+      "owners": 186,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 2011
+    },
+    "2013": {
+      "owners": 186,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 2011
+    },
+    "2014": {
+      "owners": 189,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0
+    },
+    "2015": {
+      "owners": 189,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 2014
+    },
+    "2016": {
+      "owners": 189,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 2014
+    },
+    "2017": {
+      "owners": 189,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 2014
+    },
+    "2018": {
+      "owners": 189,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 2014
+    },
+    "2019": {
+      "owners": 189,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 2014
+    },
+    "2020": {
+      "owners": 189,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 2014
+    },
+    "2021": {
+      "owners": 189,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 2014
+    },
+    "2022": {
+      "owners": 189,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 2014
+    },
+    "2023": {
+      "owners": 189,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 2014
+    },
+    "2024": {
+      "owners": 189,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0
+    },
+    "2025": {
+      "owners": 189,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 2024
+    },
+    "2026": {
+      "owners": 189,
+      "max_pair_overlap_degrees2": 6.893398427113999e-09,
+      "max_interior_border_length_degrees": 0,
+      "reused_geometry_from": 2024
+    }
+  },
+  "tianjin_1900_1911": [
+    {
+      "year": 1900,
+      "foreign_territory_area_degrees2": 0,
+      "foreign_records": []
+    },
+    {
+      "year": 1901,
+      "foreign_territory_area_degrees2": 0,
+      "foreign_records": []
+    },
+    {
+      "year": 1902,
+      "foreign_territory_area_degrees2": 0,
+      "foreign_records": []
+    },
+    {
+      "year": 1903,
+      "foreign_territory_area_degrees2": 0,
+      "foreign_records": []
+    },
+    {
+      "year": 1904,
+      "foreign_territory_area_degrees2": 0,
+      "foreign_records": []
+    },
+    {
+      "year": 1905,
+      "foreign_territory_area_degrees2": 0.03246082112432182,
+      "foreign_records": [
+        {
+          "name": "Austria-Hungary",
+          "record": 105,
+          "area_degrees2": 0.03246082112432182
+        }
+      ]
+    },
+    {
+      "year": 1906,
+      "foreign_territory_area_degrees2": 0.03246082112432182,
+      "foreign_records": [
+        {
+          "name": "Austria-Hungary",
+          "record": 105,
+          "area_degrees2": 0.03246082112432182
+        }
+      ]
+    },
+    {
+      "year": 1907,
+      "foreign_territory_area_degrees2": 0.03246082112432182,
+      "foreign_records": [
+        {
+          "name": "Austria-Hungary",
+          "record": 105,
+          "area_degrees2": 0.03246082112432182
+        }
+      ]
+    },
+    {
+      "year": 1908,
+      "foreign_territory_area_degrees2": 0.03246082112432182,
+      "foreign_records": [
+        {
+          "name": "Austria-Hungary",
+          "record": 105,
+          "area_degrees2": 0.03246082112432182
+        }
+      ]
+    },
+    {
+      "year": 1909,
+      "foreign_territory_area_degrees2": 0.03246082112432182,
+      "foreign_records": [
+        {
+          "name": "Austria-Hungary",
+          "record": 105,
+          "area_degrees2": 0.03246082112432182
+        }
+      ]
+    },
+    {
+      "year": 1910,
+      "foreign_territory_area_degrees2": 0.03246082112432182,
+      "foreign_records": [
+        {
+          "name": "Austria-Hungary",
+          "record": 105,
+          "area_degrees2": 0.03246082112432182
+        }
+      ]
+    },
+    {
+      "year": 1911,
+      "foreign_territory_area_degrees2": 0.037492514606303665,
+      "foreign_records": [
+        {
+          "name": "Austria-Hungary",
+          "record": 159,
+          "area_degrees2": 0.037492514606303665
+        }
+      ]
+    }
+  ],
+  "ibc_partition": {
+    "input_sha256": "719b87b5496ea98770aceff991b2cd46b7bc3f8c2e14752d17ce7cdcc0ee5fae",
+    "years_checked": 102,
+    "unique_owner_pairs": 28,
+    "comparison_tolerance_degrees": 2e-07,
+    "results": [
+      {
+        "year": 1925,
+        "records": {
+          "usa": 524,
+          "canada": 525
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1926,
+        "records": {
+          "usa": 526,
+          "canada": 527
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1927,
+        "records": {
+          "usa": 526,
+          "canada": 559
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1928,
+        "records": {
+          "usa": 526,
+          "canada": 570
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1929,
+        "records": {
+          "usa": 526,
+          "canada": 580
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1930,
+        "records": {
+          "usa": 526,
+          "canada": 580
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1931,
+        "records": {
+          "usa": 526,
+          "canada": 580
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1932,
+        "records": {
+          "usa": 612,
+          "canada": 613
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1933,
+        "records": {
+          "usa": 612,
+          "canada": 613
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1934,
+        "records": {
+          "usa": 612,
+          "canada": 613
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1935,
+        "records": {
+          "usa": 612,
+          "canada": 613
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1936,
+        "records": {
+          "usa": 643,
+          "canada": 613
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1937,
+        "records": {
+          "usa": 643,
+          "canada": 613
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1938,
+        "records": {
+          "usa": 643,
+          "canada": 613
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1939,
+        "records": {
+          "usa": 643,
+          "canada": 613
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1940,
+        "records": {
+          "usa": 643,
+          "canada": 613
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1941,
+        "records": {
+          "usa": 781,
+          "canada": 782
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1942,
+        "records": {
+          "usa": 804,
+          "canada": 782
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1943,
+        "records": {
+          "usa": 831,
+          "canada": 782
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1944,
+        "records": {
+          "usa": 862,
+          "canada": 782
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1945,
+        "records": {
+          "usa": 885,
+          "canada": 782
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1946,
+        "records": {
+          "usa": 921,
+          "canada": 613
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1947,
+        "records": {
+          "usa": 960,
+          "canada": 613
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1948,
+        "records": {
+          "usa": 1003,
+          "canada": 613
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1949,
+        "records": {
+          "usa": 1003,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1950,
+        "records": {
+          "usa": 1067,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1951,
+        "records": {
+          "usa": 1067,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1952,
+        "records": {
+          "usa": 1067,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1953,
+        "records": {
+          "usa": 1088,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1954,
+        "records": {
+          "usa": 1088,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1955,
+        "records": {
+          "usa": 1088,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1956,
+        "records": {
+          "usa": 1088,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1957,
+        "records": {
+          "usa": 1088,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1958,
+        "records": {
+          "usa": 1088,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1959,
+        "records": {
+          "usa": 1088,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1960,
+        "records": {
+          "usa": 1088,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1961,
+        "records": {
+          "usa": 1088,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1962,
+        "records": {
+          "usa": 1088,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1963,
+        "records": {
+          "usa": 1088,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1964,
+        "records": {
+          "usa": 1088,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1965,
+        "records": {
+          "usa": 1088,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1966,
+        "records": {
+          "usa": 1088,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1967,
+        "records": {
+          "usa": 1253,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1968,
+        "records": {
+          "usa": 1253,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1969,
+        "records": {
+          "usa": 1253,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1970,
+        "records": {
+          "usa": 1253,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1971,
+        "records": {
+          "usa": 1253,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1972,
+        "records": {
+          "usa": 1253,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1973,
+        "records": {
+          "usa": 1320,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1974,
+        "records": {
+          "usa": 1320,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1975,
+        "records": {
+          "usa": 1320,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1976,
+        "records": {
+          "usa": 1320,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1977,
+        "records": {
+          "usa": 1320,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1978,
+        "records": {
+          "usa": 1320,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1979,
+        "records": {
+          "usa": 1320,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1980,
+        "records": {
+          "usa": 1320,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1981,
+        "records": {
+          "usa": 1320,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1982,
+        "records": {
+          "usa": 1320,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1983,
+        "records": {
+          "usa": 1320,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1984,
+        "records": {
+          "usa": 1320,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1985,
+        "records": {
+          "usa": 1320,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1986,
+        "records": {
+          "usa": 1320,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1987,
+        "records": {
+          "usa": 1445,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1988,
+        "records": {
+          "usa": 1445,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1989,
+        "records": {
+          "usa": 1445,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1990,
+        "records": {
+          "usa": 1470,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1991,
+        "records": {
+          "usa": 1490,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1992,
+        "records": {
+          "usa": 1490,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1993,
+        "records": {
+          "usa": 1490,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1994,
+        "records": {
+          "usa": 1490,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1995,
+        "records": {
+          "usa": 1490,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1996,
+        "records": {
+          "usa": 1562,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1997,
+        "records": {
+          "usa": 1562,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1998,
+        "records": {
+          "usa": 1562,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 1999,
+        "records": {
+          "usa": 1562,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 2000,
+        "records": {
+          "usa": 1583,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 2001,
+        "records": {
+          "usa": 1583,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 2002,
+        "records": {
+          "usa": 1583,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 2003,
+        "records": {
+          "usa": 1583,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 2004,
+        "records": {
+          "usa": 1583,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 2005,
+        "records": {
+          "usa": 1583,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 2006,
+        "records": {
+          "usa": 1600,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 2007,
+        "records": {
+          "usa": 1600,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 2008,
+        "records": {
+          "usa": 1600,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 2009,
+        "records": {
+          "usa": 1600,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 2010,
+        "records": {
+          "usa": 1600,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 2011,
+        "records": {
+          "usa": 1600,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 2012,
+        "records": {
+          "usa": 1600,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 2013,
+        "records": {
+          "usa": 1600,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 2014,
+        "records": {
+          "usa": 1625,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 2015,
+        "records": {
+          "usa": 1625,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 2016,
+        "records": {
+          "usa": 1625,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 2017,
+        "records": {
+          "usa": 1625,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 2018,
+        "records": {
+          "usa": 1625,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 2019,
+        "records": {
+          "usa": 1625,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 2020,
+        "records": {
+          "usa": 1625,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 2021,
+        "records": {
+          "usa": 1625,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 2022,
+        "records": {
+          "usa": 1625,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 2023,
+        "records": {
+          "usa": 1625,
+          "canada": 1039
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 2024,
+        "records": {
+          "usa": 1641,
+          "canada": 1642
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 2025,
+        "records": {
+          "usa": 1641,
+          "canada": 1642
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      },
+      {
+        "year": 2026,
+        "records": {
+          "usa": 1641,
+          "canada": 1642
+        },
+        "missing_ownership_area_degrees2": {
+          "usa": 0.0,
+          "canada": 0.0
+        },
+        "missing_shared_border_length_degrees": 0.0,
+        "rendered_border_samples": 34519,
+        "max_sample_distance_to_rendered_border_degrees": 1.3861415237688127e-07
+      }
+    ]
+  },
+  "failures": [
+    {
+      "year": 1905,
+      "check": "tianjin_generalization",
+      "foreign": [
+        {
+          "name": "Austria-Hungary",
+          "record": 105,
+          "area_degrees2": 0.03246082112432182
+        }
+      ]
+    },
+    {
+      "year": 1906,
+      "check": "tianjin_generalization",
+      "foreign": [
+        {
+          "name": "Austria-Hungary",
+          "record": 105,
+          "area_degrees2": 0.03246082112432182
+        }
+      ]
+    },
+    {
+      "year": 1907,
+      "check": "tianjin_generalization",
+      "foreign": [
+        {
+          "name": "Austria-Hungary",
+          "record": 105,
+          "area_degrees2": 0.03246082112432182
+        }
+      ]
+    },
+    {
+      "year": 1908,
+      "check": "tianjin_generalization",
+      "foreign": [
+        {
+          "name": "Austria-Hungary",
+          "record": 105,
+          "area_degrees2": 0.03246082112432182
+        }
+      ]
+    },
+    {
+      "year": 1909,
+      "check": "tianjin_generalization",
+      "foreign": [
+        {
+          "name": "Austria-Hungary",
+          "record": 105,
+          "area_degrees2": 0.03246082112432182
+        }
+      ]
+    },
+    {
+      "year": 1910,
+      "check": "tianjin_generalization",
+      "foreign": [
+        {
+          "name": "Austria-Hungary",
+          "record": 105,
+          "area_degrees2": 0.03246082112432182
+        }
+      ]
+    },
+    {
+      "year": 1911,
+      "check": "tianjin_generalization",
+      "foreign": [
+        {
+          "name": "Austria-Hungary",
+          "record": 159,
+          "area_degrees2": 0.037492514606303665
+        }
+      ]
+    }
+  ],
+  "limitations": [
+    "Ownership precedence is deterministic source conflict resolution and does not establish legal sovereignty or historical control.",
+    "Tianjin checks validate the documented omission of municipal-scale concession outlines; they do not assert that historical concessions were absent.",
+    "IBC checks validate consistency between the fixed-land ownership corridor and rendered linework. Its 2018 geometry is not a reconstruction of earlier local river channels.",
+    "2025 and 2026 retain explicitly marked 2024 geometry; current surveyed changes are not certified.",
+    "This audit does not compare every national frontier in every year against a dated map or treaty."
+  ]
+}

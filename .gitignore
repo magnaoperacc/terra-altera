@@ -2,3 +2,19 @@ node_modules/
 dist/
 dist-offline/
 /_*.mjs
+__pycache__/
+
+# Leftovers of the removed border importer; keep them out of commits
+review-data/
+dist-review/
+.venv-raster/
+public/data/history/imported/
+
+# Admin secrets and private runtime storage
+.env
+.env.*
+!.env.example
+admin-data/
+
+# macOS Finder metadata
+.DS_Store

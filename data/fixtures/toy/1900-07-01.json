@@ -1,0 +1,264 @@
+{
+  "as_of": "1900-07-01",
+  "entities": [
+    {
+      "id": "anchor",
+      "qid": null,
+      "name": "Toy Anchor",
+      "status": "sovereign",
+      "sovereign_qid": null,
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              0,
+              0
+            ],
+            [
+              10,
+              0
+            ],
+            [
+              10,
+              10
+            ],
+            [
+              0,
+              10
+            ],
+            [
+              0,
+              0
+            ]
+          ]
+        ]
+      },
+      "source_id": "toy",
+      "confidence": "high",
+      "notes": "Synthetic fixture; no real historical identity."
+    },
+    {
+      "id": "west",
+      "qid": null,
+      "name": "Toy West",
+      "status": "sovereign",
+      "sovereign_qid": null,
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              0,
+              10
+            ],
+            [
+              10,
+              10
+            ],
+            [
+              10,
+              20
+            ],
+            [
+              0,
+              20
+            ],
+            [
+              0,
+              10
+            ]
+          ]
+        ]
+      },
+      "source_id": "toy",
+      "confidence": "high",
+      "notes": "Synthetic fixture; no real historical identity."
+    },
+    {
+      "id": "north",
+      "qid": null,
+      "name": "Toy North",
+      "status": "sovereign",
+      "sovereign_qid": null,
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              10,
+              10
+            ],
+            [
+              20,
+              10
+            ],
+            [
+              20,
+              20
+            ],
+            [
+              10,
+              20
+            ],
+            [
+              10,
+              10
+            ]
+          ]
+        ]
+      },
+      "source_id": "toy",
+      "confidence": "high",
+      "notes": "Synthetic fixture; no real historical identity."
+    },
+    {
+      "id": "east",
+      "qid": null,
+      "name": "Toy East",
+      "status": "sovereign",
+      "sovereign_qid": null,
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              20,
+              10
+            ],
+            [
+              30,
+              10
+            ],
+            [
+              30,
+              20
+            ],
+            [
+              20,
+              20
+            ],
+            [
+              20,
+              10
+            ]
+          ]
+        ]
+      },
+      "source_id": "toy",
+      "confidence": "high",
+      "notes": "Synthetic fixture; no real historical identity."
+    },
+    {
+      "id": "isles",
+      "qid": null,
+      "name": "Toy Isles",
+      "status": "sovereign",
+      "sovereign_qid": null,
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              30,
+              10
+            ],
+            [
+              40,
+              10
+            ],
+            [
+              40,
+              20
+            ],
+            [
+              30,
+              20
+            ],
+            [
+              30,
+              10
+            ]
+          ]
+        ]
+      },
+      "source_id": "toy",
+      "confidence": "high",
+      "notes": "Synthetic fixture; no real historical identity."
+    },
+    {
+      "id": "south",
+      "qid": null,
+      "name": "Toy South",
+      "status": "sovereign",
+      "sovereign_qid": null,
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              30,
+              0
+            ],
+            [
+              40,
+              0
+            ],
+            [
+              40,
+              10
+            ],
+            [
+              30,
+              10
+            ],
+            [
+              30,
+              0
+            ]
+          ]
+        ]
+      },
+      "source_id": "toy",
+      "confidence": "high",
+      "notes": "Synthetic fixture; no real historical identity."
+    },
+    {
+      "id": "union",
+      "qid": null,
+      "name": "Toy Union",
+      "status": "sovereign",
+      "sovereign_qid": null,
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              10,
+              0
+            ],
+            [
+              30,
+              0
+            ],
+            [
+              30,
+              10
+            ],
+            [
+              10,
+              10
+            ],
+            [
+              10,
+              0
+            ]
+          ]
+        ]
+      },
+      "source_id": "toy",
+      "confidence": "high",
+      "notes": "Synthetic fixture; no real historical identity."
+    }
+  ]
+}

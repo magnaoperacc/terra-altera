@@ -1,0 +1,723 @@
+{
+  "audited_at": "2026-09-06",
+  "native_source_sha256": "c548494abe9569e6c71cc0dbc7fcd513a6214968fd0b2812187c5710c67be672",
+  "ohm_raw_sha256": "42e887763feb0c28b397672f82b4c02c6cf8c39841903523fd79083088b4118f",
+  "query": "[out:json][timeout:200];relation(id:2694485,2923715,2893390,2906073);(._;>>;);out body;",
+  "endpoint": "https://overpass-api.openhistoricalmap.org/api/interpreter",
+  "status": "candidate-audit; do not publish full Qing/Raj geometries without regional corrections",
+  "final_name_audit": [
+    {
+      "source_name": "Kingdom of Monaco",
+      "record_ids": ["clio-12868", "clio-14485", "clio-14582"],
+      "accepted_name": "Principality of Monaco",
+      "scope": "All occurrences of the incorrect source label in the 1900–2026 timeline",
+      "evidence": [
+        "https://en.gouv.mc/content/download/12573/156773/file/monaco%20statistics%20pocket%202008.pdf",
+        "https://history.state.gov/historicaldocuments/frus1928v01/d304"
+      ],
+      "note": "The official chronology describes the Principality and Prince Albert I's 1911 constitution; the 1928 treaty identifies the Prince of Monaco. This name correction does not validate the native microstate geometry."
+    },
+    {
+      "source_name": "Natalia Republic",
+      "record_ids": ["clio-13755", "clio-13878"],
+      "native_years": [1898, 1910],
+      "accepted_names": {"1900–1909": "Colony of Natal", "1910": "British Africa"},
+      "evidence": [
+        "https://api.parliament.uk/historic-hansard/commons/1900/jan/30/first-days-debate",
+        "https://www.legislation.gov.uk/ukpga/Edw7/9/9/pdfs/ukpga_19090009_en.pdf",
+        "https://history.state.gov/historicaldocuments/frus1958-60v14/d22"
+      ],
+      "note": "Natal became part of the Union on 31 May 1910. Cape, Transvaal and Orange River Colony are already grouped inside British Africa in the native source. The scoped 1910 rename dissolves Natal's obsolete separate border using same-year geometry. The Union is not independently delineated from other British African territories by this source."
+    },
+    {
+      "source_name": "Serbs",
+      "accepted_name": "Kingdom of Serbia",
+      "years": [1900, 1915],
+      "status": "implemented as a scoped rename without geometry changes",
+      "evidence": ["https://history.state.gov/historicaldocuments/frus1902/d871"],
+      "note": "The 1901 extradition treaty identifies the Kingdom of Servia; the source uses an ethnicity as the state's label. No extension into occupied wartime years is proposed."
+    },
+    {
+      "source_name": "Principality of Bulgaria",
+      "accepted_name": "Kingdom of Bulgaria",
+      "years": [1908, 1944],
+      "status": "implemented as a scoped rename without geometry changes",
+      "evidence": ["https://history.state.gov/historicaldocuments/frus1909/d61"],
+      "note": "The Bulgarian foreign minister's 1909 letter identifies the 1908 independence proclamation and resulting kingdom. The native source incorrectly retains Principality through 1944."
+    }
+  ],
+  "sources": [
+    {
+      "url": "https://www.loc.gov/resource/g7650.ct000283/",
+      "title": "India, Dodd Mead and Company, 1903",
+      "finding": "British Raj includes direct provinces and princely states; Nepal and Bhutan independent; Ceylon is not part of the Indian Empire."
+    },
+    {
+      "url": "https://www.loc.gov/resource/g7820.ct005342/",
+      "title": "Chinese Empire and Japan, George Philip and Son, circa 1900",
+      "finding": "Dated regional reference map; catalog inspected, image not inspected."
+    },
+    {
+      "url": "https://www.loc.gov/item/2018586511/",
+      "title": "Tibet and the surrounding regions, Royal Geographical Society, 1904",
+      "finding": "Dated regional survey reference; catalog inspected, image not inspected."
+    },
+    {
+      "url": "https://history.state.gov/historicaldocuments/frus1907p1/d415",
+      "title": "1907 Anglo-Russian Convention text",
+      "finding": "Recognizes Chinese suzerainty while preserving Tibetan territorial and administrative integrity; temporary Chumbi occupation is not annexation."
+    },
+    {
+      "url": "https://history.state.gov/historicaldocuments/frus1945Berlinv02/d1215",
+      "title": "1945 Foreign Relations memorandum on Outer Mongolia",
+      "finding": "Outer Mongolia established autonomous regime in 1911. Qing geometry may not be carried through 1911 unchanged."
+    },
+    {
+      "url": "https://history.state.gov/historicaldocuments/frus1901/d60",
+      "title": "Tientsin concession correspondence, 1900",
+      "finding": "Actual competing concessions existed. Lines near Tianjin are not all artifacts, but coarse source squares and overlaps overstate their extent."
+    }
+  ],
+  "findings": [
+    {
+      "record_ids": [
+        "clio-13778",
+        "clio-13806"
+      ],
+      "issue": "Identical Qing aggregate and leaf records; valid geometries with zero internal holes. Current border network intersection with Qing.buffer(-0.3 degrees) is empty. No observed deep interior line proves raw Qing polygon invalid."
+    },
+    {
+      "record_ids": [
+        "clio-13790",
+        "clio-13808"
+      ],
+      "issue": "British Raj is repeated within British Empire aggregate. Invalid source polygons contain tiny raster-grid holes and attached cells. Ceylon is incorrectly grouped with Raj."
+    },
+    {
+      "record_ids": [
+        "clio-13779",
+        "clio-13788",
+        "clio-13793",
+        "clio-13782",
+        "clio-13797",
+        "clio-13807"
+      ],
+      "issue": "Tianjin concessions form heavily exaggerated raster polygons around 117E, 39N, with overlap slivers and possible early dates. Precise reconstruction requires city-map geometry. The scoped rule in generalizations.json removes their exaggerated municipal outlines at world-map source scale while explicitly retaining the historical existence of foreign concessions in its notes."
+    },
+    {
+      "relation_ids": [
+        2694485,
+        2923715
+      ],
+      "issue": "Detailed OHM geometries overlap6.2696873741deg2, mostly Himalayan claims. Raj includes member tagged1962 war LAC despite relation1891-1917; modern geometry detail cannot establish1900 accuracy."
+    },
+    {
+      "relation_ids": [
+        2694485,
+        2906073
+      ],
+      "issue": "Qing and Bhutan OHM geometries overlap0.4602753905deg2; must resolve historical disputed ownership explicitly."
+    }
+  ],
+  "relations": [
+    {
+      "relation_id": 2694485,
+      "name": "Qing",
+      "start_date": "1900",
+      "end_date": "1911-12-31",
+      "source_url": "https://www.openhistoricalmap.org/relation/2694485",
+      "fingerprint": "1b0bcecb1ba37675edd58ff4dd10a1ced4ff1cc3075e6745ac1eca31e7f75676",
+      "requiredCredits": [],
+      "memberCounts": {
+        "elements": 149912,
+        "ways": 1245,
+        "coastlineTagged": 0,
+        "maritimeTagged": 92
+      },
+      "flags": [
+        {
+          "id": "way/198641765",
+          "tags": {
+            "source": "The Border Atlas of PRC(1959) and the Understanding of Baekdu Mountain Border",
+            "source:date": "2023",
+            "source:name": "Kang-Won Lee",
+            "source:url": "https://www.apub.kr/ebook/geo/058-06-12/08.pdf"
+          }
+        },
+        {
+          "id": "way/199280797",
+          "tags": {
+            "end_date": "1962",
+            "source": "The Border Atlas of PRC(1959) and the Understanding of Baekdu Mountain Border",
+            "source:date": "2023",
+            "source:name": "Kang-Won Lee",
+            "source:url": "https://www.apub.kr/ebook/geo/058-06-12/08.pdf",
+            "start_date": "1712-06"
+          }
+        },
+        {
+          "id": "way/199280798",
+          "tags": {
+            "end_date": "1931",
+            "source": "The Border Atlas of PRC(1959) and the Understanding of Baekdu Mountain Border",
+            "source:date": "2023",
+            "source:name": "Kang-Won Lee",
+            "source:url": "https://www.apub.kr/ebook/geo/058-06-12/08.pdf",
+            "start_date": "1712-06"
+          }
+        },
+        {
+          "id": "way/198641394",
+          "tags": {
+            "source:name": "Chinese claims"
+          }
+        },
+        {
+          "id": "way/198641333",
+          "tags": {
+            "source:name": "Chinese claims"
+          }
+        },
+        {
+          "id": "way/198834915",
+          "tags": {
+            "end_date": "2020-05-31",
+            "source": "LSIB3",
+            "start_date": "1962-11-21"
+          }
+        },
+        {
+          "id": "way/198641380",
+          "tags": {
+            "note": "Line of Actual Control",
+            "source:name": "Chinese claims"
+          }
+        },
+        {
+          "id": "way/198641379",
+          "tags": {
+            "note": "Line of Actual Control",
+            "source:name": "Chinese claims"
+          }
+        },
+        {
+          "id": "way/198641378",
+          "tags": {
+            "note": "Line of Actual Control",
+            "source:name": "Chinese claims"
+          }
+        },
+        {
+          "id": "way/198641381",
+          "tags": {
+            "note": "Line of Actual Control",
+            "source:name": "LSIB3"
+          }
+        },
+        {
+          "id": "way/198641708",
+          "tags": {
+            "fixme": "border needs checking",
+            "source": "LSIB4b"
+          }
+        },
+        {
+          "id": "way/198642113",
+          "tags": {
+            "fixme": "border needs checking",
+            "source": "LSIB4b"
+          }
+        },
+        {
+          "id": "way/198641707",
+          "tags": {
+            "fixme": "border needs checking",
+            "source": "LSIB4b"
+          }
+        },
+        {
+          "id": "way/198641365",
+          "tags": {
+            "fixme": "Pls fix the border!",
+            "source": "LSIB4b"
+          }
+        },
+        {
+          "id": "way/198642108",
+          "tags": {
+            "fixme": "Pls fix the border!",
+            "source": "LSIB4b"
+          }
+        },
+        {
+          "id": "way/198641372",
+          "tags": {
+            "fixme": "Pls fix the border!",
+            "source": "LSIB4b"
+          }
+        },
+        {
+          "id": "way/198641364",
+          "tags": {
+            "fixme": "Pls fix the border!",
+            "source": "LSIB4b"
+          }
+        },
+        {
+          "id": "way/198641371",
+          "tags": {
+            "fixme": "Pls fix the border!",
+            "source": "LSIB4b"
+          }
+        },
+        {
+          "id": "way/198641376",
+          "tags": {
+            "fixme": "Pls fix the border!",
+            "source": "LSIB4b"
+          }
+        },
+        {
+          "id": "way/198641375",
+          "tags": {
+            "fixme": "Pls fix the border!",
+            "source": "LSIB4b"
+          }
+        },
+        {
+          "id": "way/198641377",
+          "tags": {
+            "fixme": "Pls fix the border!",
+            "note": "This border part runs along the river",
+            "source": "LSIB4b"
+          }
+        }
+      ]
+    },
+    {
+      "relation_id": 2923715,
+      "name": "British Raj",
+      "start_date": "1891",
+      "end_date": "1917",
+      "source_url": "https://www.openhistoricalmap.org/relation/2923715",
+      "fingerprint": "7d8b9301ff360d24659196156dad31757cbebb40563299d2c9281517ca598222",
+      "requiredCredits": [],
+      "memberCounts": {
+        "elements": 115458,
+        "ways": 517,
+        "coastlineTagged": 0,
+        "maritimeTagged": 79
+      },
+      "flags": [
+        {
+          "id": "way/199465981",
+          "tags": {
+            "source": "https://en.wikipedia.org/wiki/Violet_Line_(1914)"
+          }
+        },
+        {
+          "id": "way/202178547",
+          "tags": {
+            "source": "United States. Department of State. Large Scale International Boundaries (LSIB), ver. 11.4 (2025)",
+            "source:url": "https://geodata.state.gov/geonetwork/srv/eng/catalog.search#/metadata/3bdb81a0-c1b9-439a-a0b1-85dac30c59b2"
+          }
+        },
+        {
+          "id": "way/202178546",
+          "tags": {
+            "source": "United States. Department of State. Large Scale International Boundaries (LSIB), ver. 11.4 (2025)",
+            "source:url": "https://geodata.state.gov/geonetwork/srv/eng/catalog.search#/metadata/3bdb81a0-c1b9-439a-a0b1-85dac30c59b2"
+          }
+        },
+        {
+          "id": "way/202178545",
+          "tags": {
+            "source": "United States. Department of State. Large Scale International Boundaries (LSIB), ver. 11.4 (2025)",
+            "source:url": "https://geodata.state.gov/geonetwork/srv/eng/catalog.search#/metadata/3bdb81a0-c1b9-439a-a0b1-85dac30c59b2"
+          }
+        },
+        {
+          "id": "way/202178544",
+          "tags": {
+            "source": "United States. Department of State. Large Scale International Boundaries (LSIB), ver. 11.4 (2025)",
+            "source:url": "https://geodata.state.gov/geonetwork/srv/eng/catalog.search#/metadata/3bdb81a0-c1b9-439a-a0b1-85dac30c59b2"
+          }
+        },
+        {
+          "id": "way/202178548",
+          "tags": {
+            "source": "United States. Department of State. Large Scale International Boundaries (LSIB), ver. 11.4 (2025)",
+            "source:url": "https://geodata.state.gov/geonetwork/srv/eng/catalog.search#/metadata/3bdb81a0-c1b9-439a-a0b1-85dac30c59b2"
+          }
+        },
+        {
+          "id": "way/202178542",
+          "tags": {
+            "source": "United States. Department of State. Large Scale International Boundaries (LSIB), ver. 11.4 (2025)",
+            "source:url": "https://geodata.state.gov/geonetwork/srv/eng/catalog.search#/metadata/3bdb81a0-c1b9-439a-a0b1-85dac30c59b2"
+          }
+        },
+        {
+          "id": "way/202178543",
+          "tags": {
+            "source": "United States. Department of State. Large Scale International Boundaries (LSIB), ver. 11.4 (2025)",
+            "source:url": "https://geodata.state.gov/geonetwork/srv/eng/catalog.search#/metadata/3bdb81a0-c1b9-439a-a0b1-85dac30c59b2"
+          }
+        },
+        {
+          "id": "way/202178541",
+          "tags": {
+            "source": "United States. Department of State. Large Scale International Boundaries (LSIB), ver. 11.4 (2025)",
+            "source:url": "https://geodata.state.gov/geonetwork/srv/eng/catalog.search#/metadata/3bdb81a0-c1b9-439a-a0b1-85dac30c59b2"
+          }
+        },
+        {
+          "id": "way/202178539",
+          "tags": {
+            "source": "United States. Department of State. Large Scale International Boundaries (LSIB), ver. 11.4 (2025)",
+            "source:url": "https://geodata.state.gov/geonetwork/srv/eng/catalog.search#/metadata/3bdb81a0-c1b9-439a-a0b1-85dac30c59b2"
+          }
+        },
+        {
+          "id": "way/202178540",
+          "tags": {
+            "source": "United States. Department of State. Large Scale International Boundaries (LSIB), ver. 11.4 (2025)",
+            "source:url": "https://geodata.state.gov/geonetwork/srv/eng/catalog.search#/metadata/3bdb81a0-c1b9-439a-a0b1-85dac30c59b2"
+          }
+        },
+        {
+          "id": "way/202178538",
+          "tags": {
+            "source": "United States. Department of State. Large Scale International Boundaries (LSIB), ver. 11.4 (2025)",
+            "source:url": "https://geodata.state.gov/geonetwork/srv/eng/catalog.search#/metadata/3bdb81a0-c1b9-439a-a0b1-85dac30c59b2"
+          }
+        },
+        {
+          "id": "way/202178537",
+          "tags": {
+            "source": "United States. Department of State. Large Scale International Boundaries (LSIB), ver. 11.4 (2025)",
+            "source:url": "https://geodata.state.gov/geonetwork/srv/eng/catalog.search#/metadata/3bdb81a0-c1b9-439a-a0b1-85dac30c59b2"
+          }
+        },
+        {
+          "id": "way/202178536",
+          "tags": {
+            "source": "United States. Department of State. Large Scale International Boundaries (LSIB), ver. 11.4 (2025)",
+            "source:url": "https://geodata.state.gov/geonetwork/srv/eng/catalog.search#/metadata/3bdb81a0-c1b9-439a-a0b1-85dac30c59b2"
+          }
+        },
+        {
+          "id": "way/202178535",
+          "tags": {
+            "source": "United States. Department of State. Large Scale International Boundaries (LSIB), ver. 11.4 (2025)",
+            "source:url": "https://geodata.state.gov/geonetwork/srv/eng/catalog.search#/metadata/3bdb81a0-c1b9-439a-a0b1-85dac30c59b2"
+          }
+        },
+        {
+          "id": "way/202288523",
+          "tags": {
+            "source": "United States. Department of State. Large Scale International Boundaries (LSIB), ver. 11.4 (2025)",
+            "source:url": "https://geodata.state.gov/geonetwork/srv/eng/catalog.search#/metadata/3bdb81a0-c1b9-439a-a0b1-85dac30c59b2"
+          }
+        },
+        {
+          "id": "way/202178528",
+          "tags": {
+            "source": "United States. Department of State. Large Scale International Boundaries (LSIB), ver. 11.4 (2025)",
+            "source:url": "https://geodata.state.gov/geonetwork/srv/eng/catalog.search#/metadata/3bdb81a0-c1b9-439a-a0b1-85dac30c59b2"
+          }
+        },
+        {
+          "id": "way/200018733",
+          "tags": {
+            "source": "United States. Department of State. Large Scale International Boundaries (LSIB), ver. 11.4 (2025)",
+            "source:url": "https://geodata.state.gov/geonetwork/srv/eng/catalog.search#/metadata/3bdb81a0-c1b9-439a-a0b1-85dac30c59b2"
+          }
+        },
+        {
+          "id": "way/202178529",
+          "tags": {
+            "source": "United States. Department of State. Large Scale International Boundaries (LSIB), ver. 11.4 (2025)",
+            "source:url": "https://geodata.state.gov/geonetwork/srv/eng/catalog.search#/metadata/3bdb81a0-c1b9-439a-a0b1-85dac30c59b2"
+          }
+        },
+        {
+          "id": "way/202178530",
+          "tags": {
+            "source": "United States. Department of State. Large Scale International Boundaries (LSIB), ver. 11.4 (2025)",
+            "source:url": "https://geodata.state.gov/geonetwork/srv/eng/catalog.search#/metadata/3bdb81a0-c1b9-439a-a0b1-85dac30c59b2"
+          }
+        },
+        {
+          "id": "way/202178531",
+          "tags": {
+            "source": "United States. Department of State. Large Scale International Boundaries (LSIB), ver. 11.4 (2025)",
+            "source:url": "https://geodata.state.gov/geonetwork/srv/eng/catalog.search#/metadata/3bdb81a0-c1b9-439a-a0b1-85dac30c59b2"
+          }
+        },
+        {
+          "id": "way/202178533",
+          "tags": {
+            "source": "United States. Department of State. Large Scale International Boundaries (LSIB), ver. 11.4 (2025)",
+            "source:url": "https://geodata.state.gov/geonetwork/srv/eng/catalog.search#/metadata/3bdb81a0-c1b9-439a-a0b1-85dac30c59b2"
+          }
+        },
+        {
+          "id": "way/202288526",
+          "tags": {
+            "source": "United States. Department of State. Large Scale International Boundaries (LSIB), ver. 11.4 (2025)",
+            "source:url": "https://geodata.state.gov/geonetwork/srv/eng/catalog.search#/metadata/3bdb81a0-c1b9-439a-a0b1-85dac30c59b2"
+          }
+        },
+        {
+          "id": "way/202178532",
+          "tags": {
+            "source": "United States. Department of State. Large Scale International Boundaries (LSIB), ver. 11.4 (2025)",
+            "source:url": "https://geodata.state.gov/geonetwork/srv/eng/catalog.search#/metadata/3bdb81a0-c1b9-439a-a0b1-85dac30c59b2"
+          }
+        },
+        {
+          "id": "way/202178534",
+          "tags": {
+            "source": "United States. Department of State. Large Scale International Boundaries (LSIB), ver. 11.4 (2025)",
+            "source:url": "https://geodata.state.gov/geonetwork/srv/eng/catalog.search#/metadata/3bdb81a0-c1b9-439a-a0b1-85dac30c59b2"
+          }
+        },
+        {
+          "id": "way/202178549",
+          "tags": {
+            "source": "United States. Department of State. Large Scale International Boundaries (LSIB), ver. 11.4 (2025)",
+            "source:url": "https://geodata.state.gov/geonetwork/srv/eng/catalog.search#/metadata/3bdb81a0-c1b9-439a-a0b1-85dac30c59b2"
+          }
+        },
+        {
+          "id": "way/202178550",
+          "tags": {
+            "source": "United States. Department of State. Large Scale International Boundaries (LSIB), ver. 11.4 (2025)",
+            "source:url": "https://geodata.state.gov/geonetwork/srv/eng/catalog.search#/metadata/3bdb81a0-c1b9-439a-a0b1-85dac30c59b2"
+          }
+        },
+        {
+          "id": "way/198641394",
+          "tags": {
+            "source:name": "Chinese claims"
+          }
+        },
+        {
+          "id": "way/198641333",
+          "tags": {
+            "source:name": "Chinese claims"
+          }
+        },
+        {
+          "id": "way/198641380",
+          "tags": {
+            "note": "Line of Actual Control",
+            "source:name": "Chinese claims"
+          }
+        },
+        {
+          "id": "way/198641379",
+          "tags": {
+            "note": "Line of Actual Control",
+            "source:name": "Chinese claims"
+          }
+        },
+        {
+          "id": "way/198641378",
+          "tags": {
+            "note": "Line of Actual Control",
+            "source:name": "Chinese claims"
+          }
+        },
+        {
+          "id": "way/198641381",
+          "tags": {
+            "note": "Line of Actual Control",
+            "source:name": "LSIB3"
+          }
+        },
+        {
+          "id": "way/198641697",
+          "tags": {}
+        },
+        {
+          "id": "way/198641698",
+          "tags": {}
+        },
+        {
+          "id": "way/198641630",
+          "tags": {
+            "note": "Line of Actual Control resulting from the 1962 Sino-Indian War"
+          }
+        },
+        {
+          "id": "way/198642087",
+          "tags": {}
+        },
+        {
+          "id": "way/198641533",
+          "tags": {}
+        },
+        {
+          "id": "way/198641313",
+          "tags": {}
+        },
+        {
+          "id": "way/200018778",
+          "tags": {
+            "end_date": "1775",
+            "fixme": "unusual start_date should be reviewed and sourced",
+            "start_date": "1295"
+          }
+        },
+        {
+          "id": "way/200547560",
+          "tags": {
+            "end_date": "1775",
+            "fixme": "unusual start_date should be reviewed and sourced",
+            "start_date": "1295"
+          }
+        }
+      ]
+    },
+    {
+      "relation_id": 2893390,
+      "name": "Nepal",
+      "start_date": "1860",
+      "end_date": null,
+      "source_url": "https://www.openhistoricalmap.org/relation/2893390",
+      "fingerprint": "a5809c2f44f46d9bbc55a5defabbf19ffe0771ad54ac6615b2f7c40f8d060939",
+      "requiredCredits": [],
+      "memberCounts": {
+        "elements": 18295,
+        "ways": 107,
+        "coastlineTagged": 0,
+        "maritimeTagged": 0
+      },
+      "flags": []
+    },
+    {
+      "relation_id": 2906073,
+      "name": "Bhutan",
+      "start_date": "1841",
+      "end_date": "1949-08-08",
+      "source_url": "https://www.openhistoricalmap.org/relation/2906073",
+      "fingerprint": "422f9e129fda6b9bcd5585f995a250de4fbbc1bfa77146bd5ae8430b27d827df",
+      "requiredCredits": [],
+      "memberCounts": {
+        "elements": 7658,
+        "ways": 96,
+        "coastlineTagged": 0,
+        "maritimeTagged": 0
+      },
+      "flags": []
+    }
+  ],
+  "accepted_patch": {
+    "file": "asia-ohm.json",
+    "relation_id": 2922714,
+    "years": [
+      1900,
+      1974
+    ],
+    "source_fingerprint": "2248bd1fda041775dfb65c5afaeec964d35b9e9fc2bf662bf7b2beb20456a11e",
+    "raw_sha256": "ce6cb09d84bf802a0b1fb349c77b0aee18e449c1ec84e6911b925cbc72775ee9",
+    "status": "accepted as protected-kingdom outline; status transition independently confirmed",
+    "geometry_checks": {
+      "valid": true,
+      "gangtok_inside": true,
+      "darjeeling_outside": true,
+      "area_degrees2": 0.6494690898786168
+    }
+  },
+  "year_corrections": [
+    {
+      "years": [
+        1911
+      ],
+      "names": [
+        "Great Mongol State"
+      ],
+      "source_year": 1912
+    },
+    {
+      "years": [
+        1951,
+        1952
+      ],
+      "names": [
+        "People's Republic of China",
+        "Republic of India",
+        "Republic of China",
+        "Tibet"
+      ],
+      "source_year": 1953
+    },
+    {
+      "years": [
+        1971,
+        1972
+      ],
+      "names": [
+        "Islamic Republic of Pakistan",
+        "People's Republic of Bangladesh"
+      ],
+      "source_year": 1973
+    }
+  ],
+  "accepted_native_patches": [
+    {
+      "file": "asia-native.json",
+      "id": "clio-hainan-transfer-1950",
+      "source_id": "cliopatria",
+      "source_record": "clio-14939",
+      "year": 1950,
+      "derivation": "Exact Hainan polygon component selected from the contemporaneous Republic of China geometry and assigned to the PRC.",
+      "evidence": [
+        "https://history.state.gov/historicaldocuments/frus1950v06/d174",
+        "https://history.state.gov/historicaldocuments/frus1950v06/d178"
+      ]
+    }
+  ],
+  "remaining_limits": [
+    {
+      "region": "Burma",
+      "years": [
+        1937,
+        1947
+      ],
+      "issue": "The native dataset fails to separate Burma from British India in 1937, and its wartime occupation chronology is coarse. A naive backdated 1948polygon would create coastal slivers and may import the 1941China–Burma boundary settlement.",
+      "evidence": [
+        "https://www.nationalarchives.gov.uk/help-with-your-research/research-guides/other-countries/",
+        "https://www.mea.gov.in/images/pdf/national-archive.pdf"
+      ],
+      "candidate_rejected": "Clipping 1948 Burma into 1937 Raj differs by 0.169 square degrees. The India–Burma border endpoints lie 0.029–0.039 degrees inside the older generalized outer boundary, so an uncorrected overlay creates artificial seams."
+    },
+    {
+      "region": "Tianjin",
+      "years": [
+        1900,
+        1911
+      ],
+      "issue": "Tiny municipal concessions are exaggerated into raster polygons hundreds of square kilometres in area. Concessions existed, but these geometries cannot support a high-detail display. The accepted generalizations.json rule omits municipal delineation at this source scale; precise concession boundaries remain unresolved.",
+      "accepted_generalization": "data/patches/annual/generalizations.json#tianjin-municipal-concessions-source-scale",
+      "selected_source_record_ids": ["clio-13777", "clio-13779", "clio-13782", "clio-13788", "clio-13793", "clio-13797", "clio-13801", "clio-13807", "clio-13808", "clio-13822", "clio-13826", "clio-13829", "clio-13834", "clio-13836", "clio-13847", "clio-13857", "clio-13864", "clio-13866", "clio-13871", "clio-13872", "clio-13880", "clio-13889", "clio-13901", "clio-13907", "clio-13910", "clio-13918", "clio-13927", "clio-13929"],
+      "native_components_approx_km2": {
+        "british": 633,
+        "french": 681,
+        "belgian": 536,
+        "german": 1220,
+        "japanese": 1071,
+        "russian": 1070
+      },
+      "measurement_note": "Approximate spherical area from native degree area times cos(latitude), sufficient to establish scale error; not a historical survey.",
+      "evidence": [
+        "https://history.state.gov/historicaldocuments/frus1901/d60",
+        "https://history.state.gov/historicaldocuments/frus1901/d63",
+        "https://upload.wikimedia.org/wikipedia/commons/c/c5/China_-_notes_on_the_foreign_trade_of_Tientsin_during_the_years_1900-03_(IA_chinanotesonfore00grea).pdf"
+      ],
+      "primary_reference": "1904 UK Foreign Office report, Notes on the Foreign Trade of Tientsin during 1900–03, printed pages 4–7: original British concession strip 3400 by 810 feet, later extensions described as municipal settlements. PDF map and area table not visually verified because screenshot retrieval failed."
+    }
+  ]
+}
