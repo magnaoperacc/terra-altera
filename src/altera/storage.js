@@ -30,7 +30,7 @@ export const EXAMPLE_MAPS = [
   }
 ];
 
-const MAX_IMPORT_DIM = 1600;
+const MAX_IMPORT_DIM = 2400;
 
 /** Decode an HTMLImageElement into an RGBA buffer (capped to MAX_IMPORT_DIM). */
 function decodeHtmlImage(img, name) {

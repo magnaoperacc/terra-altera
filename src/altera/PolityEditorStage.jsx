@@ -26,8 +26,8 @@ import { warpImageToEquirectangular } from './warp.js';
 //   - Add new polity, plus full Undo/Redo!
 // ---------------------------------------------------------------------------
 
-const CANVAS_W = 860;
-const CANVAS_H = 440;
+const CANVAS_W = 1280;
+const CANVAS_H = 640;
 
 export function PolityEditorStage({
   image,
@@ -529,8 +529,13 @@ export function PolityEditorStage({
             </label>
             <label className="control-label">
               Min territory size ({extractOptions.minAreaPct}%)
-              <input type="range" min={0.02} max={1.5} step={0.02} value={extractOptions.minAreaPct}
+              <input type="range" min={0.005} max={1.0} step={0.005} value={extractOptions.minAreaPct}
                 onChange={(e) => onChangeExtractOptions({ ...extractOptions, minAreaPct: Number(e.target.value) })} />
+            </label>
+            <label className="check">
+              <input type="checkbox" checked={extractOptions.keepWhiteSeparate !== false}
+                onChange={(e) => onChangeExtractOptions({ ...extractOptions, keepWhiteSeparate: e.target.checked })} />
+              Keep white/neutral bordered countries separate
             </label>
             <label className="check">
               <input type="checkbox" checked={extractOptions.cleanTextAndBorders !== false}

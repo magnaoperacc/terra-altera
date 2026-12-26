@@ -19,11 +19,12 @@ import './altera.css';
 // ---------------------------------------------------------------------------
 
 const DEFAULT_EXTRACT_OPTIONS = {
-  colorTolerance: 20,
-  minAreaPct: 0.08,
-  maxPolities: 48,
+  colorTolerance: 18,
+  minAreaPct: 0.02,
+  maxPolities: 140,
   cleanTextAndBorders: true,
   excludeOceanColor: true,
+  keepWhiteSeparate: true,
   splitDisconnected: false
 };
 
@@ -54,7 +55,7 @@ export function AlteraWorkflow({
     [baseCountries]
   );
   const extractMask = useMemo(
-    () => (baseCountries?.length ? buildEarthLandMask(baseCountries, 720, 360) : null),
+    () => (baseCountries?.length ? buildEarthLandMask(baseCountries, 1440, 720) : null),
     [baseCountries]
   );
   const coastlines = useMemo(

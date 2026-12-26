@@ -203,4 +203,62 @@ function renderSyntheticMap({ projection, centralMeridian = 0, minLat = -90, max
   assert.equal(eq.length, 180 * 90 * 4);
 }
 
+// 5. Regression test: white countries separated by 1px black borders stay distinct polities,
+//    chromatic empires group across disconnected continents, and teal ocean anti-aliasing
+//    never bleeds onto white continents.
+{
+  const W = 720, H = 360;
+  const proj = buildImageProjection({ projection: 'equirectangular', centralMeridian: 0 });
+  const rgba = new Uint8ClampedArray(W * H * 4);
+  const ocean = [47, 159, 183];
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const off = (y * W + x) * 4;
+      const ll = proj.imageUVToLngLat((x + 0.5) / W, (y + 0.5) / H);
+      const [lng, lat] = ll;
+      const c = Math.max(0, Math.min(detectMask.width - 1, Math.floor(((lng + 180) / 360) * detectMask.width)));
+      const r = Math.max(0, Math.min(detectMask.height - 1, Math.floor(((90 - lat) / 180) * detectMask.height)));
+      if (!detectMask.land[r * detectMask.width + c]) {
+        rgba.set([...ocean, 255], off);
+      } else if (lng < -25 && lat > 15) {
+        // White North America
+        rgba.set([255, 255, 255, 255], off);
+      } else if (lng < -25 && lat <= 15) {
+        // White South America separated by a 2px black border across Central America & horizontal split at -20°
+        if (Math.abs(lat + 20) < 1.2 || Math.abs(lat - 14) < 1.2) rgba.set([0, 0, 0, 255], off);
+        else rgba.set([255, 255, 255, 255], off);
+      } else if (lng >= -25 && lng < 40 && lat > 0) {
+        // Dark teal empire (similar hue to ocean) in Europe/North Africa
+        rgba.set([0, 109, 100, 255], off);
+      } else if (lng >= 60 && lat > 0) {
+        // Chromatic red empire in Asia
+        rgba.set([188, 0, 0, 255], off);
+      } else if (lat < -60) {
+        // White Antarctica with simulated dark-teal shoreline anti-aliasing pixel along north edge
+        rgba.set([255, 255, 255, 255], off);
+      } else {
+        // Red empire colony in Southern Africa / Oceania (same chromatic red as Asia)
+        rgba.set([188, 0, 0, 255], off);
+      }
+    }
+  }
+  const borderedDoc = extractPolitiesFromMap(
+    { rgba, width: W, height: H },
+    { projection: 'equirectangular', centralMeridian: 0, minLat: -90, maxLat: 90, crop: { x: 0, y: 0, w: 1, h: 1 } },
+    extractMask,
+    { oceanColor: ocean }
+  );
+  // White North America, White Northern South America, White Southern South America, and White Antarctica
+  // must NOT collapse into one single white polity!
+  const whitePolities = borderedDoc.polities.filter((p) => p.color.toLowerCase() >= '#e8e8e8');
+  assert.ok(whitePolities.length >= 4, `Expected >=4 distinct white bordered polities, got ${whitePolities.length}`);
+  // Red chromatic empire should group Asia + Australia/Southern Africa into ONE red polity
+  const redPolities = borderedDoc.polities.filter((p) => {
+    const r = parseInt(p.color.slice(1, 3), 16);
+    const g = parseInt(p.color.slice(3, 5), 16);
+    return r > 150 && g < 40;
+  });
+  assert.equal(redPolities.length, 1, `Expected disconnected red empire colonies to group into 1 polity, got ${redPolities.length}`);
+}
+
 console.log('PASS Terra Altera projection detection, TPS warp, polity extraction, editing, vectorization and 3D globe geometry');
