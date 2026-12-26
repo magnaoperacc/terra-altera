@@ -55,6 +55,6 @@ html = html
   .replace(/\.?\/favicon-16\.png/, inlineAsset('public/favicon-16.png', 'image/png'))
   .replace(/\.?\/apple-touch-icon\.png/, inlineAsset('public/apple-touch-icon.png', 'image/png'));
 
-const outPath = resolve(root, 'dist-offline/Terra Cognita (offline).html');
+const outPath = resolve(root, 'dist-offline/Terra Altera (offline).html');
 writeFileSync(outPath, html);
 console.log(`WROTE ${outPath} (${(html.length / 1048576).toFixed(2)} MB)`);

@@ -1,12 +1,27 @@
-import { geoEquirectangular, geoMercator, geoNaturalEarth1, geoPath } from 'd3-geo';
-import { geoRobinson, geoWinkel3, geoVanDerGrinten } from 'd3-geo-projection';
+import { geoEquirectangular, geoMercator, geoNaturalEarth1, geoEqualEarth, geoPath } from 'd3-geo';
+import {
+  geoRobinson,
+  geoWinkel3,
+  geoVanDerGrinten,
+  geoMiller,
+  geoMollweide,
+  geoEckert4,
+  geoKavrayskiy7,
+  geoCylindricalEqualArea
+} from 'd3-geo-projection';
 
 export const PROJECTIONS = {
   equirectangular: { label: 'Equirectangular', make: geoEquirectangular },
   mercator: { label: 'Mercator', make: geoMercator },
+  miller: { label: 'Miller Cylindrical', make: geoMiller },
   naturalEarth: { label: 'Natural Earth', make: geoNaturalEarth1 },
+  equalEarth: { label: 'Equal Earth', make: geoEqualEarth },
   robinson: { label: 'Robinson', make: geoRobinson },
   winkel3: { label: 'Winkel Tripel', make: geoWinkel3 },
+  kavrayskiy7: { label: 'Kavrayskiy VII', make: geoKavrayskiy7 },
+  mollweide: { label: 'Mollweide', make: geoMollweide },
+  eckert4: { label: 'Eckert IV', make: geoEckert4 },
+  cylindricalEqualArea: { label: 'Gall-Peters / Equal-Area', make: () => geoCylindricalEqualArea().parallel(45) },
   vanDerGrinten: { label: 'Van der Grinten', make: geoVanDerGrinten }
 };
 export const SPHERE = { type: 'Sphere' };

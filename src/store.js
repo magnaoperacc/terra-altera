@@ -22,6 +22,8 @@ const defaults = {
   destination: 'explore',
   workspaceScenes: {},
   atlas: null,
+  alteraWorld: null,   // serialized RLE Terra Altera imported world
+  showAlteraWorld: true,
   // document (undoable)
   points: [],
   derived: [],
@@ -168,6 +170,8 @@ function restore() {
       ...saved,
       destination: destinationFor(saved),
       workspaceScenes: saved.workspaceScenes && typeof saved.workspaceScenes === 'object' ? saved.workspaceScenes : {},
+      alteraWorld: saved.alteraWorld && typeof saved.alteraWorld === 'object' ? saved.alteraWorld : null,
+      showAlteraWorld: saved.showAlteraWorld !== false,
       data: saved.data && typeof saved.data === 'object' ? saved.data : {},
       points: normalizePoints(saved.points),
       derived: normalizeDerived(saved.derived),
@@ -262,7 +266,7 @@ export function getState() { return state; }
 export function subscribe(l) { listeners.add(l); return () => listeners.delete(l); }
 
 function docSlice(s) {
-  return { data: s.data, timeline: s.timeline, choropleth: s.choropleth, sources: s.sources, focus: s.focus, points: s.points, derived: s.derived, atlas: s.atlas, shareMeta: s.shareMeta };
+  return { data: s.data, timeline: s.timeline, choropleth: s.choropleth, sources: s.sources, focus: s.focus, points: s.points, derived: s.derived, atlas: s.atlas, shareMeta: s.shareMeta, alteraWorld: s.alteraWorld };
 }
 
 function snapshotLike(s, snapshot) {

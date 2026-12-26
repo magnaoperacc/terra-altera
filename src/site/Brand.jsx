@@ -36,10 +36,10 @@ export function BrandMark({ className = '', alt = '' }) {
 }
 
 /** Horizontal lockup: the mark, the wordmark, and the Magna Opera endorsement. */
-export function BrandLockup({ className = '', title = 'Terra Cognita' }) {
+export function BrandLockup({ className = '', title = 'Terra Altera' }) {
   return (
     <span className={`brand-art brand-art-lockup ${className}`}>
-      <SiteLink to="/" className="brand-home brand-art" aria-label="Terra Cognita home">
+      <SiteLink to="/" className="brand-home brand-art" aria-label="Terra Altera home">
         <img className="brand-light" src={markLight} alt="" />
         <img className="brand-dark" src={markDark} alt="" />
       </SiteLink>
@@ -62,7 +62,7 @@ export function ResponsiveBrand({ className = '' }) {
   return (
     <span className={`brand-responsive ${className}`}>
       <BrandLockup className="brand-wide" />
-      <SiteLink to="/" className="brand-narrow" aria-label="Terra Cognita home"><BrandMark /></SiteLink>
+      <SiteLink to="/" className="brand-narrow" aria-label="Terra Altera home"><BrandMark /></SiteLink>
     </span>
   );
 }

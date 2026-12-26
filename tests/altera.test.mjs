@@ -1,0 +1,173 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { decodeDataset, toRegions } from '../src/geo.js';
+import { ALTERA_PROJECTION_IDS, buildImageProjection } from '../src/altera/projections.js';
+import { buildEarthLandMask } from '../src/altera/landMask.js';
+import { buildWarpedProjection, createWarpMeshPins, fitWarpField, warpImageToEquirectangular } from '../src/altera/warp.js';
+import { detectMapProjection } from '../src/altera/detectProjection.js';
+import {
+  absorbPolity,
+  createEmptyPolity,
+  extractPolitiesFromMap,
+  floodFillPolity,
+  mergePolities,
+  paintPolityBrush,
+  splitPolityPieces
+} from '../src/altera/polityExtract.js';
+import { regionsToGeoJSON, vectorizePolityDocument } from '../src/altera/vectorize.js';
+import { ALT, DETAIL, buildLines, buildSurface } from '../src/globeLayers.js';
+import { buildRegionIndex } from '../src/pick.js';
+
+const topo = JSON.parse(fs.readFileSync('public/data/ne_10m_admin_0_countries_dissolved.topo.json', 'utf8'));
+const countries = toRegions(decodeDataset(topo), 'countries');
+const detectMask = buildEarthLandMask(countries, 360, 180);
+const extractMask = buildEarthLandMask(countries, 540, 270);
+
+// 1. All 12 global projections round-trip forward/inverse cleanly with central meridian shift.
+for (const id of ALTERA_PROJECTION_IDS) {
+  const proj = buildImageProjection({ projection: id, centralMeridian: 20, minLat: -75, maxLat: 75 });
+  for (const [lng, lat] of [[0, 0], [45, 35], [-100, 40], [140, -25]]) {
+    const uv = proj.lngLatToImageUV(lng, lat);
+    assert.ok(uv, `${id} forward failed for [${lng},${lat}]`);
+    const back = proj.imageUVToLngLat(uv[0], uv[1]);
+    assert.ok(back, `${id} inverse failed for [${lng},${lat}]`);
+    assert.ok(Math.abs(back[0] - lng) < 0.25, `${id} lng round-trip mismatch: ${back[0]} vs ${lng}`);
+    assert.ok(Math.abs(back[1] - lat) < 0.25, `${id} lat round-trip mismatch: ${back[1]} vs ${lat}`);
+  }
+  const outline = proj.sphereOutlineUV(24);
+  assert.ok(outline.length > 40, `${id} sphere outline missing`);
+}
+
+// 2. Thin-Plate Spline warp engine interpolates control pins accurately (0, 1, 2, 4 pins).
+{
+  const f0 = fitWarpField([]);
+  assert.deepEqual(f0.apply(0.5, 0.5), [0.5, 0.5]);
+
+  const f1 = fitWarpField([{ baseU: 0.4, baseV: 0.5, du: 0.05, dv: -0.03 }]);
+  const [u1, v1] = f1.apply(0.4, 0.5);
+  assert.ok(Math.abs(u1 - 0.45) < 1e-4 && Math.abs(v1 - 0.47) < 1e-4);
+
+  const pins = [
+    { baseU: 0.2, baseV: 0.2, du: 0.02, dv: 0.01 },
+    { baseU: 0.8, baseV: 0.2, du: -0.02, dv: 0.02 },
+    { baseU: 0.2, baseV: 0.8, du: 0.01, dv: -0.02 },
+    { baseU: 0.8, baseV: 0.8, du: -0.01, dv: -0.01 }
+  ];
+  const tps = fitWarpField(pins, 1e-6);
+  for (const p of pins) {
+    const [u, v] = tps.apply(p.baseU, p.baseV);
+    assert.ok(Math.abs(u - (p.baseU + p.du)) < 1e-3, 'TPS u mismatch');
+    assert.ok(Math.abs(v - (p.baseV + p.dv)) < 1e-3, 'TPS v mismatch');
+  }
+
+  const meshPins = createWarpMeshPins({ projection: 'robinson', centralMeridian: 0 }, 5, 3);
+  assert.equal(meshPins.length, 15);
+  const warped = buildWarpedProjection({ projection: 'robinson', centralMeridian: 0, pins: meshPins });
+  const uv = warped.lngLatToSourceUV(10, 45);
+  const back = warped.sourceUVToLngLat(uv[0], uv[1]);
+  assert.ok(Math.abs(back[0] - 10) < 0.3 && Math.abs(back[1] - 45) < 0.3);
+}
+
+// Helper: synthesize an alternate-history raster map in any projection/meridian/crop.
+function renderSyntheticMap({ projection, centralMeridian = 0, minLat = -90, maxLat = 90, crop = { x: 0, y: 0, w: 1, h: 1 }, width = 360, height = 180, ocean = [60, 140, 230], bg = [255, 255, 255] }) {
+  const proj = buildImageProjection({ projection, centralMeridian, minLat, maxLat, crop });
+  const rgba = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const off = (y * width + x) * 4;
+      const ll = proj.imageUVToLngLat((x + 0.5) / width, (y + 0.5) / height);
+      if (!ll) {
+        rgba[off] = bg[0]; rgba[off + 1] = bg[1]; rgba[off + 2] = bg[2]; rgba[off + 3] = 255;
+        continue;
+      }
+      const [lng, lat] = ll;
+      const col = Math.max(0, Math.min(detectMask.width - 1, Math.floor(((lng + 180) / 360) * detectMask.width)));
+      const row = Math.max(0, Math.min(detectMask.height - 1, Math.floor(((90 - lat) / 180) * detectMask.height)));
+      if (!detectMask.land[row * detectMask.width + col]) {
+        rgba[off] = ocean[0]; rgba[off + 1] = ocean[1]; rgba[off + 2] = ocean[2]; rgba[off + 3] = 255;
+      } else {
+        // 4 synthetic alternate-history empires:
+        // Americas = red, Europe+Africa = green, Asia = gold, Oceania+Antarctica = purple
+        let color;
+        if (lng < -25) color = [210, 45, 45];
+        else if (lng < 55 && lat > -58) color = [35, 165, 70];
+        else if (lat > -12) color = [235, 190, 30];
+        else color = [145, 70, 195];
+        rgba[off] = color[0]; rgba[off + 1] = color[1]; rgba[off + 2] = color[2]; rgba[off + 3] = 255;
+      }
+    }
+  }
+  return { rgba, width, height };
+}
+
+// 3. Projection detection on Robinson oval, Pacific re-centred Equirectangular, and inset infographic.
+{
+  const robImg = renderSyntheticMap({ projection: 'robinson', centralMeridian: 0 });
+  const detRob = detectMapProjection(robImg, detectMask);
+  assert.equal(detRob.best.projection, 'robinson', `Expected robinson, got ${detRob.best.projection}`);
+  assert.ok(Math.abs(detRob.best.centralMeridian) <= 4, `Unexpected meridian ${detRob.best.centralMeridian}`);
+  assert.ok(detRob.best.mcc > 0.85, `Expected high MCC on Robinson, got ${detRob.best.mcc}`);
+
+  const pacImg = renderSyntheticMap({ projection: 'equirectangular', centralMeridian: 150, minLat: -60, maxLat: 84, ocean: [255, 255, 255] });
+  const detPac = detectMapProjection(pacImg, detectMask);
+  assert.ok(Math.abs(detPac.best.centralMeridian - 150) <= 12, `Expected Pacific meridian ~150°, got ${detPac.best.centralMeridian}°`);
+  assert.ok(detPac.best.mcc > 0.82, `Expected high MCC on Pacific map, got ${detPac.best.mcc}`);
+
+  const insetImg = renderSyntheticMap({
+    projection: 'robinson',
+    centralMeridian: 0,
+    crop: { x: 0.02, y: 0.04, w: 0.56, h: 0.56 },
+    width: 420,
+    height: 300
+  });
+  const detInset = detectMapProjection(insetImg, detectMask);
+  assert.equal(detInset.best.projection, 'robinson');
+  assert.ok(Math.abs(detInset.best.crop.w - 0.56) < 0.08, `Expected inset crop width ~0.56, got ${detInset.best.crop.w}`);
+
+  // 4. Automatic polity extraction + editing + watertight shared-arc vectorization + 3D globe geometry.
+  let doc = extractPolitiesFromMap(robImg, detRob.best, extractMask, { oceanColor: detRob.best.oceanColor });
+  assert.equal(doc.polities.length, 4, `Expected 4 synthetic polities, got ${doc.polities.length}`);
+
+  // Test add polity + brush + flood fill + split + merge + absorb.
+  const added = createEmptyPolity(doc, { name: 'Atlantis', color: '#00bcd4' });
+  doc = added.doc;
+  const brushed = paintPolityBrush(doc, extractMask, -100, 40, 8, added.polity.id);
+  assert.ok(brushed > 20, 'Brush should paint North America cells');
+
+  const flooded = floodFillPolity(doc, extractMask, -60, -10, added.polity.id);
+  assert.ok(flooded > 40, 'Flood fill should reassign South America');
+
+  const split = splitPolityPieces(doc, extractMask, doc.polities.find((p) => p.pixels > 0 && p.id !== added.polity.id).id, 15);
+  assert.ok(split.polities.length >= doc.polities.length);
+
+  const merged = mergePolities(doc, extractMask, [added.polity.id], doc.polities.find((p) => p.id !== added.polity.id).id);
+  assert.ok(!merged.polities.some((p) => p.id === added.polity.id));
+
+  const absorbed = absorbPolity(doc, extractMask, added.polity.id);
+  assert.ok(!absorbed.polities.some((p) => p.id === added.polity.id));
+
+  // Vectorize and verify Terra Cognita 2D/3D contracts.
+  const regions = vectorizePolityDocument(absorbed);
+  assert.ok(regions.length >= 3);
+  const fc = regionsToGeoJSON(regions, { title: 'Synthetic Test World' });
+  assert.equal(fc.type, 'FeatureCollection');
+  assert.equal(fc.features.length, regions.length);
+
+  const surface = buildSurface(regions.map((r) => r.feature), 100, ALT.land, DETAIL.land);
+  assert.ok(surface && surface.ranges.length === regions.length);
+  const pos = surface.geometry.getAttribute('position');
+  for (let i = 0; i < pos.count * 3; i++) assert.ok(Number.isFinite(pos.array[i]), 'Non-finite globe vertex');
+
+  const borders = buildLines(regions.map((r) => r.feature.geometry), 100, ALT.borders, DETAIL.land.densify);
+  assert.ok(borders && borders.getAttribute('position').count > 0);
+
+  const lookup = buildRegionIndex(regions);
+  assert.ok(lookup(10, 50) >= 0, 'Europe should pick a polity');
+  assert.ok(lookup(-100, 40) >= 0, 'North America should pick a polity');
+  assert.equal(lookup(-150, 0), -1, 'Mid-Pacific should remain open ocean');
+
+  const eq = warpImageToEquirectangular(robImg.rgba, robImg.width, robImg.height, detRob.best, 180, 90);
+  assert.equal(eq.length, 180 * 90 * 4);
+}
+
+console.log('PASS Terra Altera projection detection, TPS warp, polity extraction, editing, vectorization and 3D globe geometry');

@@ -1,0 +1,344 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { buildEarthLandMask, extractCoastlineSegments } from './landMask.js';
+import { detectMapProjection } from './detectProjection.js';
+import { extractPolitiesFromMap } from './polityExtract.js';
+import { DEFAULT_ALIGNMENT } from './projections.js';
+import { EXAMPLE_MAPS, loadImageFromFile, loadImageFromUrl } from './storage.js';
+import { vectorizePolityDocument } from './vectorize.js';
+import { AlignmentStage } from './AlignmentStage.jsx';
+import { PolityEditorStage } from './PolityEditorStage.jsx';
+import './altera.css';
+
+// ---------------------------------------------------------------------------
+// Terra Altera 3-Step Import & Edit Workflow:
+//   1. Upload a global alternate-history map (or try a CC0/PD example map)
+//   2. Auto-detect its projection & meridian, then fine-tune or rubber-sheet
+//      distort under any projection or 3D globe preview
+//   3. Auto-detect polities, inspect & fix any mistakes, and import directly
+//      into Terra Altera's full 2D/3D studio!
+// ---------------------------------------------------------------------------
+
+const DEFAULT_EXTRACT_OPTIONS = {
+  colorTolerance: 20,
+  minAreaPct: 0.08,
+  maxPolities: 48,
+  cleanTextAndBorders: true,
+  excludeOceanColor: true,
+  splitDisconnected: false
+};
+
+export function AlteraWorkflow({
+  baseCountries,
+  initialStep = 'upload',
+  existingWorld = null,
+  onComplete,
+  onCancel
+}) {
+  const [step, setStep] = useState(() => (initialStep === 'edit' && existingWorld?.doc ? 'edit' : 'upload'));
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+  const [image, setImage] = useState(null);
+  const [detection, setDetection] = useState(null);
+  const [alignment, setAlignment] = useState(() => existingWorld?.alignment || DEFAULT_ALIGNMENT);
+  const [extractOptions, setExtractOptions] = useState(() => existingWorld?.extractionOptions || DEFAULT_EXTRACT_OPTIONS);
+  const [doc, setDoc] = useState(() => existingWorld?.doc || null);
+  const [worldName, setWorldName] = useState(() => existingWorld?.name || 'Alternate Earth');
+  const [dragActive, setDragActive] = useState(false);
+  const fileInputRef = useRef(null);
+
+  // Build reference Earth land masks & coastline vectors lazily once base countries load.
+  const detectMask = useMemo(
+    () => (baseCountries?.length ? buildEarthLandMask(baseCountries, 360, 180) : null),
+    [baseCountries]
+  );
+  const extractMask = useMemo(
+    () => (baseCountries?.length ? buildEarthLandMask(baseCountries, 720, 360) : null),
+    [baseCountries]
+  );
+  const coastlines = useMemo(
+    () => (baseCountries?.length ? extractCoastlineSegments(baseCountries, 0.45) : []),
+    [baseCountries]
+  );
+
+  // Sync if user opens Edit directly on an existing imported world.
+  useEffect(() => {
+    if (initialStep === 'edit' && existingWorld?.doc && !doc) {
+      setDoc(existingWorld.doc);
+      setWorldName(existingWorld.name || 'Alternate Earth');
+      if (existingWorld.alignment) setAlignment(existingWorld.alignment);
+      if (existingWorld.extractionOptions) setExtractOptions(existingWorld.extractionOptions);
+      setStep('edit');
+    }
+  }, [initialStep, existingWorld, doc]);
+
+  const processLoadedImage = useCallback((loaded) => {
+    if (!detectMask) {
+      setError('Earth reference geography is still loading — try again in a second.');
+      return;
+    }
+    setError('');
+    setImage(loaded);
+    setWorldName(loaded.name || 'Alternate Earth');
+    setBusy('Detecting map projection, central meridian, and framing…');
+
+    // Yield one frame so the status banner paints before the synchronous search runs.
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        try {
+          const det = detectMapProjection(loaded, detectMask);
+          setDetection(det);
+          const best = det.best;
+          setAlignment({
+            projection: best.projection,
+            centralMeridian: best.centralMeridian,
+            minLat: best.minLat,
+            maxLat: best.maxLat,
+            crop: { ...best.crop },
+            rotationDeg: 0,
+            pins: [],
+            warpStiffness: 0.0005
+          });
+          setStep('align');
+        } catch (err) {
+          setError(`Could not analyze map: ${err.message}`);
+        } finally {
+          setBusy('');
+        }
+      }, 20);
+    });
+  }, [detectMask]);
+
+  const handleFile = async (file) => {
+    if (!file) return;
+    if (!/^image\//i.test(file.type) && !/\.(png|jpe?g|webp|gif|bmp)$/i.test(file.name)) {
+      setError('Please upload an image file (PNG, JPEG, WebP, or GIF).');
+      return;
+    }
+    setError('');
+    setBusy(`Reading ${file.name}…`);
+    try {
+      const loaded = await loadImageFromFile(file);
+      processLoadedImage(loaded);
+    } catch (err) {
+      setBusy('');
+      setError(err.message);
+    }
+  };
+
+  const handleExample = async (ex) => {
+    setError('');
+    setBusy(`Loading example: ${ex.title}…`);
+    try {
+      const loaded = await loadImageFromUrl(ex.url, ex.title);
+      processLoadedImage(loaded);
+    } catch (err) {
+      setBusy('');
+      setError(err.message);
+    }
+  };
+
+  const runPolityDetection = useCallback((opts = extractOptions) => {
+    if (!image || !extractMask) return;
+    setBusy('Extracting polities and cleaning borders & labels…');
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        try {
+          const extracted = extractPolitiesFromMap(image, alignment, extractMask, {
+            ...opts,
+            oceanColor: detection?.best?.oceanColor || null
+          });
+          setDoc(extracted);
+          setStep('edit');
+        } catch (err) {
+          setError(`Polity detection failed: ${err.message}`);
+        } finally {
+          setBusy('');
+        }
+      }, 20);
+    });
+  }, [image, alignment, extractMask, extractOptions, detection]);
+
+  const handleImportIntoStudio = () => {
+    if (!doc) return;
+    setBusy('Building watertight 2D & 3D polity geometry…');
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        try {
+          const regions = vectorizePolityDocument(doc);
+          onComplete({
+            name: worldName.trim() || 'Alternate Earth',
+            alignment,
+            extractionOptions: extractOptions,
+            doc,
+            regions
+          });
+        } catch (err) {
+          setError(`Could not build world geometry: ${err.message}`);
+        } finally {
+          setBusy('');
+        }
+      }, 20);
+    });
+  };
+
+  return (
+    <section className="altera-workflow" aria-label="Terra Altera Map Importer">
+      <div className="altera-workflow-header">
+        <div className="altera-stepper" role="navigation" aria-label="Import steps">
+          <button
+            className={`altera-step ${step === 'upload' ? 'active' : image ? 'done' : ''}`}
+            onClick={() => setStep('upload')}
+          >
+            <span className="altera-step-num">1</span>
+            <span>Upload map</span>
+          </button>
+          <span className="altera-step-sep" aria-hidden="true">→</span>
+          <button
+            className={`altera-step ${step === 'align' ? 'active' : doc ? 'done' : ''}`}
+            disabled={!image}
+            onClick={() => image && setStep('align')}
+          >
+            <span className="altera-step-num">2</span>
+            <span>Projection &amp; distort</span>
+          </button>
+          <span className="altera-step-sep" aria-hidden="true">→</span>
+          <button
+            className={`altera-step ${step === 'edit' ? 'active' : ''}`}
+            disabled={!doc}
+            onClick={() => doc && setStep('edit')}
+          >
+            <span className="altera-step-num">3</span>
+            <span>Detect &amp; edit polities</span>
+          </button>
+        </div>
+
+        <div className="altera-header-actions">
+          {onCancel && (
+            <button className="btn" onClick={onCancel}>
+              Back to studio
+            </button>
+          )}
+        </div>
+      </div>
+
+      {busy && (
+        <div className="altera-busy-bar" role="status" aria-live="polite">
+          <span className="altera-spinner" aria-hidden="true" />
+          <span>{busy}</span>
+        </div>
+      )}
+
+      {error && (
+        <div className="altera-error-bar" role="alert">
+          <span>{error}</span>
+          <button className="icon-btn" onClick={() => setError('')} aria-label="Dismiss error">✕</button>
+        </div>
+      )}
+
+      <div className="altera-workflow-body">
+        {step === 'upload' && (
+          <div className="altera-upload-view">
+            <div className="altera-upload-hero">
+              <span className="cu-label">Terra Altera · Map Importer</span>
+              <h1>Import an alternate history world map</h1>
+              <p className="dim">
+                Upload any <strong>global map using our existing Earth&apos;s geography</strong>. Terra Altera automatically
+                detects its projection, central meridian, and framing — lets you distort borders to fit Earth — and
+                extracts editable polities onto both a 3D globe and 2D projections.
+              </p>
+            </div>
+
+            <div
+              className={`altera-dropzone ${dragActive ? 'dragging' : ''}`}
+              onDragEnter={(e) => { e.preventDefault(); setDragActive(true); }}
+              onDragOver={(e) => { e.preventDefault(); setDragActive(true); }}
+              onDragLeave={() => setDragActive(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragActive(false);
+                const file = e.dataTransfer.files?.[0];
+                if (file) handleFile(file);
+              }}
+              onClick={() => fileInputRef.current?.click()}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInputRef.current?.click(); } }}
+            >
+              <div className="altera-dropzone-icon" aria-hidden="true">🗺</div>
+              <strong>Drop your world map image here, or click to browse</strong>
+              <span className="dim small">
+                Supports PNG, JPEG, WebP, GIF · Rectangular, Robinson-style ovals, re-centred meridians, and infographic insets
+              </span>
+              <span className="altera-rule-pill">
+                Requirement: Global map with our existing Earth&apos;s coastlines
+              </span>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif"
+                hidden
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) handleFile(file);
+                  e.target.value = '';
+                }}
+              />
+            </div>
+
+            <div className="altera-examples-block">
+              <div className="altera-examples-head">
+                <h2>Or try an example alternate history map</h2>
+                <span className="dim small">CC0 &amp; Public Domain maps from Wikimedia Commons</span>
+              </div>
+              <div className="altera-example-grid">
+                {EXAMPLE_MAPS.map((ex) => (
+                  <button
+                    key={ex.id}
+                    className="altera-example-card"
+                    disabled={!!busy || !detectMask}
+                    onClick={() => handleExample(ex)}
+                  >
+                    <img src={ex.url} alt={ex.title} loading="lazy" />
+                    <div className="altera-example-meta">
+                      <strong>{ex.title}</strong>
+                      <span className="dim small">{ex.subtitle}</span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {step === 'align' && image && (
+          <AlignmentStage
+            image={image}
+            alignment={alignment}
+            onChangeAlignment={setAlignment}
+            detection={detection}
+            coastlines={coastlines}
+            onBack={() => setStep('upload')}
+            onProceed={() => runPolityDetection(extractOptions)}
+          />
+        )}
+
+        {step === 'edit' && doc && extractMask && (
+          <PolityEditorStage
+            image={image}
+            alignment={alignment}
+            earthMask={extractMask}
+            doc={doc}
+            onChangeDoc={setDoc}
+            extractOptions={extractOptions}
+            onChangeExtractOptions={setExtractOptions}
+            onReExtract={image ? () => runPolityDetection(extractOptions) : null}
+            worldName={worldName}
+            onChangeWorldName={setWorldName}
+            onBack={image ? () => setStep('align') : null}
+            onImportWorld={handleImportIntoStudio}
+          />
+        )}
+      </div>
+    </section>
+  );
+}

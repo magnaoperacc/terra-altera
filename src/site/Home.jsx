@@ -6,54 +6,50 @@ import ExamplePreview from './ExamplePreview.jsx';
 const STEPS = [
   {
     n: '01',
-    title: 'Explore',
-    body: 'Spin the 3D globe or pan a 2D projection. Search for a country, state, or province by name or code, click any region to inspect it, or focus on one to bring it forward.'
+    title: 'Upload a world map',
+    body: 'Drop any global alternate history map sharing our existing Earth’s geography — rectangular, Robinson-style oval, re-centred meridian, or embedded inside an infographic.'
   },
   {
     n: '02',
-    title: 'Add data',
-    body: 'Drop in a CSV or JSON keyed by ISO code or region name. Download a template listing every code the importer accepts — 251 national, 4,596 subnational.'
+    title: 'Detect & distort',
+    body: 'Terra Altera automatically reverse-engineers the projection, central meridian, latitude bounds, and crop frame. Drop rubber-sheet control pins or a 5×3 warp mesh to lock borders onto Earth’s coastlines.'
   },
   {
     n: '03',
-    title: 'Style and animate',
-    body: 'Colour regions by any numeric or categorical field, pick a ramp and a linear, quantile, or log scale, then animate a year-by-year timeline.'
+    title: 'Extract & edit polities',
+    body: 'Automatic CIE Lab polity detection cleans thin borders and text labels, masks out oceans and legends, and lets you brush, flood-fill, rename, recolor, merge, split, or absorb any territory.'
   },
   {
     n: '04',
-    title: 'Export or share',
-    body: 'Save a PNG, JPEG, or animated GIF, or copy a link that carries the whole visualization. Share it view-only when you want it looked at, not edited.'
+    title: 'Explore in 2D & 3D',
+    body: 'Vectorized watertight polities open straight into the full Terra Cognita studio — spin a 3D globe, switch across 12 projections, attach datasets, or export PNG, GIF, JSON, and GeoJSON.'
   }
 ];
 
 const FEATURES = [
   {
-    title: '3D globe and 2D map',
-    body: 'The same data on a WebGL globe or six 2D projections — Natural Earth, Robinson, Winkel Tripel, Mercator, Equirectangular, Van der Grinten.'
+    title: 'Automatic projection reverse-engineering',
+    body: 'Detects 12 global projections (Robinson, Equirectangular, Miller, Mercator, Natural Earth, Winkel Tripel, Equal Earth, Kavrayskiy VII, Mollweide, Eckert IV, Gall-Peters, Van der Grinten) plus arbitrary central meridians and latitude crops.'
   },
   {
-    title: 'National and subnational',
-    body: '251 countries and 4,596 first-level subdivisions, with full 10m coastlines dissolved from one shared topology so both views agree exactly.'
+    title: 'Interactive Thin-Plate Spline distortion',
+    body: 'Drop individual coastline pins or a 5×3 warp mesh under any projection — or spin the 3D globe fit check — so hand-drawn or non-standard base maps line up cleanly with Earth.'
   },
   {
-    title: 'Choropleths that read the data',
-    body: 'Numeric and categorical fields are detected on import. Sequential, diverging, and custom two- or three-colour ramps, with clamps and a live legend.'
+    title: 'Automatic polity detection & label cleanup',
+    body: 'Masks oceans and infographic margins using Natural Earth coastlines, erases thin text labels and border strokes while keeping solid black/white states intact, and auto-names polities by overlapping geography.'
   },
   {
-    title: 'An area of focus',
-    body: 'Mark one country, state, or province as the subject. Its boundary is outlined and everything around it recedes, in both views and in every export.'
+    title: 'Full post-import polity editor',
+    body: 'Fix any mistake right on the map with a coastline-clipped paint brush, flood-fill wand, eyedropper, source-map opacity overlay, undo/redo, merge, split pieces, and neighbor absorb.'
   },
   {
-    title: 'Timelines',
-    body: 'One wide CSV — region down the first column, year across the top — becomes an animation. Lock the colour scale so frames stay comparable.'
+    title: 'Watertight 3D globe & 12 2D projections',
+    body: 'Shared-arc topological vectorization produces seamless GeoJSON MultiPolygons with zero cracks between borders, ready for Terra Cognita’s WebGL globe, focus dimming, choropleths, and timelines.'
   },
   {
-    title: 'Exports that carry context',
-    body: 'PNG, JPEG, or GIF at up to 3× resolution, with the colour scale, the active year, and value labels drawn exactly as they appear on screen.'
-  },
-  {
-    title: 'Private and offline-capable',
-    body: 'Everything runs in your browser. Nothing you import is uploaded, and the whole app can be saved as a single self-contained HTML file.'
+    title: '100% private & browser-native',
+    body: 'Every step — projection search, rubber-sheet warping, polity clustering, and vectorization — runs locally in your browser. Export your finished world as GeoJSON, PNG, GIF, or a Terra Altera project.'
   }
 ];
 
@@ -68,18 +64,18 @@ function ExampleStage() {
   return (
     <section className="site-shell home-example">
       <div className="home-section-head">
-        <h2>See it with real data</h2>
+        <h2>Built on Terra Cognita</h2>
         <p className="dim">
-          Land area measured from the map's own polygons, on a logarithmic colour scale.
-          Hover a region to read its value.
+          Once your alternate history map is imported, every Terra Cognita tool — 3D globe,
+          2D projections, custom data fields, choropleths, and exports — works directly on your polities.
         </p>
       </div>
       <div className="example-stage">
         {shown ? <ExamplePreview /> : (
           <div className="example-placeholder">
-            <p>A live 2D map, coloured by an example dataset.</p>
-            <button className="btn primary" onClick={() => setShown(true)}>Load the live example</button>
-            <p className="dim small">Loads the full country geometry — a few megabytes.</p>
+            <p>Preview the interactive 2D/3D studio engine beneath Terra Altera.</p>
+            <button className="btn primary" onClick={() => setShown(true)}>Load the live preview</button>
+            <p className="dim small">Loads the Natural Earth reference geometry — a few megabytes.</p>
           </div>
         )}
       </div>
@@ -93,11 +89,11 @@ export default function Home({ path }) {
       <section className="site-shell home-hero">
         <HeroGlobe />
         <div className="home-hero-copy">
-          <h1>Turn geographic data into an interactive world.</h1>
+          <h1>Turn any alternate history map into an interactive world.</h1>
           <p className="site-lead">
-            Terra Cognita puts your own data on a 3D globe and on 2D maps. Import a CSV,
-            colour regions by any field, animate it year by year, and export or share
-            the result — all in the browser, with nothing uploaded anywhere.
+            Terra Altera is a fork of Terra Cognita built for importing alternate history world maps.
+            Upload a map of Earth, reverse-engineer its projection, warp borders to fit, edit
+            detected polities, and explore your world on a 3D globe or 12 2D projections — all in your browser.
           </p>
         </div>
       </section>
@@ -129,16 +125,16 @@ export default function Home({ path }) {
       </section>
 
       <section className="site-shell home-final">
-        <h2>Start with your own data.</h2>
+        <h2>Bring your alternate history map to life.</h2>
         <p className="dim">
-          Bring a spreadsheet you already have, or open the app and explore the map first.
+          Upload a global map image or test immediately with built-in public-domain example maps.
         </p>
         <div className="home-cta">
-          <SiteLink to="/app" className="btn primary large">Go to app</SiteLink>
+          <SiteLink to="/app" className="btn primary large">Open Terra Altera</SiteLink>
           <SiteLink to="/support" className="btn large">Read the guide</SiteLink>
         </div>
         <p className="dim small">
-          Terra Cognita is part of{' '}
+          Terra Altera is a fork of Terra Cognita, part of{' '}
           <span>Magna Opera</span>.
         </p>
       </section>

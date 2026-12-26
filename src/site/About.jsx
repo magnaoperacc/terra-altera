@@ -16,32 +16,28 @@ export default function About({ path }) {
   return (
     <SitePage
       path={path}
-      title="About Terra Cognita"
-      lead="A passion project about geography, data, and looking at the world properly."
+      title="About Terra Altera"
+      lead="A Terra Cognita fork built for importing, distorting, and editing alternate history world maps."
     >
       <div className="site-shell prose">
         <ParentBrand original />
         <p>
-          Terra Cognita is my passion project. I’m obsessed with geography and data, and I
-          wasn’t able to find a tool that brought together the flexibility, visual quality,
-          and ease of exploration I wanted—so I started building one.
+          Terra Altera is a specialized fork of <strong>Terra Cognita</strong> made for worldbuilders
+          and alternate history cartographers. Upload any global alternate history map that shares our
+          existing Earth’s coastlines, and Terra Altera reverse-engineers its projection, lets you
+          rubber-sheet borders into exact alignment, detects polities automatically, and gives you
+          direct map editing tools before opening the result in Terra Cognita’s interactive 2D and 3D studio.
         </p>
         <p>
-          Terra Cognita is for anyone who wants to understand the world spatially. It combines
-          interactive 3D and 2D maps, custom datasets, choropleths, timelines, and shareable
-          exports in one browser-based workspace.
-        </p>
-        <p>
-          Terra Cognita is part of{' '}
+          Terra Altera is part of{' '}
           <span>Magna Opera</span>,
-          where I make other focused tools for exploring data and answering interesting
-          questions.
+          where we build focused tools for exploring geography, data, and alternate worlds.
         </p>
 
         <h2>How it is built</h2>
         <p>
-          Everything runs in your browser. Data you import stays on your machine — there is
-          no account, no server, and no upload. Geography comes from{' '}
+          Everything runs in your browser. Maps and data you import stay on your machine — there is
+          no account, no server, and no external upload. Earth reference coastlines come from{' '}
           <a href="https://www.naturalearthdata.com" target="_blank" rel="noreferrer">Natural Earth</a>,
           which is in the public domain.
         </p>

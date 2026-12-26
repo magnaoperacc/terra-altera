@@ -31,7 +31,7 @@ export default function Support({ path }) {
     <SitePage
       path={path}
       title="Support"
-      lead="How each part of Terra Cognita works, and what to do when something looks wrong."
+      lead="How Terra Altera imports alternate history maps, detects projections, warps borders, and edits polities."
     >
       <div className="site-shell support-layout">
         <nav className="support-toc" aria-label="On this page">
@@ -46,16 +46,18 @@ export default function Support({ path }) {
         <div className="prose support-body">
           <Section id="getting-started" title="Getting started">
             <p>
-              Open <SiteLink to="/app">the app</SiteLink>. Nothing is installed and no account is
-              created; the workspace loads a world map and everything after that happens on your
-              machine.
+              Open <SiteLink to="/app">Terra Altera</SiteLink> and drop in any global alternate history
+              map image (PNG, JPEG, WebP, or GIF) that uses our existing Earth’s coastlines — or pick
+              one of the built-in CC0/public-domain example maps to test immediately.
             </p>
             <p>
-              The workspace is organised around five sections: <strong>Explore</strong> for the
-              view itself, <strong>Data</strong> for import and export, <strong>Style</strong> for
-              colour, <strong>Animate</strong> for timelines, and <strong>Export</strong> for
-              images and links. One panel is open at a time so the map stays the largest thing on
-              screen. Press <kbd>Escape</kbd> or click the map to close a panel.
+              The importer runs in three steps: <strong>1 · Upload map</strong>,{' '}
+              <strong>2 · Projection &amp; distort</strong> (automatic projection, central meridian,
+              latitude crop, and Thin-Plate Spline rubber-sheet pins + 3D globe fit check), and{' '}
+              <strong>3 · Detect &amp; edit polities</strong> (brush, flood-fill, eyedropper, source
+              overlay, rename, recolor, merge, split pieces, and absorb). Once imported, your polities
+              open inside Terra Cognita’s full 2D/3D studio and can be exported to GeoJSON, PNG, GIF,
+              or JSON at any time.
             </p>
             <p>
               Your work is saved in this browser automatically. Undo and redo are{' '}

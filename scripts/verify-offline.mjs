@@ -5,7 +5,7 @@ import { gunzipSync } from 'node:zlib';
 import { DATA_FILES } from '../src/datasets.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const file = resolve(root, 'dist-offline/Terra Cognita (offline).html');
+const file = resolve(root, 'dist-offline/Terra Altera (offline).html');
 const html = readFileSync(file, 'utf8');
 
 const failures = [];

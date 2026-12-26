@@ -84,10 +84,10 @@ export function SiteFooter() {
     <footer className="site-footer">
       <div className="site-shell site-footer-inner">
         <div>
-          <strong>Terra Cognita</strong>
+          <strong>Terra Altera</strong>
           <p className="dim small">
-            Interactive 2D and 3D maps for your own geographic data. Runs entirely in your
-            browser — nothing you import is uploaded anywhere.
+            Import alternate history world maps onto an interactive 3D globe and 2D projections.
+            Runs entirely in your browser — nothing you upload leaves your device.
           </p>
         </div>
         <nav aria-label="Footer">
@@ -97,7 +97,7 @@ export function SiteFooter() {
         </nav>
         <div>
           <ParentBrand />
-          <p className="dim small">Geography from Natural Earth (public domain).</p>
+          <p className="dim small">Earth reference coastlines from Natural Earth (public domain).</p>
         </div>
       </div>
     </footer>
@@ -107,7 +107,7 @@ export function SiteFooter() {
 /** Header, page, footer — the shell every public page shares. */
 export function SitePage({ path, title, lead, children, wide = false }) {
   useEffect(() => {
-    document.title = title ? `${title} · Terra Cognita` : 'Terra Cognita';
+    document.title = title ? `${title} · Terra Altera` : 'Terra Altera';
   }, [title]);
 
   return (
