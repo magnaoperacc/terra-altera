@@ -54,9 +54,9 @@
 }
 
 .altera-step.active {
-  background: var(--cu-accent);
+  background: var(--cu-accent-soft);
   border-color: var(--cu-accent);
-  color: var(--cu-on-accent);
+  color: var(--cu-text);
 }
 
 .altera-step.done {
@@ -73,10 +73,6 @@
   background: rgba(128, 128, 128, 0.22);
   font-family: var(--cu-font-data);
   font-size: 0.75rem;
-}
-
-.altera-step.active .altera-step-num {
-  background: rgba(255, 255, 255, 0.25);
 }
 
 .altera-step-sep {
@@ -619,3 +615,20 @@
   gap: 6px 10px;
 }
 
+
+/* Narrow screens: the steps keep one row, and only the current one spells out its name. */
+@media (max-width: 860px) {
+  .altera-workflow-header { padding: 8px; gap: 8px; }
+  .altera-stepper { flex-wrap: nowrap; gap: 4px; }
+  .altera-step { position: relative; padding: 6px 8px; }
+  .altera-step-sep { display: none; }
+  .altera-step:not(.active) > span:last-child {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+  }
+  .altera-header-actions { flex-shrink: 0; }
+  .altera-header-actions .btn { padding-inline: 8px; white-space: nowrap; }
+}
+/* Phones: no keyboard for the shortcuts, and the Studio tab below already leads back. */
+@media (max-width: 760px) {
+  .altera-header-actions { display: none; }
+}

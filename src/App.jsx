@@ -20,11 +20,11 @@ import { ResponsiveBrand } from './site/Brand.jsx';
 import { consumeExample, exampleDataset, EXAMPLE_CHOROPLETH } from './example.js';
 import { GIF_MAX_WIDTH, composeFrame, createGIFWriter, createWebMWriter, webmSupported, canvasToDataURL, labelFont, loadImage, readChrome, EXPORT_FORMATS } from './exporter.js';
 import { frameLabels, placeLabels } from './labels.js';
-import { ProjectsPanel } from './ui/panels/ProjectsPanel.jsx';
 import logoMarkLight from './assets/logo-mark-light.svg';
 import logoMarkDark from './assets/logo-mark-dark.svg';
 
 import { DESTINATION_PANELS, destinationFor } from './workspace.js';
+import { ProjectsMenu } from './ui/common/ProjectsMenu.jsx';
 import { CountryExplorer, ExplorerCountryDetail } from './ui/panels/CountryExplorer.jsx';
 import { sourceCredits, observationCSV } from './worldBank.js';
 import { normalizeDataset } from './datasets.js';
@@ -36,6 +36,9 @@ import { consumeRouteParam, getRouteSearch } from './router.js';
 
 const AdminPortal = lazy(() => import('./ui/panels/AdminPortal.jsx'));
 const GlobeView = lazy(() => import('./GlobeView.jsx'));
+
+// Sheets that open over the right of the stage, on either destination.
+const UTILITY_PANELS = ['view', 'export'];
 
 function detectWebGL() {
   try {
@@ -96,9 +99,9 @@ export default function App() {
   const [jsonDraft, setJsonDraft] = useState('');
   const [pendingPanel, setPendingPanel] = useState(undefined);
   const showPanel = (next) => {
-    if (getState().viewOnly && ['data', 'style', 'timeline', 'preview'].includes(next)) next = 'export';
+    if (getState().viewOnly && ['data', 'style', 'timeline'].includes(next)) next = 'export';
     if (!featureFlags.timeline && next === 'timeline') next = 'data';
-    const destination = next === 'explore' ? 'explore' : ['data', 'style', 'timeline', 'preview'].includes(next) ? 'create' : null;
+    const destination = next === 'explore' ? 'explore' : ['data', 'style', 'timeline'].includes(next) ? 'create' : null;
     if (destination && !s.viewOnly) switchDestination(destination);
     setPanel(next);
   };
@@ -113,6 +116,7 @@ export default function App() {
   };
   const [jsonError, setJsonError] = useState('');
   const [exporting, setExporting] = useState('');
+  const [exportingPixels, setExportingPixels] = useState(false);
   const [exportProgress, setExportProgress] = useState(null);
   const [exportOptions, setExportOptions] = useState({
     format: 'png', legend: true, caption: true, scale: 2,
@@ -137,14 +141,9 @@ export default function App() {
   const labelPlacement = useRef([]);
   const importMode = useRef('auto');
 
-  const [acceptTypes, setAcceptTypes] = useState('.json,.csv');
   const pickFile = (mode) => {
     importMode.current = mode;
-    // Narrowed for the JSON entry point so the picker does not offer CSVs it
-    // will not read as JSON.
-    setAcceptTypes(mode === 'json' ? '.json' : '.json,.csv');
-    // The attribute has to be on the element before it opens.
-    requestAnimationFrame(() => importRef.current?.click());
+    importRef.current?.click();
   };
 
   // The timer is held in a ref and cleared on unmount. It used to be stashed on
@@ -549,6 +548,9 @@ export default function App() {
     const current = getState();
     const region = regionsByKey.get(key);
     setHover(null);
+    // View and Export share the right edge with the region panel, so choosing a
+    // region takes their place rather than stacking on top of them.
+    setPanel((open) => (UTILITY_PANELS.includes(open) ? null : open));
     if (current.destination === 'explore' && region) {
       if (!selectionCameras.current) selectionCameras.current = {
         map: mapApi.current?.getCamera(), globe: globeApi.current?.pointOfView()
@@ -1010,6 +1012,7 @@ export default function App() {
     if (exportRun.current || s.view !== 'map') return;
     const run = { cancelled: false };
     exportRun.current = run;
+    setExportingPixels(true);
     setExporting('Rendering pixel map…');
     try {
       // Keep the projection and geography associated with this export.
@@ -1023,10 +1026,10 @@ export default function App() {
       const blob = await exportPixelPNG(scene, options, { cancelled: () => run.cancelled,
         onProgress: ({done,total}) => setExporting(`Rendering pixel map… ${Math.round(done/total*100)}%`) });
       if (run.cancelled) return;
-      downloadBlob(`terra-cognita-pixel-${options.output}.png`, blob);
+      downloadBlob(`terra-altera-pixel-${options.output}.png`, blob);
       say(`Pixel map exported at ${scene.size.w}×${scene.size.h}.`);
     } catch (error) { say(`Pixel export failed: ${error.message}`); }
-    finally { exportRun.current = null; setExporting(''); }
+    finally { exportRun.current = null; setExporting(''); setExportingPixels(false); }
   };
 
   const exportImage = async () => {
@@ -1149,14 +1152,15 @@ export default function App() {
     pickPanel(DESTINATION_PANELS[next]);
   };
   const panelTitles = {
-    explore: ['Explore present-day Earth', 'Countries · geography · people · economy'],
-    view: ['View settings', 'Shared map, globe, layers and focus.'],
-    data: ['Data & attributes', 'Attach CSV/JSON datasets to your polities or present-day regions.'],
-    style: ['Style & calculate', 'Color, calculations and value labels.'],
-    preview: ['Preview & save', 'Check the scene in 2D and 3D, then save or export.'],
-    export: ['Export this scene', 'Images, animations, data and shareable links.']
+    explore: ['Explore present-day Earth'],
+    view: ['View settings'],
+    data: ['Data & attributes'],
+    style: ['Style & calculate'],
+    export: ['Export this scene']
   };
-  const createPanel = ['data', 'style', 'preview'].includes(panel);
+  const showTimeline = featureFlags.timeline && (panel === 'timeline' || (hasTimeline(s.timeline) && !s.staticTimeline));
+  const utilityOpen = UTILITY_PANELS.includes(panel);
+  const createPanel = ['data', 'style'].includes(panel);
 
   return (
     <div className={`app ${s.viewOnly ? 'view-only' : ''}`}>
@@ -1169,14 +1173,8 @@ export default function App() {
 
         <div className="topbar-tail">
           {!s.viewOnly && !alteraMode && <HistoryButtons />}
-          {activeAlteraWorld && !alteraMode && (
-            <button className="btn" onClick={exportAlteraGeoJSON} title="Download vectorized alternate-history polities as GeoJSON">
-              GeoJSON ↓
-            </button>
-          )}
-          <button className="btn" onClick={() => { setAlteraMode(null); pickPanel(panel === 'view' ? null : 'view'); }} aria-expanded={!alteraMode && panel === 'view'}>View</button>
-          <button className="btn primary" onClick={() => { setAlteraMode(null); pickPanel(panel === 'export' ? null : 'export'); }} aria-expanded={!alteraMode && panel === 'export'}>Export ↗</button>
-          {!s.viewOnly && <button className="btn utility-admin" onClick={() => { setAlteraMode(null); pickPanel(panel === 'admin' ? DESTINATION_PANELS[s.destination] : 'admin'); }}>Admin</button>}
+          <button className="btn" onClick={() => { setAlteraMode(null); pickPanel(!alteraMode && panel === 'view' ? null : 'view'); }} aria-expanded={!alteraMode && panel === 'view'}>View</button>
+          <button className="btn primary" onClick={() => { setAlteraMode(null); pickPanel(!alteraMode && panel === 'export' ? null : 'export'); }} aria-expanded={!alteraMode && panel === 'export'}>Export ↗</button>
           <ThemeSwitch />
         </div>
       </header>
@@ -1204,18 +1202,16 @@ export default function App() {
                 ? `Terra Altera · ${activeAlteraWorld.regions.length} polities${activeAlteraWorld.alignment?.projection ? ` · ${activeAlteraWorld.alignment.projection}` : ''}`
                 : s.destination === 'explore' && s.atlas
                   ? `World Bank WDI · retrieved ${Object.values(s.sources.series).find(source => source?.kind === 'world-bank')?.retrievedAt?.slice(0, 10) || '—'}`
-                  : s.destination === 'explore' ? 'Present-day Earth · country guides' : 'Your data and attribution'}
+                  : s.destination === 'explore' ? 'Country guides and World Bank maps' : 'Your data'}
             </span>
           </div>
+          {!s.viewOnly && <ProjectsMenu />}
           <SearchBox regions={regions} onPick={onSearchPick} />
-          {usingAlteraWorld && !s.viewOnly && (
-            <button className="btn" onClick={() => openAltera('edit')}>Edit polities</button>
-          )}
           <div className="btn-group" aria-label="Map view">
             <button className={`btn ${s.view === 'map' ? 'active' : ''}`} aria-pressed={s.view === 'map'} onClick={() => set({ view: 'map' })}>2D map</button>
             <button className={`btn ${s.view === 'globe' ? 'active' : ''}`} aria-pressed={s.view === 'globe'} disabled={!s.webglOk} onClick={() => set({ view: 'globe' })}>3D globe</button>
           </div>
-          <button className="btn task-toggle" onClick={() => pickPanel(panel ? null : DESTINATION_PANELS[s.destination])} aria-expanded={!!panel}>{panel ? 'Hide panel' : 'Open panel'}</button>
+          {!panel && <button className="btn task-toggle" onClick={() => pickPanel(DESTINATION_PANELS[s.destination])} aria-expanded={false}>Open panel</button>}
         </div>
       )}
 
@@ -1304,6 +1300,7 @@ export default function App() {
 
         {!alteraMode && !s.onboarded && !s.viewOnly && s.destination === 'create' && (
           <Onboarding
+            onDismiss={() => set({ onboarded: true })}
             onExplore={() => { set({ onboarded: true }); showPanel('explore'); }}
             onImport={() => { set({ onboarded: true }); showPanel('data'); }}
             onExample={() => { set({ onboarded: true }); applyExample(); }}
@@ -1313,7 +1310,7 @@ export default function App() {
         {!alteraMode && panel && panel !== 'timeline' && panel !== 'admin' && (
           <WorkPanel
             key={panel}
-            className={['view', 'export'].includes(panel) ? 'utility-sheet' : 'destination-panel'}
+            className={utilityOpen ? 'utility-sheet' : 'destination-panel'}
             title={panelTitles[panel][0]}
             subtitle={panelTitles[panel][1]}
             onClose={() => { setJsonDraft(''); showPanel(pendingPanel === undefined ? null : pendingPanel); setPendingPanel(undefined); }}
@@ -1321,24 +1318,15 @@ export default function App() {
             onKeepEditing={() => setPendingPanel(undefined)}
             hasDraft={panel === 'data' && !!jsonDraft.trim()}
           >
-            {createPanel && <nav className="create-steps" aria-label="Create steps">{[['data', '1 · Add & review'], ['style', '2 · Style'], ['preview', '3 · Save & share']].map(([id, label]) => <button className={`btn ${panel === id ? 'active' : ''}`} key={id} onClick={() => pickPanel(id)} aria-current={panel === id ? 'step' : undefined}>{label}</button>)}</nav>}
-            {panel === 'explore' && <CountryExplorer regions={regions} onPick={onSearchPick} readOnly={s.viewOnly} onNotice={say} />}
-            {panel === 'preview' && <><p>Use the map and globe controls to inspect your scene. Play the timeline below to check every year.</p><ProjectsPanel /><button className="btn primary wide" onClick={() => pickPanel('export')}>Export or share this map</button></>}
+            {createPanel && <nav className="create-steps" aria-label="Create steps">{[['data', '1 · Data'], ['style', '2 · Style']].map(([id, label]) => <button className={`btn ${panel === id ? 'active' : ''}`} key={id} onClick={() => pickPanel(id)} aria-current={panel === id ? 'step' : undefined}>{label}</button>)}</nav>}
+            {panel === 'explore' && <CountryExplorer readOnly={s.viewOnly} onNotice={say} />}
             {panel === 'view' && <ExplorePanel
               projections={PROJECTIONS}
-              webglOk={s.webglOk}
-              regions={regions}
-              focus={s.focus}
-              focused={focused}
-              onFocus={applyFocus}
-              onClearFocus={dropFocus}
+              hasFocus={!!s.focus}
               onDraw={startDrawing}
               drawing={drawing}
-              onRefit={() => fitFocus(focusBox || focused)}
             >
               <AppearancePanel />
-              {s.view === 'map' && <PixelMapPanel view={s.view} exporting={exporting}
-                onExport={exportPixelMap} onCancelExport={cancelExport} />}
             </ExplorePanel>}
             {panel === 'data' && <DataPanel
               draft={jsonDraft}
@@ -1346,23 +1334,17 @@ export default function App() {
               jsonError={jsonError}
               onLoadJSON={loadJSONString}
               onDeleteLoaded={deleteLoaded}
-              onPickJSON={() => pickFile('json')}
-              onPickCSV={() => pickFile('auto')}
-              onExportJSON={exportJSON}
-              onExportCSV={exportCSV}
+              onPickFile={() => pickFile('auto')}
               onExample={downloadExample}
               exampleBusy={exampleBusy}
             />}
             {panel === 'style' && <>
               <ChoroplethPanel fields={panelFields} />
-              <div className="panel-section">
+              {/* With a timeline on screen its dock carries these two switches. */}
+              {!showTimeline && <div className="panel-section">
                 <h3>Numbers</h3>
                 <NumbersPanel hasField={!!colorModel.active} />
-              </div>
-              <div className="panel-section">
-                <h3>Base map</h3>
-                <AppearancePanel />
-              </div>
+              </div>}
             </>}
             {panel === 'export' && <SharePanel
               credits={sourceCredits(s.sources, yearAt(s.timeline, s.frameIndex))}
@@ -1370,9 +1352,9 @@ export default function App() {
               onCopyLink={copyShareLink}
               onExport={exportImage}
               onCancelExport={cancelExport}
-              onOpenData={() => showPanel('data')}
               onExportJSON={exportJSON}
               onExportCSV={exportCSV}
+              onExportGeoJSON={activeAlteraWorld ? exportAlteraGeoJSON : null}
               exporting={exporting}
               progress={exportProgress}
               options={exportOptions}
@@ -1384,19 +1366,23 @@ export default function App() {
               setShareOptions={setShareOptions}
               meta={s.shareMeta}
               setMeta={(meta) => set({ shareMeta: meta })}
-            />}
+              hasFocus={!!s.focus}
+              pixelExport={exportingPixels}
+            >
+              {s.view === 'map' && <PixelMapPanel busy={!!exporting} progress={exportingPixels ? exporting : ''}
+                onExport={exportPixelMap} onCancelExport={cancelExport} />}
+            </SharePanel>}
           </WorkPanel>
         )}
 
-        {!alteraMode && (selected && s.destination === 'explore' ? <ExplorerCountryDetail region={selected} onClose={closeSelection} onFocus={() => applyFocus(selected)} isFocus={focusKey === selected.key} /> : selected && <RegionPanel
+        {!alteraMode && !utilityOpen && (selected && s.destination === 'explore' ? <ExplorerCountryDetail region={selected} onClose={closeSelection} onFocus={() => applyFocus(selected)} isFocus={focusKey === selected.key} /> : selected && <RegionPanel
           region={selected}
           onClose={() => set({ selection: null })}
           readOnly={s.viewOnly}
           isFocus={focusKey === selected.key}
           onFocus={() => applyFocus(selected)}
-          onClearFocus={dropFocus}
         />)}
-        {!alteraMode && featureFlags.timeline && (panel === 'timeline' || hasTimeline(s.timeline) && !s.staticTimeline) && <div className="timeline-dock"><TimelinePanel
+        {!alteraMode && showTimeline && <div className="timeline-dock"><TimelinePanel
           onPickCSV={() => pickFile('timeline-replace')}
           onAddCSV={() => pickFile('timeline')}
           onDownloadTemplate={() => downloadExample(s.detail, 'timeline')}
@@ -1441,7 +1427,7 @@ export default function App() {
         }}>{shareCopyError ? 'Try copying again' : 'Copy anyway'}</button>
       </WorkPanel>}
 
-      <input ref={importRef} type="file" accept={acceptTypes} hidden
+      <input ref={importRef} type="file" accept=".json,.csv" hidden
         onChange={(e) => { if (e.target.files[0]) onImportFile(e.target.files[0], importMode.current); e.target.value = ''; }} />
     </div>
   );
