@@ -68,6 +68,12 @@
   text-transform: uppercase;
   white-space: nowrap;
 }
+.brand-home, .brand-word, .brand-endorse {
+  cursor: pointer;
+  transition: opacity 120ms ease, color 120ms ease;
+}
+.brand-home:hover, .brand-word:hover { opacity: 0.82; }
+.brand-endorse:hover { text-decoration: underline; }
 .brand-art .brand-dark { display: none; }
 :root[data-theme='dark'] .brand-art .brand-light { display: none; }
 :root[data-theme='dark'] .brand-art .brand-dark { display: block; }

@@ -32,6 +32,7 @@ import { useFeatureFlags, refreshFeatureFlags } from './features.js';
 import { AlteraWorkflow } from './altera/AlteraWorkflow.jsx';
 import { deserializeAlteraWorld, serializeAlteraWorld } from './altera/storage.js';
 import { regionsToGeoJSON } from './altera/vectorize.js';
+import { consumeRouteParam, getRouteSearch } from './router.js';
 
 const AdminPortal = lazy(() => import('./ui/panels/AdminPortal.jsx'));
 const GlobeView = lazy(() => import('./GlobeView.jsx'));
@@ -57,11 +58,22 @@ export default function App() {
   const [geoRegions, setGeoRegions] = useState([]);
   const [baseCountries, setBaseCountries] = useState([]);
   const [alteraMode, setAlteraMode] = useState(() => {
-    if (typeof location !== 'undefined' && new URLSearchParams(location.search).get('admin') === '1') return null;
-    if (typeof location !== 'undefined' && new URLSearchParams(location.search).get('example')) return 'upload';
+    const params = new URLSearchParams(getRouteSearch());
+    if (params.get('admin') === '1') return null;
+    if (params.get('import') === '1' || params.get('example')) return 'upload';
     if (typeof location !== 'undefined' && /^#d=/.test(location.hash)) return null;
     return getState().alteraWorld ? null : 'upload';
   });
+  const [alteraSession, setAlteraSession] = useState(0);
+  const [pendingUploadFile, setPendingUploadFile] = useState(null);
+  const openAltera = useCallback((mode, droppedFile = null) => {
+    setPendingUploadFile(droppedFile);
+    setAlteraSession((n) => n + 1);
+    setAlteraMode(mode);
+  }, []);
+  useEffect(() => {
+    consumeRouteParam('import');
+  }, []);
   const [loadError, setLoadError] = useState('');
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [rivers, setRivers] = useState(null);
@@ -217,7 +229,8 @@ export default function App() {
     if (serialized && world.regions?.length) {
       alteraWorldCacheRef.current.set(serialized, world);
     }
-    const prevData = getState().data || {};
+    const preserveCustom = alteraMode === 'edit';
+    const prevData = preserveCustom ? (getState().data || {}) : {};
     const nextData = {};
     for (const p of world.doc.polities) {
       const existing = prevData[p.key];
@@ -246,7 +259,7 @@ export default function App() {
     setAlteraMode(null);
     setPanel(null);
     say(`Imported "${world.name}" — ${world.regions.length} polities ready in 2D and 3D.`);
-  }, [say]);
+  }, [alteraMode, say]);
 
   const exportAlteraGeoJSON = useCallback(() => {
     if (!activeAlteraWorld) return;
@@ -1101,8 +1114,8 @@ export default function App() {
   ];
   const activeNav = alteraMode === 'upload' ? 'import' : alteraMode === 'edit' ? 'edit-polities' : s.destination;
   const pickDestination = (next) => {
-    if (next === 'import') { setAlteraMode('upload'); return; }
-    if (next === 'edit-polities') { setAlteraMode('edit'); return; }
+    if (next === 'import') { openAltera('upload'); return; }
+    if (next === 'edit-polities') { openAltera('edit'); return; }
     setAlteraMode(null);
     pickPanel(DESTINATION_PANELS[next]);
   };
@@ -1126,14 +1139,14 @@ export default function App() {
         <WorkNav items={navItems} active={activeNav} onPick={pickDestination} className="work-nav-top" />
 
         <div className="topbar-tail">
-          {!s.viewOnly && <HistoryButtons />}
+          {!s.viewOnly && !alteraMode && <HistoryButtons />}
           {activeAlteraWorld && !alteraMode && (
             <button className="btn" onClick={exportAlteraGeoJSON} title="Download vectorized alternate-history polities as GeoJSON">
               GeoJSON ↓
             </button>
           )}
-          <button className="btn" onClick={() => { setAlteraMode(null); pickPanel(panel === 'view' ? null : 'view'); }} aria-expanded={panel === 'view'}>View</button>
-          <button className="btn primary" onClick={() => { setAlteraMode(null); pickPanel(panel === 'export' ? null : 'export'); }} aria-expanded={panel === 'export'}>Export ↗</button>
+          <button className="btn" onClick={() => { setAlteraMode(null); pickPanel(panel === 'view' ? null : 'view'); }} aria-expanded={!alteraMode && panel === 'view'}>View</button>
+          <button className="btn primary" onClick={() => { setAlteraMode(null); pickPanel(panel === 'export' ? null : 'export'); }} aria-expanded={!alteraMode && panel === 'export'}>Export ↗</button>
           {!s.viewOnly && <button className="btn utility-admin" onClick={() => { setAlteraMode(null); pickPanel(panel === 'admin' ? DESTINATION_PANELS[s.destination] : 'admin'); }}>Admin</button>}
           <ThemeSwitch />
         </div>
@@ -1153,27 +1166,29 @@ export default function App() {
         </div>
       )}
 
-      <div className="stage-toolbar" data-panel-keep>
-        <div className="scene-heading">
-          <strong>{usingAlteraWorld ? activeAlteraWorld.name : (s.choropleth.field || (s.destination === 'explore' ? 'Present-day Earth' : 'Your map'))}</strong>
-          <span className="dim small">
-            {usingAlteraWorld
-              ? `Terra Altera · ${activeAlteraWorld.regions.length} polities${activeAlteraWorld.alignment?.projection ? ` · ${activeAlteraWorld.alignment.projection}` : ''}`
-              : s.destination === 'explore' && s.atlas
-                ? `World Bank WDI · retrieved ${Object.values(s.sources.series).find(source => source?.kind === 'world-bank')?.retrievedAt?.slice(0, 10) || '—'}`
-                : s.destination === 'explore' ? 'Present-day Earth · country guides' : 'Your data and attribution'}
-          </span>
+      {!alteraMode && (
+        <div className="stage-toolbar" data-panel-keep>
+          <div className="scene-heading">
+            <strong>{usingAlteraWorld ? activeAlteraWorld.name : (s.choropleth.field || (s.destination === 'explore' ? 'Present-day Earth' : 'Your map'))}</strong>
+            <span className="dim small">
+              {usingAlteraWorld
+                ? `Terra Altera · ${activeAlteraWorld.regions.length} polities${activeAlteraWorld.alignment?.projection ? ` · ${activeAlteraWorld.alignment.projection}` : ''}`
+                : s.destination === 'explore' && s.atlas
+                  ? `World Bank WDI · retrieved ${Object.values(s.sources.series).find(source => source?.kind === 'world-bank')?.retrievedAt?.slice(0, 10) || '—'}`
+                  : s.destination === 'explore' ? 'Present-day Earth · country guides' : 'Your data and attribution'}
+            </span>
+          </div>
+          <SearchBox regions={regions} onPick={onSearchPick} />
+          {usingAlteraWorld && !s.viewOnly && (
+            <button className="btn" onClick={() => openAltera('edit')}>Edit polities</button>
+          )}
+          <div className="btn-group" aria-label="Map view">
+            <button className={`btn ${s.view === 'map' ? 'active' : ''}`} aria-pressed={s.view === 'map'} onClick={() => set({ view: 'map' })}>2D map</button>
+            <button className={`btn ${s.view === 'globe' ? 'active' : ''}`} aria-pressed={s.view === 'globe'} disabled={!s.webglOk} onClick={() => set({ view: 'globe' })}>3D globe</button>
+          </div>
+          <button className="btn task-toggle" onClick={() => pickPanel(panel ? null : DESTINATION_PANELS[s.destination])} aria-expanded={!!panel}>{panel ? 'Hide panel' : 'Open panel'}</button>
         </div>
-        <SearchBox regions={regions} onPick={onSearchPick} />
-        {usingAlteraWorld && !s.viewOnly && (
-          <button className="btn" onClick={() => setAlteraMode('edit')}>Edit polities</button>
-        )}
-        <div className="btn-group" aria-label="Map view">
-          <button className={`btn ${s.view === 'map' ? 'active' : ''}`} aria-pressed={s.view === 'map'} onClick={() => set({ view: 'map' })}>2D map</button>
-          <button className={`btn ${s.view === 'globe' ? 'active' : ''}`} aria-pressed={s.view === 'globe'} disabled={!s.webglOk} onClick={() => set({ view: 'globe' })}>3D globe</button>
-        </div>
-        <button className="btn task-toggle" onClick={() => pickPanel(panel ? null : DESTINATION_PANELS[s.destination])} aria-expanded={!!panel}>{panel ? 'Hide panel' : 'Open panel'}</button>
-      </div>
+      )}
 
       <main className={`stage ${comparing ? 'map-comparison' : ''}`} hidden={panel === 'admin'}
         onDragEnter={(event) => { if (s.viewOnly || !event.dataTransfer.types.includes('Files')) return; event.preventDefault(); dragDepth.current++; setDraggingFile(true); }}
@@ -1183,20 +1198,23 @@ export default function App() {
           event.preventDefault(); dragDepth.current = 0; setDraggingFile(false);
           if (s.viewOnly) return;
           const imgFile = [...event.dataTransfer.files].find((entry) => /\.(png|jpe?g|webp|gif)$/i.test(entry.name));
-          if (imgFile) { setAlteraMode('upload'); return; }
+          if (imgFile) { openAltera('upload', imgFile); return; }
           const file = [...event.dataTransfer.files].find((entry) => /\.(csv|json)$/i.test(entry.name));
           if (file) onImportFile(file, 'auto'); else say('Drop a map image (PNG/JPG/WebP) or a CSV/JSON file.');
         }}>
         {alteraMode && !s.viewOnly && (
           <AlteraWorkflow
+            key={`${alteraMode}-${alteraSession}`}
             baseCountries={baseCountries}
             initialStep={alteraMode}
-            existingWorld={activeAlteraWorld}
+            existingWorld={alteraMode === 'edit' ? activeAlteraWorld : null}
+            initialFile={alteraMode === 'upload' ? pendingUploadFile : null}
+            onConsumeInitialFile={() => setPendingUploadFile(null)}
             onComplete={handleAlteraComplete}
             onCancel={() => setAlteraMode(null)}
           />
         )}
-        {draggingFile && !alteraMode && <div className="drop-target">Drop a CSV/JSON file to import data, or click Import Map for an image</div>}
+        {draggingFile && !alteraMode && <div className="drop-target">Drop a map image (PNG/JPG/WebP) to import, or a CSV/JSON file</div>}
         {s.webglOk && globeMounted && (
           <div aria-hidden={s.view !== 'globe'} className={`view-layer ${s.view === 'globe' ? 'shown' : 'hidden'}`}>
             <Suspense fallback={<div role="status">Loading globe…</div>}>
@@ -1231,23 +1249,25 @@ export default function App() {
         {/* The top of the stage is the one edge nothing else claims: the legend
             owns the bottom-right, the zoom stack the bottom-left, and the
             timeline dock the full width beneath them. */}
-        <div className="stage-chips">
-          {s.focus && <FocusBar
-            focus={s.focus}
-            region={focused}
-            regions={regions}
-            detail={s.detail}
-            onFocus={applyFocus}
-            onClear={dropFocus}
-            onDraw={startDrawing}
-            drawing={drawing}
-            onRefit={() => fitFocus(focusBox || focused)}
-            onShowDetail={() => set({ detail: s.focus.detail, selection: null })}
-          />}
-          <FieldSwitch fields={panelFields} />
-        </div>
+        {!alteraMode && (
+          <div className="stage-chips">
+            {s.focus && <FocusBar
+              focus={s.focus}
+              region={focused}
+              regions={regions}
+              detail={s.detail}
+              onFocus={applyFocus}
+              onClear={dropFocus}
+              onDraw={startDrawing}
+              drawing={drawing}
+              onRefit={() => fitFocus(focusBox || focused)}
+              onShowDetail={() => set({ detail: s.focus.detail, selection: null })}
+            />}
+            <FieldSwitch fields={panelFields} />
+          </div>
+        )}
 
-        {!s.onboarded && !s.viewOnly && s.destination === 'create' && (
+        {!alteraMode && !s.onboarded && !s.viewOnly && s.destination === 'create' && (
           <Onboarding
             onExplore={() => { set({ onboarded: true }); showPanel('explore'); }}
             onImport={() => { set({ onboarded: true }); showPanel('data'); }}
@@ -1333,15 +1353,15 @@ export default function App() {
           </WorkPanel>
         )}
 
-        {selected && s.destination === 'explore' ? <ExplorerCountryDetail region={selected} onClose={closeSelection} onFocus={() => applyFocus(selected)} isFocus={focusKey === selected.key} /> : selected && <RegionPanel
+        {!alteraMode && (selected && s.destination === 'explore' ? <ExplorerCountryDetail region={selected} onClose={closeSelection} onFocus={() => applyFocus(selected)} isFocus={focusKey === selected.key} /> : selected && <RegionPanel
           region={selected}
           onClose={() => set({ selection: null })}
           readOnly={s.viewOnly}
           isFocus={focusKey === selected.key}
           onFocus={() => applyFocus(selected)}
           onClearFocus={dropFocus}
-        />}
-        {featureFlags.timeline && (panel === 'timeline' || hasTimeline(s.timeline) && !s.staticTimeline) && <div className="timeline-dock"><TimelinePanel
+        />)}
+        {!alteraMode && featureFlags.timeline && (panel === 'timeline' || hasTimeline(s.timeline) && !s.staticTimeline) && <div className="timeline-dock"><TimelinePanel
           onPickCSV={() => pickFile('timeline-replace')}
           onAddCSV={() => pickFile('timeline')}
           onDownloadTemplate={() => downloadExample(s.detail, 'timeline')}
@@ -1349,7 +1369,7 @@ export default function App() {
           readOnly={s.viewOnly}
           curated={s.destination === 'explore'}
         /></div>}
-        {colorModel.active && <Legend legend={colorModel.legend} />}
+        {!alteraMode && colorModel.active && <Legend legend={colorModel.legend} />}
       </main>
 
       {panel === 'admin' && !s.viewOnly && <Suspense fallback={<div role="status">Loading Admin…</div>}><AdminPortal /></Suspense>}

@@ -166,7 +166,7 @@ export default function Home({ path }) {
             region boxes, extracts clean editable polities, and opens your world in 2D and 3D.
           </p>
           <div className="ta-hero-actions">
-            <SiteLink to="/app" className="btn primary large">Upload a map →</SiteLink>
+            <SiteLink to="/app?import=1" className="btn primary large">Upload a map →</SiteLink>
             <SiteLink to="/app?example=years-of-rice-and-salt" className="btn large">
               Try with an example
             </SiteLink>

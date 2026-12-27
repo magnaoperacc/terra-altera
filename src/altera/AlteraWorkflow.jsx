@@ -5,6 +5,7 @@ import { extractPolitiesFromMap } from './polityExtract.js';
 import { DEFAULT_ALIGNMENT } from './projections.js';
 import { EXAMPLE_MAPS, loadImageFromFile, loadImageFromUrl } from './storage.js';
 import { vectorizePolityDocument } from './vectorize.js';
+import { consumeRouteParam, getRouteSearch } from '../router.js';
 import { AlignmentStage } from './AlignmentStage.jsx';
 import { PolityEditorStage } from './PolityEditorStage.jsx';
 import './altera.css';
@@ -33,22 +34,26 @@ export function AlteraWorkflow({
   baseCountries,
   initialStep = 'upload',
   existingWorld = null,
+  initialFile = null,
+  onConsumeInitialFile = null,
   onComplete,
   onCancel
 }) {
-  const [step, setStep] = useState(() => (initialStep === 'edit' && existingWorld?.doc ? 'edit' : 'upload'));
+  const isEditingExisting = initialStep === 'edit' && !!existingWorld?.doc;
+  const [step, setStep] = useState(() => (isEditingExisting ? 'edit' : 'upload'));
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [image, setImage] = useState(null);
   const [detection, setDetection] = useState(null);
-  const [alignment, setAlignment] = useState(() => existingWorld?.alignment || DEFAULT_ALIGNMENT);
-  const [extractOptions, setExtractOptions] = useState(() => existingWorld?.extractionOptions || DEFAULT_EXTRACT_OPTIONS);
-  const [doc, setDoc] = useState(() => existingWorld?.doc || null);
-  const [worldName, setWorldName] = useState(() => existingWorld?.name || 'Alternate Earth');
+  const [alignment, setAlignment] = useState(() => (isEditingExisting ? (existingWorld.alignment || DEFAULT_ALIGNMENT) : DEFAULT_ALIGNMENT));
+  const [extractOptions, setExtractOptions] = useState(() => (isEditingExisting ? (existingWorld.extractionOptions || DEFAULT_EXTRACT_OPTIONS) : DEFAULT_EXTRACT_OPTIONS));
+  const [doc, setDoc] = useState(() => (isEditingExisting ? existingWorld.doc : null));
+  const [worldName, setWorldName] = useState(() => (isEditingExisting ? (existingWorld.name || 'Alternate Earth') : 'Alternate Earth'));
   const [dragActive, setDragActive] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const fileInputRef = useRef(null);
   const consumedExampleRef = useRef(false);
+  const consumedFileRef = useRef(null);
 
   // Build reference Earth land masks & coastline vectors lazily once base countries load.
   const detectMask = useMemo(
@@ -88,7 +93,11 @@ export function AlteraWorkflow({
       setError('Earth reference geography is still loading — try again in a second.');
       return;
     }
+    // Always wipe any previous map's extracted polities & detection before analyzing a new map!
     setError('');
+    setDoc(null);
+    setDetection(null);
+    setAlignment(DEFAULT_ALIGNMENT);
     setImage(loaded);
     setWorldName(loaded.name || 'Alternate Earth');
     setBusy('Detecting map projection, central meridian, and framing…');
@@ -121,7 +130,7 @@ export function AlteraWorkflow({
     });
   }, [detectMask]);
 
-  const handleFile = async (file) => {
+  const handleFile = useCallback(async (file) => {
     if (!file) return;
     if (!/^image\//i.test(file.type) && !/\.(png|jpe?g|webp|gif|bmp)$/i.test(file.name)) {
       setError('Please upload an image file (PNG, JPEG, WebP, or GIF).');
@@ -136,7 +145,15 @@ export function AlteraWorkflow({
       setBusy('');
       setError(err.message);
     }
-  };
+  }, [processLoadedImage]);
+
+  // Process a map image dropped directly onto the Studio stage once Earth mask is ready.
+  useEffect(() => {
+    if (!initialFile || !detectMask || consumedFileRef.current === initialFile) return;
+    consumedFileRef.current = initialFile;
+    onConsumeInitialFile?.();
+    handleFile(initialFile);
+  }, [initialFile, detectMask, handleFile, onConsumeInitialFile]);
 
   const handleExample = useCallback(async (ex) => {
     setError('');
@@ -152,15 +169,13 @@ export function AlteraWorkflow({
 
   // Auto-launch an example map when arriving from the landing page via /app?example=<id>.
   useEffect(() => {
-    if (consumedExampleRef.current || !detectMask || typeof location === 'undefined') return;
-    const params = new URLSearchParams(location.search);
+    if (consumedExampleRef.current || !detectMask) return;
+    const params = new URLSearchParams(getRouteSearch());
     const exId = params.get('example');
     if (!exId) return;
     const found = EXAMPLE_MAPS.find((m) => m.id === exId);
     consumedExampleRef.current = true;
-    params.delete('example');
-    const qs = params.toString();
-    history.replaceState(null, '', location.pathname + (qs ? `?${qs}` : '') + location.hash);
+    consumeRouteParam('example');
     if (found) handleExample(found);
   }, [detectMask, handleExample]);
 

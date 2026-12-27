@@ -44,7 +44,7 @@ export function BrandLockup({ className = '', title = 'Terra Altera' }) {
         <img className="brand-dark" src={markDark} alt="" />
       </SiteLink>
       <span className="brand-words">
-        <SiteLink to="/" className="brand-word">{title}</SiteLink>
+        <SiteLink to="/" className="brand-word" aria-label="Terra Altera home">{title}</SiteLink>
         <SiteLink to="/about" className="brand-endorse">A Magna Opera product</SiteLink>
       </span>
     </span>
