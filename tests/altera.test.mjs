@@ -182,8 +182,8 @@ function renderSyntheticMap({ projection, centralMeridian = 0, minLat = -90, max
   const absorbed = absorbPolity(doc, extractMask, added.polity.id);
   assert.ok(!absorbed.polities.some((p) => p.id === added.polity.id));
 
-  // Vectorize and verify Terra Cognita 2D/3D contracts.
-  const regions = vectorizePolityDocument(absorbed);
+  // Vectorize with Terra Cognita's Natural Earth 10m coastlines & verify 2D/3D contracts.
+  const regions = vectorizePolityDocument(absorbed, { baseCountries: countries, earthMask: extractMask });
   assert.ok(regions.length >= 3);
   const fc = regionsToGeoJSON(regions, { title: 'Synthetic Test World' });
   assert.equal(fc.type, 'FeatureCollection');
@@ -201,6 +201,10 @@ function renderSyntheticMap({ projection, centralMeridian = 0, minLat = -90, max
   assert.ok(lookup(10, 50) >= 0, 'Europe should pick a polity');
   assert.ok(lookup(-100, 40) >= 0, 'North America should pick a polity');
   assert.equal(lookup(-150, 0), -1, 'Mid-Pacific should remain open ocean');
+
+  // Also verify fallback vectorization without baseCountries still works cleanly.
+  const fallbackRegions = vectorizePolityDocument(absorbed);
+  assert.ok(fallbackRegions.length >= 3);
 
   const eq = warpImageToEquirectangular(robImg.rgba, robImg.width, robImg.height, detRob.best, 180, 90);
   assert.equal(eq.length, 180 * 90 * 4);

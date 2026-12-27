@@ -347,8 +347,9 @@ function buildSourceBarrierMask(rgba, srcW, srcH, srcOcean, cleanTextAndBorders)
   }
 
   // Thin white internal borders (e.g. Man in the High Castle / Bring the Jubilee):
-  // ONLY mark white pixels that vanish under radius-2 erosion AND are flanked on
-  // opposite sides by non-ocean, non-white chromatic land (never touches white countries!).
+  // ONLY mark 1px white lines that sit DIRECTLY between two chromatic land pixels
+  // with NO dark border pixels adjacent (never erases thin white countries or
+  // corridors like Afghanistan's Wakhan Corridor!).
   if (whiteCount > 0) {
     const solidWhiteCore = erodeBinary(whiteCand, srcW, srcH, 2);
     const keepWhite = dilateBinary(solidWhiteCore, srcW, srcH, 3);
@@ -362,10 +363,11 @@ function buildSourceBarrierMask(rgba, srcW, srcH, srcOcean, cleanTextAndBorders)
       for (let x = 2; x < srcW - 2; x++) {
         const idx = row + x;
         if (!whiteCand[idx] || keepWhite[idx]) continue;
-        const horiz = (isChromaticLand(idx - 1) || isChromaticLand(idx - 2))
-          && (isChromaticLand(idx + 1) || isChromaticLand(idx + 2));
-        const vert = (isChromaticLand(idx - srcW) || isChromaticLand(idx - srcW * 2))
-          && (isChromaticLand(idx + srcW) || isChromaticLand(idx + srcW * 2));
+        // If touching a dark drawn border line, this white pixel is inside a dark-bordered
+        // thin strip/corridor (e.g. Wakhan Corridor), NOT a white border line!
+        if (darkCand[idx - 1] || darkCand[idx + 1] || darkCand[idx - srcW] || darkCand[idx + srcW]) continue;
+        const horiz = isChromaticLand(idx - 1) && isChromaticLand(idx + 1);
+        const vert = isChromaticLand(idx - srcW) && isChromaticLand(idx + srcW);
         if (horiz || vert) barrier[idx] = 1;
       }
     }
@@ -461,7 +463,7 @@ function segmentSourceRegions(rgba, srcW, srcH, srcOcean, srcBarrier, colorToler
 
   // Measure interior pixel fraction AND accumulate pure interior RGB (zero
   // border-darkening contamination!). Narrow islands/peninsulas like Philippines,
-  // Japan, Portugal, Belgium, and Netherlands now report their exact fill RGB.
+  // Japan, Portugal, Belgium, Belize, Jamaica, and Netherlands report exact fill RGB.
   const nReg = regions.length + 1;
   const interiorCounts = new Int32Array(nReg);
   const intSumR = new Float64Array(nReg);
@@ -489,16 +491,23 @@ function segmentSourceRegions(rgba, srcW, srcH, srcOcean, srcBarrier, colorToler
     }
   }
 
-  const minAtomic = Math.max(6, Math.round((srcW * srcH) / 240000));
+  const minAtomic = Math.max(5, Math.round((srcW * srcH) / 380000));
   const validRegion = new Uint8Array(nReg);
   for (let i = 0; i < regions.length; i++) {
     const r = regions[i];
     const intC = interiorCounts[r.id];
     const interiorFrac = intC / Math.max(1, r.count);
-    if (r.count >= minAtomic && (interiorFrac >= 0.14 || (r.count >= 80 && interiorFrac >= 0.08))) {
+    // Preserve thin pure-white land corridors (1-2px wide strips like Afghanistan's
+    // Wakhan Corridor or narrow white panhandles) while strictly rejecting 1px dark
+    // border/coastline anti-aliasing halos (interiorFrac === 0).
+    const isThinWhiteStrip = r.count >= 5 && r.isNeutralWhite && r.lightness > 87;
+    if (
+      (r.count >= minAtomic && (interiorFrac >= 0.14 || (r.count >= 80 && interiorFrac >= 0.08)))
+      || isThinWhiteStrip
+    ) {
       validRegion[r.id] = 1;
       // Upgrade region's color to its uncorrupted pure interior mean!
-      if (intC >= 4) {
+      if (intC >= 2) {
         r.r = intSumR[r.id] / intC;
         r.g = intSumG[r.id] / intC;
         r.b = intSumB[r.id] / intC;
@@ -682,6 +691,205 @@ function despeckleLabels(labels, earthMask, passes = 1) {
       }
     }
     labels.set(tmp);
+  }
+}
+
+// Cached inter-country land border distance map per earthMask instance.
+// Note: land-ocean coastlines are NOT counted as inter-country borders, so
+// narrow coastal peninsulas/islands remain interior while inter-country border
+// rims are identified cleanly.
+const maskBorderRimCache = new WeakMap();
+
+function getCountryBorderRim(earthMask) {
+  const cached = maskBorderRimCache.get(earthMask);
+  if (cached) return cached;
+
+  const { width: W, height: H, countryIndex } = earthMask;
+  const total = W * H;
+  const rimDist = Math.max(2, Math.min(6, Math.round(W / 560)));
+  const dist = new Uint8Array(total);
+  dist.fill(rimDist + 1);
+  const queue = new Int32Array(total);
+  let head = 0, tail = 0;
+
+  for (let y = 0; y < H; y++) {
+    const rowOff = y * W;
+    for (let x = 0; x < W; x++) {
+      const idx = rowOff + x;
+      const c = countryIndex[idx];
+      if (c < 0) continue;
+      const xl = x === 0 ? W - 1 : x - 1;
+      const xr = x === W - 1 ? 0 : x + 1;
+      const cL = countryIndex[rowOff + xl];
+      const cR = countryIndex[rowOff + xr];
+      const cU = y > 0 ? countryIndex[idx - W] : -1;
+      const cD = y + 1 < H ? countryIndex[idx + W] : -1;
+      if (
+        (cL >= 0 && cL !== c)
+        || (cR >= 0 && cR !== c)
+        || (cU >= 0 && cU !== c)
+        || (cD >= 0 && cD !== c)
+      ) {
+        dist[idx] = 0;
+        queue[tail++] = idx;
+      }
+    }
+  }
+
+  while (head < tail) {
+    const cur = queue[head++];
+    const nd = dist[cur] + 1;
+    if (nd > rimDist) continue;
+    const c = countryIndex[cur];
+    const x = cur % W;
+    const y = (cur - x) / W;
+    const xl = x === 0 ? W - 1 : x - 1;
+    const xr = x === W - 1 ? 0 : x + 1;
+    const visit = (ni) => {
+      if (countryIndex[ni] === c && dist[ni] > nd) {
+        dist[ni] = nd;
+        queue[tail++] = ni;
+      }
+    };
+    visit(y * W + xl);
+    visit(y * W + xr);
+    if (y > 0) visit(cur - W);
+    if (y + 1 < H) visit(cur + W);
+  }
+
+  const res = { dist, rimDist };
+  maskBorderRimCache.set(earthMask, res);
+  return res;
+}
+
+/**
+ * Snap inter-country border-rim alignment jitter to Natural Earth boundaries:
+ * - If a Natural Earth country is overwhelmingly one polity with NO secondary
+ *   polity holding deep interior territory (e.g. Afghanistan + Wakhan Corridor,
+ *   Iran, Spain, Nepal), snap the entire country cleanly to that polity.
+ * - If a country is genuinely split (e.g. Canada + Newfoundland/Labrador,
+ *   1922 Poland + East Prussia, or alternate-history continental splits), leave
+ *   its internal border completely intact and only erase thin <1.5% rim-bleed
+ *   slivers from unrelated third neighbors.
+ */
+function snapNaturalEarthBorders(labels, earthMask) {
+  const { width: W, height: H, countryIndex, names } = earthMask;
+  const nCountries = names.length;
+  if (!nCountries) return;
+
+  const { dist, rimDist } = getCountryBorderRim(earthMask);
+  const total = W * H;
+
+  const totalCells = new Int32Array(nCountries);
+  const totalDeep = new Int32Array(nCountries);
+  const countryPolities = Array.from({ length: nCountries }, () => new Map());
+  const countryDeep = Array.from({ length: nCountries }, () => new Map());
+
+  for (let i = 0; i < total; i++) {
+    const c = countryIndex[i];
+    if (c < 0) continue;
+    const pid = labels[i];
+    if (pid <= 0) continue;
+    totalCells[c]++;
+    const cmap = countryPolities[c];
+    cmap.set(pid, (cmap.get(pid) || 0) + 1);
+    if (dist[i] > rimDist) {
+      totalDeep[c]++;
+      const dmap = countryDeep[c];
+      dmap.set(pid, (dmap.get(pid) || 0) + 1);
+    }
+  }
+
+  const snapWholeTo = new Int16Array(nCountries);
+  const rimNoiseByCountry = Array.from({ length: nCountries }, () => null);
+
+  for (let c = 0; c < nCountries; c++) {
+    const tot = totalCells[c];
+    if (tot <= 0) continue;
+    const cmap = countryPolities[c];
+    if (cmap.size <= 1) continue;
+
+    let domPid = 0, domCnt = 0;
+    for (const [pid, cnt] of cmap.entries()) {
+      if (cnt > domCnt) { domCnt = cnt; domPid = pid; }
+    }
+    const domShare = domCnt / tot;
+    const dmap = countryDeep[c];
+    const isNarrowCountry = totalDeep[c] < tot * 0.25;
+    const minRealDeep = Math.max(10, Math.round(tot * 0.015));
+
+    let hasRealSecondary = false;
+    for (const [pid, cnt] of cmap.entries()) {
+      if (pid === domPid) continue;
+      const dc = dmap.get(pid) || 0;
+      if (isNarrowCountry ? (cnt >= Math.max(8, tot * 0.18)) : (dc >= minRealDeep)) {
+        hasRealSecondary = true;
+        break;
+      }
+    }
+
+    if (domShare >= 0.80 && !hasRealSecondary) {
+      snapWholeTo[c] = domPid;
+    } else if (!isNarrowCountry) {
+      // Split country: remove tiny rim-only spillover from unrelated neighbors.
+      const noise = new Set();
+      for (const [pid, cnt] of cmap.entries()) {
+        if (pid === domPid) continue;
+        if ((dmap.get(pid) || 0) === 0 && cnt < Math.max(20, tot * 0.02)) {
+          noise.add(pid);
+        }
+      }
+      if (noise.size > 0) rimNoiseByCountry[c] = noise;
+    }
+  }
+
+  // Apply whole-country snaps and clear rim-only slivers inside split countries.
+  let clearedAny = false;
+  for (let i = 0; i < total; i++) {
+    const c = countryIndex[i];
+    if (c < 0) continue;
+    const target = snapWholeTo[c];
+    if (target > 0) {
+      labels[i] = target;
+    } else {
+      const noise = rimNoiseByCountry[c];
+      if (noise && noise.has(labels[i])) {
+        labels[i] = 0;
+        clearedAny = true;
+      }
+    }
+  }
+
+  // Fill cleared rim-sliver cells strictly from same-country neighbors.
+  if (clearedAny) {
+    const queue = new Int32Array(total);
+    let head = 0, tail = 0;
+    for (let i = 0; i < total; i++) {
+      const c = countryIndex[i];
+      if (c >= 0 && rimNoiseByCountry[c] && labels[i] > 0) {
+        queue[tail++] = i;
+      }
+    }
+    while (head < tail) {
+      const cur = queue[head++];
+      const c = countryIndex[cur];
+      const lbl = labels[cur];
+      const x = cur % W;
+      const y = (cur - x) / W;
+      const xl = x === 0 ? W - 1 : x - 1;
+      const xr = x === W - 1 ? 0 : x + 1;
+      const visit = (ni) => {
+        if (countryIndex[ni] === c && labels[ni] === 0) {
+          labels[ni] = lbl;
+          queue[tail++] = ni;
+        }
+      };
+      visit(y * W + xl);
+      visit(y * W + xr);
+      if (y > 0) visit(cur - W);
+      if (y + 1 < H) visit(cur + W);
+    }
+    propagateUnassignedLand(labels, earthMask);
   }
 }
 
@@ -1211,6 +1419,9 @@ export function extractPolitiesFromMap(image, alignment, earthMask, options = {}
 
   propagateUnassignedLand(labels, earthMask);
   despeckleLabels(labels, earthMask, 1);
+  if (options.snapNaturalBorders !== false) {
+    snapNaturalEarthBorders(labels, earthMask);
+  }
 
   const polities = kept.map((c, idx) => ({
     id: idx + 1,

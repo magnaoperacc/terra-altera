@@ -816,6 +816,11 @@ export function PolityEditorStage({
                 onChange={(e) => onChangeExtractOptions({ ...extractOptions, minAreaPct: Number(e.target.value) })} />
             </label>
             <label className="check">
+              <input type="checkbox" checked={extractOptions.snapNaturalBorders !== false}
+                onChange={(e) => onChangeExtractOptions({ ...extractOptions, snapNaturalBorders: e.target.checked })} />
+              Snap natural borders to Natural Earth 10m
+            </label>
+            <label className="check">
               <input type="checkbox" checked={extractOptions.keepWhiteSeparate !== false}
                 onChange={(e) => onChangeExtractOptions({ ...extractOptions, keepWhiteSeparate: e.target.checked })} />
               Keep white/neutral bordered countries separate

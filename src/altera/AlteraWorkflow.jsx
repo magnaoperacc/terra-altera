@@ -25,6 +25,7 @@ const DEFAULT_EXTRACT_OPTIONS = {
   cleanTextAndBorders: true,
   excludeOceanColor: true,
   keepWhiteSeparate: true,
+  snapNaturalBorders: true,
   splitDisconnected: false
 };
 
@@ -186,11 +187,14 @@ export function AlteraWorkflow({
 
   const handleImportIntoStudio = () => {
     if (!doc) return;
-    setBusy('Building watertight 2D & 3D polity geometry…');
+    setBusy('Anchoring coastlines to Natural Earth 10m and building 2D & 3D geometry…');
     requestAnimationFrame(() => {
       setTimeout(() => {
         try {
-          const regions = vectorizePolityDocument(doc);
+          const regions = vectorizePolityDocument(doc, {
+            baseCountries,
+            earthMask: editorMask
+          });
           onComplete({
             name: worldName.trim() || 'Alternate Earth',
             alignment,

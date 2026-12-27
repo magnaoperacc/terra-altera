@@ -201,15 +201,22 @@ export default function App() {
     return () => { dead = true; };
   }, [baseCountries.length]);
 
-  const activeAlteraWorld = useMemo(
-    () => (s.alteraWorld ? deserializeAlteraWorld(s.alteraWorld) : null),
-    [s.alteraWorld]
-  );
+  const alteraWorldCacheRef = useRef(new WeakMap());
+
+  const activeAlteraWorld = useMemo(() => {
+    if (!s.alteraWorld) return null;
+    const cached = alteraWorldCacheRef.current.get(s.alteraWorld);
+    if (cached) return cached;
+    return deserializeAlteraWorld(s.alteraWorld, baseCountries);
+  }, [s.alteraWorld, baseCountries]);
   const usingAlteraWorld = !!(activeAlteraWorld && s.showAlteraWorld !== false && s.destination !== 'explore');
   const regions = usingAlteraWorld ? activeAlteraWorld.regions : geoRegions;
 
   const handleAlteraComplete = useCallback((world) => {
     const serialized = serializeAlteraWorld(world);
+    if (serialized && world.regions?.length) {
+      alteraWorldCacheRef.current.set(serialized, world);
+    }
     const prevData = getState().data || {};
     const nextData = {};
     for (const p of world.doc.polities) {

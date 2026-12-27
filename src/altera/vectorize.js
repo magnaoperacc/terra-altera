@@ -1,17 +1,26 @@
+import polygonClipping from 'polygon-clipping';
 import { rewindFeature } from '../geo.js';
+import { buildEarthLandMask } from './landMask.js';
 
 // ---------------------------------------------------------------------------
-// Watertight Shared-Arc Topological Vectorizer.
+// Natural Earth 10m Exact-Coastline & Smooth-Border Topological Vectorizer.
 //
 // Converts an equirectangular polity label grid (`Int16Array` of W × H where
 // 0 = ocean and 1..K = polity ID) into seamless, gap-free GeoJSON MultiPolygons
 // compatible with Terra Cognita's 2D MapView, 3D GlobeView, and pick.js.
 //
-// Key invariant (matching Terra Cognita's shared-edge subdivision rule):
-//   Every shared border arc between two polities (A, B) is extracted ONCE,
-//   smoothed and simplified ONCE with pinned junction endpoints, and reused in
-//   forward orientation by A and reverse orientation by B — guaranteeing zero
-//   sliver gaps and zero overlaps on both the 2D projection and the 3D sphere.
+// When Terra Cognita's Natural Earth 10m `baseCountries` are provided:
+//   1. Land-ocean coastlines are ALWAYS pulled 100% verbatim from Terra
+//      Cognita's Natural Earth 10m vector geometry — zero choppy raster stairs.
+//   2. Whole countries matching a single polity keep their exact verbatim
+//      Natural Earth 10m boundaries (mountains, rivers, narrow corridors like
+//      Afghanistan's Wakhan Corridor, archipelagos, and fjords).
+//   3. Split countries (custom/historical borders cutting across modern states)
+//      are partitioned by multi-pass Chaikin-smoothed shared vector arcs and
+//      clipped exactly against Natural Earth 10m via `polygon-clipping`.
+//   4. Adjacent countries belonging to the same polity are dissolved via
+//      bbox-grouped `polygon-clipping.union` so multi-country empires have
+//      clean unified silhouettes with zero internal modern-country seams.
 // ---------------------------------------------------------------------------
 
 /** Douglas-Peucker polyline simplification keeping start & end vertices pinned. */
@@ -106,50 +115,148 @@ function pointInRing(ring, x, y) {
   return inside;
 }
 
-/**
- * Vectorize a `PolityDocument` into Terra Cognita-compatible `regions`:
- *   [{ key, name, iso, admin, alteraId, alteraColor, areaKm2, notes, feature }]
- */
-export function vectorizePolityDocument(doc, options = {}) {
-  const { width: W, height: H, labels, polities } = doc;
-  const smoothPasses = options.smoothPasses ?? 1;
-  const simplifyDeg = options.simplifyDeg ?? Math.max(0.08, (180 / H) * 0.35);
-  const VW = W + 1;
+function geometryToMultiPolygon(geom) {
+  if (!geom) return [];
+  if (geom.type === 'Polygon') return [geom.coordinates];
+  if (geom.type === 'MultiPolygon') return geom.coordinates;
+  return [];
+}
 
+function polygonBbox(poly) {
+  const outer = poly[0];
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (let i = 0; i < outer.length; i++) {
+    const x = outer[i][0];
+    const y = outer[i][1];
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
+  }
+  return [minX, minY, maxX, maxY];
+}
+
+function bboxesOverlap(a, b, pad = 0.002) {
+  return a[0] <= b[2] + pad && a[2] + pad >= b[0] && a[1] <= b[3] + pad && a[3] + pad >= b[1];
+}
+
+function roundMultiPolygon(mp, factor = 1e5) {
+  return mp.map((poly) => poly.map((ring) => ring.map(([x, y]) => [
+    Math.round(x * factor) / factor,
+    Math.round(y * factor) / factor
+  ])));
+}
+
+/**
+ * Clean & filter polygons returned by polygon-clipping: discard degenerate
+ * sliver rings (< 4 verts or area < 1e-7 sq deg) and clamp latitude safely.
+ */
+function sanitizeMultiPolygon(mp, minArea = 1e-7) {
+  const clean = [];
+  for (let p = 0; p < mp.length; p++) {
+    const poly = mp[p];
+    if (!poly || !poly.length || poly[0].length < 4) continue;
+    const outerArea = Math.abs(signedRingArea(poly[0]));
+    if (outerArea < minArea) continue;
+    const rings = [poly[0]];
+    for (let h = 1; h < poly.length; h++) {
+      if (poly[h] && poly[h].length >= 4 && Math.abs(signedRingArea(poly[h])) >= minArea) {
+        rings.push(poly[h]);
+      }
+    }
+    clean.push(rings);
+  }
+  return clean;
+}
+
+/**
+ * Expand `labels` outward into ocean cells (up to `maxSteps` grid cells) via
+ * multi-source BFS so extended polity domains completely cover every Natural
+ * Earth 10m coastline cape, fjord, delta, and coastal islet before clipping.
+ */
+function expandLabelsIntoOcean(labels, W, H, maxSteps = 22) {
+  const total = W * H;
+  const out = new Int16Array(labels);
+  const dist = new Uint8Array(total);
+  const queue = new Int32Array(total);
+  let head = 0, tail = 0;
+
+  for (let y = 0; y < H; y++) {
+    const rowOff = y * W;
+    for (let x = 0; x < W; x++) {
+      const idx = rowOff + x;
+      if (out[idx] <= 0) continue;
+      // Only seed coastal land cells that touch at least one ocean cell.
+      const xl = x === 0 ? W - 1 : x - 1;
+      const xr = x === W - 1 ? 0 : x + 1;
+      if (
+        out[rowOff + xl] === 0
+        || out[rowOff + xr] === 0
+        || (y > 0 && out[idx - W] === 0)
+        || (y + 1 < H && out[idx + W] === 0)
+      ) {
+        queue[tail++] = idx;
+      }
+    }
+  }
+
+  while (head < tail) {
+    const cur = queue[head++];
+    const nd = dist[cur] + 1;
+    if (nd > maxSteps) continue;
+    const lbl = out[cur];
+    const x = cur % W;
+    const y = (cur - x) / W;
+    const xl = x === 0 ? W - 1 : x - 1;
+    const xr = x === W - 1 ? 0 : x + 1;
+
+    const visit = (ni) => {
+      if (out[ni] === 0) {
+        out[ni] = lbl;
+        dist[ni] = nd;
+        queue[tail++] = ni;
+      }
+    };
+    visit(y * W + xl);
+    visit(y * W + xr);
+    if (y > 0) visit(cur - W);
+    if (y + 1 < H) visit(cur + W);
+  }
+
+  return out;
+}
+
+/**
+ * Trace watertight shared-arc MultiPolygons from an equirectangular label grid
+ * for a requested set of polity IDs, applying multi-pass Chaikin smoothing once
+ * per shared arc so adjacent polities share exact vertices with zero gaps.
+ */
+function traceLabelGridPolygons(labels, W, H, targetIds, smoothPasses, simplifyDeg) {
+  const VW = W + 1;
   const vKey = (vx, vy) => vy * VW + vx;
   const vToLngLat = (vx, vy) => {
     const lng = Math.max(-180, Math.min(180, -180 + (vx / W) * 360));
     const lat = Math.max(-89.9, Math.min(89.9, 90 - (vy / H) * 180));
-    return [Math.round(lng * 10000) / 10000, Math.round(lat * 10000) / 10000];
+    return [Math.round(lng * 100000) / 100000, Math.round(lat * 100000) / 100000];
   };
 
-  // Helper to read polity ID at grid cell (cx, cy); outside bounds is 0 (ocean/seam).
   const cellAt = (cx, cy) => {
     if (cx < 0 || cx >= W || cy < 0 || cy >= H) return 0;
     return labels[cy * W + cx];
   };
 
-  // Build directed boundary half-edges per polity.
-  // For each polity `id`, outgoing edges keep `id` on the LEFT (CCW in lng/lat
-  // where +y is north = decreasing row vy).
-  // Wait: in grid coords (vx right, vy down), a cell (cx, cy) has corners:
-  //   TL=(cx, cy), TR=(cx+1, cy), BR=(cx+1, cy+1), BL=(cx, cy+1).
-  // In lng/lat (lng increases with vx, lat DECREASES with vy), CCW around the cell is:
-  //   BL -> BR -> TR -> TL -> BL
-  //   Bottom: (cx, cy+1) -> (cx+1, cy+1)   (south neighbor cy+1)
-  //   Right:  (cx+1, cy+1) -> (cx+1, cy)   (east neighbor cx+1)
-  //   Top:    (cx+1, cy) -> (cx, cy)       (north neighbor cy-1)
-  //   Left:   (cx, cy) -> (cx, cy+1)       (west neighbor cx-1)
+  const targetSet = targetIds ? new Set(targetIds) : null;
   const edgesByPolity = new Map();
-  const vertexDegree = new Map(); // total undirected boundary edges touching a vertex
+  const vertexDegree = new Map();
 
   const addEdge = (pid, u, v, other) => {
-    let map = edgesByPolity.get(pid);
-    if (!map) { map = new Map(); edgesByPolity.set(pid, map); }
-    let arr = map.get(u);
-    if (!arr) { arr = []; map.set(u, arr); }
-    arr.push({ to: v, other, used: false });
-    // Count undirected boundary degree once (only when pid > other).
+    if (!targetSet || targetSet.has(pid)) {
+      let map = edgesByPolity.get(pid);
+      if (!map) { map = new Map(); edgesByPolity.set(pid, map); }
+      let arr = map.get(u);
+      if (!arr) { arr = []; map.set(u, arr); }
+      arr.push({ to: v, other, used: false });
+    }
     if (pid > other) {
       vertexDegree.set(u, (vertexDegree.get(u) || 0) + 1);
       vertexDegree.set(v, (vertexDegree.get(v) || 0) + 1);
@@ -176,8 +283,6 @@ export function vectorizePolityDocument(doc, options = {}) {
     }
   }
 
-  // Determine topological junction vertices: any boundary vertex with undirected
-  // degree !== 2, OR lying on the ±180° antimeridian or ±90° pole seam.
   const isJunction = (vk) => {
     if ((vertexDegree.get(vk) || 0) !== 2) return true;
     const vx = vk % VW;
@@ -185,8 +290,6 @@ export function vectorizePolityDocument(doc, options = {}) {
     return vx === 0 || vx === W || vy === 0 || vy === H;
   };
 
-  // Cache smoothed & simplified shared arcs by canonical endpoint + first-step key
-  // so both sides of a shared border receive IDENTICAL vertices!
   const arcCache = new Map();
 
   function smoothSharedArc(vKeys, closed) {
@@ -200,8 +303,6 @@ export function vectorizePolityDocument(doc, options = {}) {
       return pts;
     }
 
-    // Canonicalize direction between first and last (with second vertex tie-break
-    // for two-junction closed loops!) so A->B and B->A hit the exact same cache key.
     const fwdKey = `${vKeys[0]}:${vKeys[1]}:${vKeys[vKeys.length - 1]}:${vKeys.length}`;
     const revKey = `${vKeys[vKeys.length - 1]}:${vKeys[vKeys.length - 2]}:${vKeys[0]}:${vKeys.length}`;
     const reverse = revKey < fwdKey;
@@ -211,7 +312,6 @@ export function vectorizePolityDocument(doc, options = {}) {
     if (!cached) {
       const ordered = reverse ? [...vKeys].reverse() : vKeys;
       let pts = ordered.map((vk) => vToLngLat(vk % VW, (vk - (vk % VW)) / VW));
-      // Do not smooth straight antimeridian seam segments.
       const onSeam = (vKeys[0] % VW === 0 && vKeys[vKeys.length - 1] % VW === 0)
         || (vKeys[0] % VW === W && vKeys[vKeys.length - 1] % VW === W);
       if (!onSeam) {
@@ -227,26 +327,15 @@ export function vectorizePolityDocument(doc, options = {}) {
     return reverse ? [...cached].reverse() : cached;
   }
 
-  /**
-   * Trace all closed rings for a single polity using minimal-right-turn /
-   * deterministic edge chaining, splitting each ring at junction vertices so
-   * every shared border segment goes through `smoothSharedArc`.
-   */
-  function tracePolityRings(pid) {
+  function tracePolityPolygons(pid) {
     const adj = edgesByPolity.get(pid);
     if (!adj) return [];
 
-    // Helper: pick the next unused outgoing edge at vertex `cur` coming from `prev`.
-    // When multiple edges leave a saddle vertex (degree 4 checkerboard), turning
-    // right-most keeps rings non-self-intersecting.
     const pickNext = (prev, cur, list) => {
-      let best = null;
       if (list.length === 1) return list[0].used ? null : list[0];
       const px = prev % VW, py = (prev - px) / VW;
       const cx = cur % VW, cy = (cur - cx) / VW;
       const inDx = cx - px, inDy = cy - py;
-      // Right turn priority in grid coords (vx right, vy down):
-      // right-turn = (-inDy, inDx), straight = (inDx, inDy), left = (inDy, -inDx)
       const rank = (nx, ny) => {
         const dx = nx - cx, dy = ny - cy;
         if (dx === -inDy && dy === inDx) return 0;
@@ -254,7 +343,7 @@ export function vectorizePolityDocument(doc, options = {}) {
         if (dx === inDy && dy === -inDx) return 2;
         return 3;
       };
-      let bestRank = 99;
+      let best = null, bestRank = 99;
       for (const edge of list) {
         if (edge.used) continue;
         const nx = edge.to % VW, ny = (edge.to - nx) / VW;
@@ -290,10 +379,8 @@ export function vectorizePolityDocument(doc, options = {}) {
       }
     }
 
-    // Smooth each ring while sharing arcs between junction vertices.
     const smoothedRings = [];
     for (const rv of rawRings) {
-      // Find all junction indices in [0 .. rv.length - 2].
       const n = rv.length - 1;
       const junctions = [];
       for (let i = 0; i < n; i++) {
@@ -328,30 +415,19 @@ export function vectorizePolityDocument(doc, options = {}) {
         }
       }
 
-      if (coords && coords.length >= 4) {
-        smoothedRings.push(coords);
-      }
+      if (coords && coords.length >= 4) smoothedRings.push(coords);
     }
-    return smoothedRings;
-  }
-
-  // Assemble polygons (outer rings + nested holes) for every polity.
-  const regions = [];
-  for (const p of polities) {
-    const rings = tracePolityRings(p.id);
-    if (!rings.length) continue;
 
     const outers = [];
     const holes = [];
-    for (const ring of rings) {
+    for (const ring of smoothedRings) {
       const area = signedRingArea(ring);
       if (Math.abs(area) < 1e-6) continue;
       if (area > 0) outers.push({ ring, area, holes: [] });
       else holes.push({ ring, area: Math.abs(area) });
     }
-    if (!outers.length) continue;
+    if (!outers.length) return [];
 
-    // Sort smallest outer first so a hole attaches to its innermost enclosing outer ring.
     outers.sort((a, b) => a.area - b.area);
     for (const h of holes) {
       const [hx, hy] = h.ring[0];
@@ -363,39 +439,285 @@ export function vectorizePolityDocument(doc, options = {}) {
       }
     }
 
-    // Sort largest outer first (matching Terra Cognita's labelPoint & focusBounds conventions).
     outers.sort((a, b) => b.area - a.area);
-    const polygons = outers.map((o) => [o.ring, ...o.holes]);
-    const geometry = polygons.length === 1
-      ? { type: 'Polygon', coordinates: polygons[0] }
-      : { type: 'MultiPolygon', coordinates: polygons };
-
-    const feature = rewindFeature({
-      type: 'Feature',
-      properties: {
-        id: p.key,
-        name: p.name,
-        code: p.code,
-        color: p.color,
-        area_km2: p.areaKm2,
-        notes: p.notes || ''
-      },
-      geometry
-    });
-
-    regions.push({
-      key: p.key,
-      name: p.name,
-      iso: p.code,
-      admin: p.key,
-      alteraId: p.id,
-      alteraColor: p.color,
-      areaKm2: p.areaKm2,
-      notes: p.notes || '',
-      feature
-    });
+    return outers.map((o) => [o.ring, ...o.holes]);
   }
 
+  const result = new Map();
+  for (const pid of edgesByPolity.keys()) {
+    const polys = tracePolityPolygons(pid);
+    if (polys.length) result.set(pid, polys);
+  }
+  return result;
+}
+
+/**
+ * Union a polity's list of exact Natural Earth 10m polygons, grouping by
+ * overlapping bounding boxes so disconnected overseas colonies never waste time
+ * checking against each other while touching neighboring countries dissolve
+ * seamlessly into one border-free silhouette.
+ */
+function dissolvePolityPolygons(polys) {
+  if (polys.length <= 1) return polys;
+
+  const n = polys.length;
+  const bboxes = polys.map(polygonBbox);
+  const parent = Int32Array.from({ length: n }, (_, i) => i);
+  const find = (x) => {
+    while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; }
+    return x;
+  };
+  const unite = (a, b) => {
+    const ra = find(a), rb = find(b);
+    if (ra !== rb) parent[rb] = ra;
+  };
+
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      if (bboxesOverlap(bboxes[i], bboxes[j], 0.002)) unite(i, j);
+    }
+  }
+
+  const groups = new Map();
+  for (let i = 0; i < n; i++) {
+    const r = find(i);
+    let g = groups.get(r);
+    if (!g) { g = []; groups.set(r, g); }
+    g.push(polys[i]);
+  }
+
+  const merged = [];
+  for (const group of groups.values()) {
+    if (group.length === 1) {
+      merged.push(group[0]);
+      continue;
+    }
+    try {
+      const u = polygonClipping.union(...group.map((p) => [p]));
+      const clean = sanitizeMultiPolygon(u);
+      for (const poly of clean) merged.push(poly);
+    } catch {
+      try {
+        const u = polygonClipping.union(...group.map((p) => roundMultiPolygon([p])));
+        const clean = sanitizeMultiPolygon(u);
+        for (const poly of clean) merged.push(poly);
+      } catch {
+        for (const poly of group) merged.push(poly);
+      }
+    }
+  }
+  return merged;
+}
+
+/** Build a Terra Cognita region entry from a polity and its finalized MultiPolygon. */
+function buildRegionFromPolygons(p, polygons) {
+  if (!polygons || !polygons.length) return null;
+  // Sort largest outer ring first (matching Terra Cognita's labelPoint & focusBounds conventions).
+  const sorted = [...polygons].sort(
+    (a, b) => Math.abs(signedRingArea(b[0])) - Math.abs(signedRingArea(a[0]))
+  );
+  const geometry = sorted.length === 1
+    ? { type: 'Polygon', coordinates: sorted[0] }
+    : { type: 'MultiPolygon', coordinates: sorted };
+
+  const feature = rewindFeature({
+    type: 'Feature',
+    properties: {
+      id: p.key,
+      name: p.name,
+      code: p.code,
+      color: p.color,
+      area_km2: p.areaKm2,
+      notes: p.notes || ''
+    },
+    geometry
+  });
+
+  return {
+    key: p.key,
+    name: p.name,
+    iso: p.code,
+    admin: p.key,
+    alteraId: p.id,
+    alteraColor: p.color,
+    areaKm2: p.areaKm2,
+    notes: p.notes || '',
+    feature
+  };
+}
+
+/**
+ * Vectorize a `PolityDocument` against Terra Cognita's Natural Earth 10m
+ * `baseCountries` so EVERY land-ocean coastline and matching natural border
+ * comes verbatim from Natural Earth 10m, while custom/split inland borders are
+ * silky-smooth shared vector curves clipped cleanly into Natural Earth 10m.
+ */
+function vectorizeWithNaturalEarth(doc, baseCountries, earthMask, options) {
+  const { width: W, height: H, labels, polities } = doc;
+  const mask = (earthMask && earthMask.width === W && earthMask.height === H)
+    ? earthMask
+    : buildEarthLandMask(baseCountries, W, H);
+
+  const nCountries = baseCountries.length;
+  const countryPolities = Array.from({ length: nCountries }, () => new Map());
+  const { countryIndex } = mask;
+  const total = W * H;
+
+  for (let i = 0; i < total; i++) {
+    const c = countryIndex[i];
+    if (c < 0 || c >= nCountries) continue;
+    const pid = labels[i];
+    if (pid <= 0) continue;
+    const cmap = countryPolities[c];
+    cmap.set(pid, (cmap.get(pid) || 0) + 1);
+  }
+
+  // Expand labels into ocean so:
+  //   (a) tiny oceanic islands missed by rasterization inherit their polity cleanly, and
+  //   (b) split-country smooth domains cover 100% of Natural Earth 10m fjords/capes.
+  const expandSteps = Math.max(14, Math.min(28, Math.round(W / 110)));
+  const extLabels = expandLabelsIntoOcean(labels, W, H, expandSteps);
+
+  const polityPieces = new Map(polities.map((p) => [p.id, []]));
+  const splitCountries = [];
+  const splitPolityIds = new Set();
+
+  for (let cIdx = 0; cIdx < nCountries; cIdx++) {
+    const cMP = geometryToMultiPolygon(baseCountries[cIdx].feature?.geometry);
+    if (!cMP.length) continue;
+    const cmap = countryPolities[cIdx];
+
+    if (cmap.size === 0) {
+      // Micro-island country smaller than 1 grid cell (e.g. Vatican, Monaco, Tuvalu, Nauru):
+      // sample expanded label grid at its first ring vertex.
+      const pt = cMP[0]?.[0]?.[0];
+      if (!pt) continue;
+      const col = Math.max(0, Math.min(W - 1, Math.floor(((pt[0] + 180) / 360) * W)));
+      const row = Math.max(0, Math.min(H - 1, Math.floor(((90 - pt[1]) / 180) * H)));
+      const pid = extLabels[row * W + col];
+      const bucket = polityPieces.get(pid);
+      if (bucket) {
+        for (const poly of cMP) bucket.push(poly);
+      }
+      continue;
+    }
+
+    if (cmap.size === 1) {
+      // Whole Natural Earth 10m country — pull verbatim with ZERO rasterization!
+      const [pid] = cmap.keys();
+      const bucket = polityPieces.get(pid);
+      if (bucket) {
+        for (const poly of cMP) bucket.push(poly);
+      }
+      continue;
+    }
+
+    // Split country: collect participating polities for smooth shared-arc clipping.
+    splitCountries.push({ cIdx, cMP, pids: [...cmap.keys()] });
+    for (const pid of cmap.keys()) splitPolityIds.add(pid);
+  }
+
+  // Trace smooth shared-arc extended polygons ONLY for polities that cut through
+  // split countries (3 Chaikin smoothing passes -> silky-smooth custom borders!).
+  if (splitCountries.length > 0 && splitPolityIds.size > 0) {
+    const smoothPasses = options.smoothPasses ?? 3;
+    const simplifyDeg = options.simplifyDeg ?? Math.max(0.03, (180 / H) * 0.24);
+    const extendedPolys = traceLabelGridPolygons(extLabels, W, H, splitPolityIds, smoothPasses, simplifyDeg);
+
+    // Precompute bounding boxes for extended polity polygons so intersection only
+    // touches local overlapping parts (huge speedup for global empires!).
+    const extWithBbox = new Map();
+    for (const [pid, mp] of extendedPolys.entries()) {
+      extWithBbox.set(pid, mp.map((poly) => ({ poly, bbox: polygonBbox(poly) })));
+    }
+
+    for (const { cMP, pids } of splitCountries) {
+      for (let pIdx = 0; pIdx < cMP.length; pIdx++) {
+        const islandPoly = cMP[pIdx];
+        const iBbox = polygonBbox(islandPoly);
+
+        // Find which participating polities overlap this specific island/mainland polygon.
+        const overlapping = [];
+        for (const pid of pids) {
+          const candidates = extWithBbox.get(pid);
+          if (!candidates) continue;
+          const localExt = [];
+          for (let i = 0; i < candidates.length; i++) {
+            if (bboxesOverlap(iBbox, candidates[i].bbox, 0.02)) {
+              localExt.push(candidates[i].poly);
+            }
+          }
+          if (localExt.length) overlapping.push({ pid, localExt });
+        }
+
+        if (overlapping.length === 0) continue;
+        if (overlapping.length === 1) {
+          // Fast path: this island of a split country (e.g. Arctic Canada islands)
+          // belongs entirely to one polity — keep verbatim Natural Earth 10m!
+          const bucket = polityPieces.get(overlapping[0].pid);
+          if (bucket) bucket.push(islandPoly);
+          continue;
+        }
+
+        const singleMP = [islandPoly];
+        for (const { pid, localExt } of overlapping) {
+          const bucket = polityPieces.get(pid);
+          if (!bucket) continue;
+          let clipped = null;
+          try {
+            clipped = polygonClipping.intersection(singleMP, localExt);
+          } catch {
+            try {
+              clipped = polygonClipping.intersection(roundMultiPolygon(singleMP), roundMultiPolygon(localExt));
+            } catch {
+              clipped = null;
+            }
+          }
+          if (clipped && clipped.length) {
+            const clean = sanitizeMultiPolygon(clipped);
+            for (const poly of clean) bucket.push(poly);
+          }
+        }
+      }
+    }
+  }
+
+  // Dissolve touching countries inside each polity and assemble Terra Cognita regions.
+  const regions = [];
+  for (const p of polities) {
+    const rawPolys = polityPieces.get(p.id);
+    if (!rawPolys || !rawPolys.length) continue;
+    const dissolved = dissolvePolityPolygons(rawPolys);
+    const region = buildRegionFromPolygons(p, dissolved);
+    if (region) regions.push(region);
+  }
+  return regions;
+}
+
+/**
+ * Vectorize a `PolityDocument` into Terra Cognita-compatible `regions`:
+ *   [{ key, name, iso, admin, alteraId, alteraColor, areaKm2, notes, feature }]
+ *
+ * Pass `options.baseCountries` (and optional `options.earthMask`) to anchor all
+ * coastlines and matching natural borders verbatim to Natural Earth 10m!
+ */
+export function vectorizePolityDocument(doc, options = {}) {
+  if (Array.isArray(options.baseCountries) && options.baseCountries.length > 0) {
+    return vectorizeWithNaturalEarth(doc, options.baseCountries, options.earthMask || null, options);
+  }
+
+  // Fallback (when called without Natural Earth polygons): smooth shared-arc tracing.
+  const { width: W, height: H, labels, polities } = doc;
+  const smoothPasses = options.smoothPasses ?? 3;
+  const simplifyDeg = options.simplifyDeg ?? Math.max(0.04, (180 / H) * 0.25);
+  const traced = traceLabelGridPolygons(labels, W, H, null, smoothPasses, simplifyDeg);
+
+  const regions = [];
+  for (const p of polities) {
+    const polys = traced.get(p.id);
+    const region = buildRegionFromPolygons(p, polys);
+    if (region) regions.push(region);
+  }
   return regions;
 }
 
