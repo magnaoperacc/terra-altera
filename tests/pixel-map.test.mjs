@@ -30,3 +30,15 @@ assert.equal(new DataView(pngHeader(33314,17324,[[0,0,0]])[1].buffer).getUint32(
 console.log('PASS quality endpoints, projection bounds, dateline closures, and PNG chunks');
 
 assert.equal(PIXEL_DEFAULTS.centralMeridian,11);
+assert.equal(PIXEL_DEFAULTS.keepColors,false);
+const { normalizeHexColor } = await import('../src/pixelMap.js');
+assert.equal(normalizeHexColor('#f0a'),'#ff00aa');
+assert.equal(normalizeHexColor('rgb(10, 20, 30)'),'#0a141e');
+assert.equal(normalizeHexColor('#ABCDEF'),'#abcdef');
+const rgbaHeader = pngHeader(120, 60, null);
+assert.equal(rgbaHeader.length, 2, 'RGBA PNG header omits PLTE and tRNS chunks');
+assert.equal(rgbaHeader[1][17], 6, 'RGBA IHDR uses colorType 6');
+const indexedHeader = pngHeader(120, 60, [[0,0,0],[255,0,0],[0,255,0],[0,0,255]]);
+assert.equal(indexedHeader.length, 4, 'Indexed PNG header emits IHDR + PLTE + tRNS');
+assert.equal(indexedHeader[1][17], 3, 'Indexed IHDR uses colorType 3');
+console.log('PASS keepColors normalization and indexed/RGBA PNG header checks');

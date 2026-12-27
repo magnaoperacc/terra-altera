@@ -17,7 +17,12 @@ export function PixelMapPanel({ busy, progress, onExport, onCancelExport }) {
   return <details className="panel-section pixel-map-options">
     <summary>Pixel map</summary>
     <p className="dim small">Export a centered, complete world in the selected 2D projection, with solid colors and crisp pixel edges.</p>
-    {['land', 'water', 'borders'].map(key => <div className="control-label" key={key}>
+    <label className="check">
+      <input type="checkbox" checked={!!options.keepColors}
+        onChange={e => update({ keepColors: e.target.checked })} />
+      Keep original map colors
+    </label>
+    {(options.keepColors ? ['water', 'borders'] : ['land', 'water', 'borders']).map(key => <div className="control-label" key={key}>
       {key[0].toUpperCase() + key.slice(1)} color
       <ColorPicker label={key[0].toUpperCase() + key.slice(1)} value={options[key]} onChange={e => update({ [key]: e.target.value })} />
     </div>)}

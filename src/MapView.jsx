@@ -51,6 +51,8 @@ function MapView({ regions, rivers, lakes, onSelect, onHover, colorForRegion, fo
   const zoomRef = useRef(null);
   const transformRef = useRef(zoomIdentity);
   const watchersRef = useRef(new Set());
+  const colorForRegionRef = useRef(colorForRegion);
+  colorForRegionRef.current = colorForRegion;
   const [size, setSize] = useState({ w: 800, h: 500 });
 
   const { theme, mapColors, layers, selection, projection, points } = useStore((s) => s);
@@ -410,10 +412,12 @@ function MapView({ regions, rivers, lakes, onSelect, onHover, colorForRegion, fo
         const frame = exportProjection(projection, options.km2PerPixel, options.centralMeridian);
         const exportPath = geoPath(frame.projection);
         const land = regions.map(r => exportPath(r.feature) || '');
+        const getCol = colorForRegionRef.current;
+        const landColors = regions.map(r => (getCol ? getCol(r.key) : null) || r.alteraColor || null);
         const borders = exportPath(geographicBorders(regions.map(r => r.feature)));
         return preparePixelScene({
           size: { w: frame.width, h: frame.height }, transform: { k: 1, x: 0, y: 0 },
-          spherePath: exportPath(SPHERE), landPaths: land, bordersPath: borders,
+          spherePath: exportPath(SPHERE), landPaths: land, landColors, bordersPath: borders,
           riversPath: hydro.rivers ? exportPath(hydro.rivers) : '',
           lakePaths: hydro.lakes ? hydro.lakes.features.map(f => exportPath(f)) : []
         });

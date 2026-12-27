@@ -26,6 +26,8 @@ const DEFAULT_EXTRACT_OPTIONS = {
   cleanTextAndBorders: true,
   excludeOceanColor: true,
   keepWhiteSeparate: true,
+  separateBorderedPolities: true,
+  fillCutoffPoles: true,
   snapNaturalBorders: true,
   splitDisconnected: false
 };

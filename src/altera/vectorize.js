@@ -228,15 +228,33 @@ function expandLabelsIntoOcean(labels, W, H, maxSteps = 22) {
 
 /**
  * Trace watertight shared-arc MultiPolygons from an equirectangular label grid
- * for a requested set of polity IDs, applying multi-pass Chaikin smoothing once
- * per shared arc so adjacent polities share exact vertices with zero gaps.
+ * (or a padded local sub-window of a global grid) for a requested set of polity
+ * IDs. Collapses orthogonal pixel staircases with Douglas-Peucker BEFORE running
+ * multi-pass Chaikin smoothing once per shared arc so adjacent polities share
+ * exact silky-smooth vector vertices with zero gaps or stair-steps.
  */
-function traceLabelGridPolygons(labels, W, H, targetIds, smoothPasses, simplifyDeg) {
+function traceLabelGridPolygons(
+  labels,
+  W,
+  H,
+  targetIds,
+  smoothPasses,
+  simplifyDeg,
+  preSimplifyDeg = 0,
+  windowSpec = null
+) {
+  const colOffset = windowSpec ? windowSpec.colOffset : 0;
+  const rowOffset = windowSpec ? windowSpec.rowOffset : 0;
+  const fullW = windowSpec ? windowSpec.fullW : W;
+  const fullH = windowSpec ? windowSpec.fullH : H;
+
   const VW = W + 1;
   const vKey = (vx, vy) => vy * VW + vx;
   const vToLngLat = (vx, vy) => {
-    const lng = Math.max(-180, Math.min(180, -180 + (vx / W) * 360));
-    const lat = Math.max(-89.9, Math.min(89.9, 90 - (vy / H) * 180));
+    const gx = colOffset + vx;
+    const gy = rowOffset + vy;
+    const lng = Math.max(-180, Math.min(180, -180 + (gx / fullW) * 360));
+    const lat = Math.max(-89.9, Math.min(89.9, 90 - (gy / fullH) * 180));
     return [Math.round(lng * 100000) / 100000, Math.round(lat * 100000) / 100000];
   };
 
@@ -292,11 +310,27 @@ function traceLabelGridPolygons(labels, W, H, targetIds, smoothPasses, simplifyD
 
   const arcCache = new Map();
 
+  function simplifyClosedRing(pts, eps) {
+    if (pts.length <= 5 || eps <= 0) return pts;
+    // Split closed ring at two opposite anchor points so Douglas-Peucker never collapses it.
+    const n = pts.length - 1;
+    const mid = Math.floor(n / 2);
+    const a = simplifyLine(pts.slice(0, mid + 1), eps);
+    const b = simplifyLine(pts.slice(mid), eps);
+    const merged = [...a, ...b.slice(1)];
+    if (merged.length < 4) return pts;
+    const first = merged[0];
+    const last = merged[merged.length - 1];
+    if (first[0] !== last[0] || first[1] !== last[1]) merged.push(first);
+    return merged;
+  }
+
   function smoothSharedArc(vKeys, closed) {
     if (closed) {
       let pts = vKeys.map((vk) => vToLngLat(vk % VW, (vk - (vk % VW)) / VW));
+      if (preSimplifyDeg > 0) pts = simplifyClosedRing(pts, preSimplifyDeg);
       for (let p = 0; p < smoothPasses; p++) pts = smoothChaikin(pts, true);
-      pts = simplifyLine(pts, simplifyDeg);
+      pts = simplifyClosedRing(pts, simplifyDeg);
       if (pts.length >= 3 && (pts[0][0] !== pts[pts.length - 1][0] || pts[0][1] !== pts[pts.length - 1][1])) {
         pts.push(pts[0]);
       }
@@ -312,9 +346,17 @@ function traceLabelGridPolygons(labels, W, H, targetIds, smoothPasses, simplifyD
     if (!cached) {
       const ordered = reverse ? [...vKeys].reverse() : vKeys;
       let pts = ordered.map((vk) => vToLngLat(vk % VW, (vk - (vk % VW)) / VW));
-      const onSeam = (vKeys[0] % VW === 0 && vKeys[vKeys.length - 1] % VW === 0)
-        || (vKeys[0] % VW === W && vKeys[vKeys.length - 1] % VW === W);
-      if (!onSeam) {
+      const x0 = ordered[0] % VW, y0 = (ordered[0] - x0) / VW;
+      const x1 = ordered[ordered.length - 1] % VW, y1 = (ordered[ordered.length - 1] - x1) / VW;
+      const onFrame = (x0 === 0 && x1 === 0)
+        || (x0 === W && x1 === W)
+        || (y0 === 0 && y1 === 0)
+        || (y0 === H && y1 === H);
+      if (!onFrame) {
+        // Collapse 1-cell orthogonal raster staircases into diagonal chords BEFORE Chaikin!
+        if (preSimplifyDeg > 0 && pts.length > 3) {
+          pts = simplifyLine(pts, preSimplifyDeg);
+        }
         for (let p = 0; p < smoothPasses; p++) pts = smoothChaikin(pts, false);
         pts = simplifyLine(pts, simplifyDeg);
       } else {
@@ -572,45 +614,181 @@ function buildRegionFromPolygons(p, polygons) {
   };
 }
 
+function safeClipOp(op, mpA, mpB) {
+  if (!mpA?.length || !mpB?.length) return null;
+  try {
+    return op(mpA, mpB);
+  } catch {
+    try {
+      return op(roundMultiPolygon(mpA), roundMultiPolygon(mpB));
+    } catch {
+      return null;
+    }
+  }
+}
+
 /**
- * Sample which polity IDs from `extLabels` appear along an individual island/mainland
- * polygon (and interior grid for large polygons) so non-split islands of split
- * countries skip `polygonClipping.intersection` completely!
+ * Sample which polity IDs from `cIdx` appear on an individual island/mainland
+ * polygon (checking ring vertices + interior grid) so non-split coastal islands
+ * of split countries skip polygon clipping completely.
  */
-function samplePolitiesOnPolygon(poly, bbox, extLabels, W, H, allowedSet) {
+function samplePolitiesOnPolygon(poly, bbox, cIdx, labels, extLabels, countryIndex, W, H, allowedSet) {
   const found = new Set();
   const outer = poly[0];
-  const stride = outer.length > 300 ? Math.max(1, Math.floor(outer.length / 200)) : 1;
-  for (let i = 0; i < outer.length; i += stride) {
-    const col = Math.max(0, Math.min(W - 1, Math.floor(((outer[i][0] + 180) / 360) * W)));
-    const row = Math.max(0, Math.min(H - 1, Math.floor(((90 - outer[i][1]) / 180) * H)));
-    const pid = extLabels[row * W + col];
+  const stride = outer.length > 360 ? Math.max(1, Math.floor(outer.length / 240)) : 1;
+
+  const sampleAt = (lng, lat, strictCountry) => {
+    const col = Math.max(0, Math.min(W - 1, Math.floor(((lng + 180) / 360) * W)));
+    const row = Math.max(0, Math.min(H - 1, Math.floor(((90 - lat) / 180) * H)));
+    const idx = row * W + col;
+    if (strictCountry && countryIndex[idx] !== cIdx) return;
+    const pid = strictCountry ? labels[idx] : extLabels[idx];
     if (pid > 0 && allowedSet.has(pid)) found.add(pid);
+  };
+
+  for (let i = 0; i < outer.length; i += stride) {
+    sampleAt(outer[i][0], outer[i][1], true);
   }
-  // For large polygons (> 1.5° span), also sample a quick 6×6 interior grid to catch enclaves.
+
+  // Sample an interior grid (8×8 for medium, 12×12 for huge countries) to catch interior splits & enclaves.
   const spanX = bbox[2] - bbox[0];
   const spanY = bbox[3] - bbox[1];
-  if (spanX > 1.5 || spanY > 1.5) {
-    const steps = 6;
+  if (spanX > 0.4 || spanY > 0.4) {
+    const steps = (spanX > 8 || spanY > 8) ? 12 : 8;
     for (let gy = 1; gy < steps; gy++) {
       const lat = bbox[1] + (spanY * gy) / steps;
-      const row = Math.max(0, Math.min(H - 1, Math.floor(((90 - lat) / 180) * H)));
       for (let gx = 1; gx < steps; gx++) {
         const lng = bbox[0] + (spanX * gx) / steps;
-        const col = Math.max(0, Math.min(W - 1, Math.floor(((lng + 180) / 360) * W)));
-        const pid = extLabels[row * W + col];
-        if (pid > 0 && allowedSet.has(pid)) found.add(pid);
+        sampleAt(lng, lat, true);
       }
+    }
+  }
+
+  // Fallback for tiny coastal islets smaller than 1 grid cell: sample extLabels.
+  if (found.size === 0) {
+    for (let i = 0; i < outer.length; i += stride) {
+      sampleAt(outer[i][0], outer[i][1], false);
     }
   }
   return found;
 }
 
 /**
+ * Build a 100%-complete local smooth vector partition for ONE split polygon of
+ * country `cIdx`. Only polities inside `activeSet` populate this padded local
+ * grid — neighboring whole countries (like UAE/Oman/Jordan next to a split
+ * Saudi Arabia) are excluded so smoothed domains extend generously OUTSIDE
+ * every Natural Earth coastline and neighbor border, eliminating ALL ocean
+ * seepage slivers!
+ */
+function buildLocalSplitDomains(
+  iBbox,
+  cIdx,
+  activeSet,
+  labels,
+  countryIndex,
+  land,
+  W,
+  H,
+  smoothPasses,
+  preSimplifyDeg,
+  simplifyDeg
+) {
+  const pad = 14;
+  const c0 = Math.max(0, Math.floor(((iBbox[0] + 180) / 360) * W) - pad);
+  const c1 = Math.min(W - 1, Math.ceil(((iBbox[2] + 180) / 360) * W) + pad);
+  const r0 = Math.max(0, Math.floor(((90 - iBbox[3]) / 180) * H) - pad);
+  const r1 = Math.min(H - 1, Math.ceil(((90 - iBbox[1]) / 180) * H) + pad);
+  const lw = c1 - c0 + 1;
+  const lh = r1 - r0 + 1;
+  const lTotal = lw * lh;
+
+  const local = new Int16Array(lTotal);
+  const counts = new Map();
+  const queue = new Int32Array(lTotal);
+  const adjDist = new Uint8Array(lTotal);
+  let head = 0, tail = 0;
+
+  // 1. Seed strictly with `cIdx`'s own active polity pixels.
+  for (let ly = 0; ly < lh; ly++) {
+    const gRow = (r0 + ly) * W;
+    const lRow = ly * lw;
+    for (let lx = 0; lx < lw; lx++) {
+      const gIdx = gRow + (c0 + lx);
+      if (countryIndex[gIdx] !== cIdx) continue;
+      const pid = labels[gIdx];
+      if (pid > 0 && activeSet.has(pid)) {
+        const lIdx = lRow + lx;
+        local[lIdx] = pid;
+        counts.set(pid, (counts.get(pid) || 0) + 1);
+        queue[tail++] = lIdx;
+      }
+    }
+  }
+  if (tail === 0) return { domains: new Map(), counts };
+
+  // 2. Continuity fringe (up to 5 land-connected cells into adjacent countries that
+  //    share the exact same active polities) so custom borders crossing two split
+  //    countries meet cleanly with zero kink while foreign countries stay empty (0).
+  const fringeQueue = new Int32Array(lTotal);
+  let fHead = 0, fTail = tail;
+  for (let i = 0; i < tail; i++) fringeQueue[i] = queue[i];
+  const maxFringe = 5;
+  while (fHead < fTail) {
+    const cur = fringeQueue[fHead++];
+    const nd = adjDist[cur] + 1;
+    if (nd > maxFringe) continue;
+    const lx = cur % lw;
+    const ly = (cur - lx) / lw;
+    const tryFringe = (nx, ny) => {
+      const ni = ny * lw + nx;
+      if (local[ni] !== 0) return;
+      const gIdx = (r0 + ny) * W + (c0 + nx);
+      if (!land[gIdx]) return;
+      const pid = labels[gIdx];
+      if (pid > 0 && activeSet.has(pid)) {
+        local[ni] = pid;
+        adjDist[ni] = nd;
+        fringeQueue[fTail++] = ni;
+        queue[tail++] = ni;
+      }
+    };
+    if (lx > 0) tryFringe(lx - 1, ly);
+    if (lx + 1 < lw) tryFringe(lx + 1, ly);
+    if (ly > 0) tryFringe(lx, ly - 1);
+    if (ly + 1 < lh) tryFringe(lx, ly + 1);
+  }
+
+  // 3. Multi-source BFS fills 100% of the padded local box (ocean + foreign borders).
+  while (head < tail) {
+    const cur = queue[head++];
+    const lbl = local[cur];
+    const lx = cur % lw;
+    const ly = (cur - lx) / lw;
+    const spread = (ni) => {
+      if (local[ni] === 0) {
+        local[ni] = lbl;
+        queue[tail++] = ni;
+      }
+    };
+    if (lx > 0) spread(cur - 1);
+    if (lx + 1 < lw) spread(cur + 1);
+    if (ly > 0) spread(cur - lw);
+    if (ly + 1 < lh) spread(cur + lw);
+  }
+
+  const domains = traceLabelGridPolygons(
+    local, lw, lh, activeSet, smoothPasses, simplifyDeg, preSimplifyDeg,
+    { colOffset: c0, rowOffset: r0, fullW: W, fullH: H }
+  );
+  return { domains, counts };
+}
+
+/**
  * Vectorize a `PolityDocument` against Terra Cognita's Natural Earth 10m
  * `baseCountries` so EVERY land-ocean coastline and matching natural border
  * comes verbatim from Natural Earth 10m, while custom/split inland borders are
- * silky-smooth shared vector curves clipped cleanly into Natural Earth 10m.
+ * silky-smooth shared vector curves partitioned watertightly with zero ocean gaps.
  */
 function vectorizeWithNaturalEarth(doc, baseCountries, earthMask, options) {
   const { width: W, height: H, labels, polities } = doc;
@@ -620,21 +798,26 @@ function vectorizeWithNaturalEarth(doc, baseCountries, earthMask, options) {
 
   const nCountries = baseCountries.length;
   const countryPolities = Array.from({ length: nCountries }, () => new Map());
-  const { countryIndex } = mask;
+  const countryLandCells = new Int32Array(nCountries);
+  const countryUnassigned = new Int32Array(nCountries);
+  const { countryIndex, land } = mask;
   const total = W * H;
 
   for (let i = 0; i < total; i++) {
     const c = countryIndex[i];
     if (c < 0 || c >= nCountries) continue;
+    countryLandCells[c]++;
     const pid = labels[i];
-    if (pid <= 0) continue;
+    if (pid <= 0) {
+      countryUnassigned[c]++;
+      continue;
+    }
     const cmap = countryPolities[c];
     cmap.set(pid, (cmap.get(pid) || 0) + 1);
   }
 
-  // Expand labels into ocean so:
-  //   (a) tiny oceanic islands missed by rasterization inherit their polity cleanly, and
-  //   (b) split-country smooth domains cover 100% of Natural Earth 10m fjords/capes.
+  // Expand labels into ocean so tiny micro-islands (< 1 grid cell, e.g. Vatican,
+  // Monaco, Tuvalu, Nauru) inherit their nearby polity cleanly.
   const expandSteps = Math.max(14, Math.min(28, Math.round(W / 110)));
   const extLabels = expandLabelsIntoOcean(labels, W, H, expandSteps);
 
@@ -642,7 +825,6 @@ function vectorizeWithNaturalEarth(doc, baseCountries, earthMask, options) {
   // Natural Earth country never waste time checking union against each other.
   const polityPieces = new Map(polities.map((p) => [p.id, []]));
   const splitCountries = [];
-  const splitPolityIds = new Set();
 
   for (let cIdx = 0; cIdx < nCountries; cIdx++) {
     const cMP = geometryToMultiPolygon(baseCountries[cIdx].feature?.geometry);
@@ -650,8 +832,11 @@ function vectorizeWithNaturalEarth(doc, baseCountries, earthMask, options) {
     const cmap = countryPolities[cIdx];
 
     if (cmap.size === 0) {
-      // Micro-island country smaller than 1 grid cell (e.g. Vatican, Monaco, Tuvalu, Nauru):
-      // sample expanded label grid at its first ring vertex.
+      // If this country HAS real land cells on the grid and ALL of them were
+      // intentionally left unassigned (e.g. cut-off polar Antarctica/Arctic),
+      // respect that and leave it unassigned rather than bleeding a neighbor in!
+      if (countryLandCells[cIdx] > 0) continue;
+      // Micro-island country smaller than 1 grid cell: sample expanded label grid.
       const pt = cMP[0]?.[0]?.[0];
       if (!pt) continue;
       const col = Math.max(0, Math.min(W - 1, Math.floor(((pt[0] + 180) / 360) * W)));
@@ -664,7 +849,7 @@ function vectorizeWithNaturalEarth(doc, baseCountries, earthMask, options) {
       continue;
     }
 
-    if (cmap.size === 1) {
+    if (cmap.size === 1 && countryUnassigned[cIdx] === 0) {
       // Whole Natural Earth 10m country — pull verbatim with ZERO rasterization!
       const [pid] = cmap.keys();
       const bucket = polityPieces.get(pid);
@@ -674,79 +859,116 @@ function vectorizeWithNaturalEarth(doc, baseCountries, earthMask, options) {
       continue;
     }
 
-    // Split country: collect participating polities for smooth shared-arc clipping.
-    splitCountries.push({ cIdx, cMP, pids: [...cmap.keys()], pidSet: new Set(cmap.keys()) });
-    for (const pid of cmap.keys()) splitPolityIds.add(pid);
-  }
-
-  // Trace smooth shared-arc extended polygons ONLY for polities that cut through
-  // split countries (3 Chaikin smoothing passes -> silky-smooth custom borders!).
-  if (splitCountries.length > 0 && splitPolityIds.size > 0) {
-    const smoothPasses = options.smoothPasses ?? 3;
-    const simplifyDeg = options.simplifyDeg ?? Math.max(0.03, (180 / H) * 0.24);
-    const extendedPolys = traceLabelGridPolygons(extLabels, W, H, splitPolityIds, smoothPasses, simplifyDeg);
-
-    // Precompute bounding boxes for extended polity polygons so intersection only
-    // touches local overlapping parts.
-    const extWithBbox = new Map();
-    for (const [pid, mp] of extendedPolys.entries()) {
-      extWithBbox.set(pid, mp.map((poly) => ({ poly, bbox: polygonBbox(poly) })));
+    // If a country has only 1 assigned polity plus some unassigned polar cells:
+    // if >96% assigned, keep whole cleanly; otherwise clip off only unassigned polar cutoff.
+    if (cmap.size === 1 && countryUnassigned[cIdx] > 0) {
+      const [pid] = cmap.keys();
+      if (countryUnassigned[cIdx] < countryLandCells[cIdx] * 0.04) {
+        const bucket = polityPieces.get(pid);
+        if (bucket) {
+          for (const poly of cMP) bucket.push({ poly, countryIdx: cIdx });
+        }
+        continue;
+      }
+      // Partially cut-off country: keep only the assigned portion using sentinel -1 for unassigned.
+      splitCountries.push({
+        cIdx, cMP, pids: [pid], pidSet: new Set([pid]), hasUnassigned: true
+      });
+      continue;
     }
 
-    for (const { cIdx, cMP, pids, pidSet } of splitCountries) {
+    // Split country: partition with silky-smooth local domains & watertight difference.
+    splitCountries.push({
+      cIdx, cMP, pids: [...cmap.keys()], pidSet: new Set(cmap.keys()), hasUnassigned: countryUnassigned[cIdx] > countryLandCells[cIdx] * 0.04
+    });
+  }
+
+  if (splitCountries.length > 0) {
+    const cellDeg = 180 / H;
+    const smoothPasses = options.smoothPasses ?? 3;
+    // Collapse 1-cell pixel staircases into diagonal chords BEFORE Chaikin smoothing!
+    const preSimplifyDeg = options.preSimplifyDeg ?? Math.max(0.14, cellDeg * 1.45);
+    const simplifyDeg = options.simplifyDeg ?? Math.max(0.015, cellDeg * 0.14);
+
+    for (const { cIdx, cMP, pids, pidSet, hasUnassigned } of splitCountries) {
       for (let pIdx = 0; pIdx < cMP.length; pIdx++) {
         const islandPoly = cMP[pIdx];
         const iBbox = polygonBbox(islandPoly);
 
-        // Fast exact check: sample extLabels directly on this island's ring/interior!
-        // Skips 98% of unnecessary polygonClipping.intersection calls on Arctic/coastal islands!
-        const hitPids = samplePolitiesOnPolygon(islandPoly, iBbox, extLabels, W, H, pidSet);
-        if (hitPids.size === 1) {
+        const hitPids = samplePolitiesOnPolygon(
+          islandPoly, iBbox, cIdx, labels, extLabels, countryIndex, W, H, pidSet
+        );
+        if (hitPids.size === 0) continue;
+        if (hitPids.size === 1 && !hasUnassigned) {
           const [onlyPid] = hitPids;
           const bucket = polityPieces.get(onlyPid);
           if (bucket) bucket.push({ poly: islandPoly, countryIdx: cIdx });
           continue;
         }
 
-        const activePids = hitPids.size > 1 ? [...hitPids] : pids;
-        const overlapping = [];
-        for (const pid of activePids) {
-          const candidates = extWithBbox.get(pid);
-          if (!candidates) continue;
-          const localExt = [];
-          for (let i = 0; i < candidates.length; i++) {
-            if (bboxesOverlap(iBbox, candidates[i].bbox, 0.02)) {
-              localExt.push(candidates[i].poly);
+        const activePids = hitPids.size > 1 ? [...hitPids] : (hasUnassigned ? [...hitPids] : pids);
+        const activeSet = new Set(activePids);
+
+        // If this country is partially cut off at the poles (has unassigned land),
+        // represent unassigned land with a temporary sentinel ID so cut-off caps stay empty!
+        const UNASSIGNED_SENTINEL = 32000;
+        let workingLabels = labels;
+        if (hasUnassigned) {
+          activeSet.add(UNASSIGNED_SENTINEL);
+          // Build a tiny view only if needed inside buildLocalSplitDomains via a local pass:
+          workingLabels = new Int16Array(labels);
+          for (let i = 0; i < total; i++) {
+            if (countryIndex[i] === cIdx && workingLabels[i] === 0) {
+              workingLabels[i] = UNASSIGNED_SENTINEL;
             }
           }
-          if (localExt.length) overlapping.push({ pid, localExt });
         }
 
-        if (overlapping.length === 0) continue;
-        if (overlapping.length === 1) {
-          const bucket = polityPieces.get(overlapping[0].pid);
-          if (bucket) bucket.push({ poly: islandPoly, countryIdx: cIdx });
+        const { domains, counts } = buildLocalSplitDomains(
+          iBbox, cIdx, activeSet, workingLabels, countryIndex, land, W, H,
+          smoothPasses, preSimplifyDeg, simplifyDeg
+        );
+
+        const presentPids = [...activeSet].filter((pid) => domains.has(pid));
+        if (presentPids.length === 0) continue;
+        if (presentPids.length === 1) {
+          const onlyPid = presentPids[0];
+          if (onlyPid !== UNASSIGNED_SENTINEL) {
+            const bucket = polityPieces.get(onlyPid);
+            if (bucket) bucket.push({ poly: islandPoly, countryIdx: cIdx });
+          }
           continue;
         }
 
-        const singleMP = [islandPoly];
-        for (const { pid, localExt } of overlapping) {
-          const bucket = polityPieces.get(pid);
-          if (!bucket) continue;
-          let clipped = null;
-          try {
-            clipped = polygonClipping.intersection(singleMP, localExt);
-          } catch {
-            try {
-              clipped = polygonClipping.intersection(roundMultiPolygon(singleMP), roundMultiPolygon(localExt));
-            } catch {
-              clipped = null;
+        // Order ascending by cell count in `cIdx` so the dominant polity gets
+        // the exact remaining remainder -> mathematically ZERO ocean gaps!
+        presentPids.sort((a, b) => (counts.get(a) || 0) - (counts.get(b) || 0));
+
+        let remaining = [islandPoly];
+        for (let i = 0; i < presentPids.length - 1; i++) {
+          if (!remaining.length) break;
+          const pid = presentPids[i];
+          const extMP = domains.get(pid);
+          const clipped = safeClipOp(polygonClipping.intersection, remaining, extMP);
+          const clean = clipped && clipped.length ? sanitizeMultiPolygon(clipped) : [];
+          if (clean.length) {
+            if (pid !== UNASSIGNED_SENTINEL) {
+              const bucket = polityPieces.get(pid);
+              if (bucket) {
+                for (const poly of clean) bucket.push({ poly, countryIdx: -1 });
+              }
             }
+            const nextRem = safeClipOp(polygonClipping.difference, remaining, clean);
+            remaining = nextRem && nextRem.length ? sanitizeMultiPolygon(nextRem) : [];
           }
-          if (clipped && clipped.length) {
-            const clean = sanitizeMultiPolygon(clipped);
-            // Split pieces use countryIdx = -1 so adjacent pieces can dissolve cleanly.
-            for (const poly of clean) bucket.push({ poly, countryIdx: -1 });
+        }
+
+        // Final polity receives 100% of `remaining` -> exact watertight partition!
+        const lastPid = presentPids[presentPids.length - 1];
+        if (remaining.length && lastPid !== UNASSIGNED_SENTINEL) {
+          const bucket = polityPieces.get(lastPid);
+          if (bucket) {
+            for (const poly of remaining) bucket.push({ poly, countryIdx: -1 });
           }
         }
       }
@@ -779,9 +1001,11 @@ export function vectorizePolityDocument(doc, options = {}) {
 
   // Fallback (when called without Natural Earth polygons): smooth shared-arc tracing.
   const { width: W, height: H, labels, polities } = doc;
+  const cellDeg = 180 / H;
   const smoothPasses = options.smoothPasses ?? 3;
-  const simplifyDeg = options.simplifyDeg ?? Math.max(0.04, (180 / H) * 0.25);
-  const traced = traceLabelGridPolygons(labels, W, H, null, smoothPasses, simplifyDeg);
+  const preSimplifyDeg = options.preSimplifyDeg ?? Math.max(0.14, cellDeg * 1.45);
+  const simplifyDeg = options.simplifyDeg ?? Math.max(0.02, cellDeg * 0.16);
+  const traced = traceLabelGridPolygons(labels, W, H, null, smoothPasses, simplifyDeg, preSimplifyDeg);
 
   const regions = [];
   for (const p of polities) {

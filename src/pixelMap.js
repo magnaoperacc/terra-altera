@@ -3,12 +3,29 @@
 export const PIXEL_LAYERS = ['land', 'water', 'rivers', 'lakes', 'borders'];
 export const PIXEL_DEFAULTS = {
   land: '#ffffff', water: '#8bb4f7', borders: '#000000', borderWidth: 1,
+  keepColors: false,
   rivers: true, lakes: true, scale: 1, km2PerPixel: 20, centralMeridian: 11,
   outlines: {}, order: PIXEL_LAYERS, output: 'composite'
 };
 
+/** Normalize any `#rgb`, `#rrggbb`, or `rgb(...)` CSS string to `#rrggbb`. */
+export function normalizeHexColor(color, fallback = '#ffffff') {
+  if (typeof color !== 'string') return fallback;
+  const s = color.trim();
+  if (/^#[0-9a-f]{6}$/i.test(s)) return s.toLowerCase();
+  if (/^#[0-9a-f]{3}$/i.test(s)) {
+    return `#${s[1]}${s[1]}${s[2]}${s[2]}${s[3]}${s[3]}`.toLowerCase();
+  }
+  const m = s.match(/^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i);
+  if (m) {
+    const hex = (v) => Math.max(0, Math.min(255, Math.round(Number(v) || 0))).toString(16).padStart(2, '0');
+    return `#${hex(m[1])}${hex(m[2])}${hex(m[3])}`;
+  }
+  return fallback;
+}
+
 export function paintMask(target, mask, color, invert = false) {
-  const rgb = color.slice(1).match(/../g).map(value => parseInt(value, 16));
+  const rgb = normalizeHexColor(color).slice(1).match(/../g).map(value => parseInt(value, 16));
   for (let i = 0; i < target.length; i += 4) {
     if ((mask[i + 3] >= 128) !== invert) {
       target[i] = rgb[0]; target[i + 1] = rgb[1]; target[i + 2] = rgb[2]; target[i + 3] = 255;
@@ -98,11 +115,23 @@ function compilePath(d = '') {
 }
 
 export function preparePixelScene(scene) {
-  return { ...scene, compiled: {
-    land: scene.landPaths.map(compilePath), lakes: scene.lakePaths.map(compilePath),
-    rivers: [compilePath(scene.riversPath)], borders: [compilePath(scene.bordersPath)],
-    sphere: scene.spherePath ? [compilePath(scene.spherePath)] : null
-  } };
+  const landColors = Array.isArray(scene.landColors)
+    ? scene.landColors.map((c) => (c ? normalizeHexColor(c, '') : ''))
+    : null;
+  return {
+    ...scene,
+    landColors,
+    compiled: {
+      land: scene.landPaths.map((d, i) => ({
+        ...compilePath(d),
+        color: landColors?.[i] || null
+      })),
+      lakes: scene.lakePaths.map(compilePath),
+      rivers: [compilePath(scene.riversPath)],
+      borders: [compilePath(scene.bordersPath)],
+      sphere: scene.spherePath ? [compilePath(scene.spherePath)] : null
+    }
+  };
 }
 
 // A separable box dilation produces an integer-width outline in linear time.
@@ -128,7 +157,7 @@ export function dilateMask(mask, width, height, radius) {
 }
 
 export function renderPixelMap(scene, options, tile = null) {
-  const { size, landPaths, bordersPath, riversPath, lakePaths, compiled } = scene;
+  const { size, landPaths, landColors, bordersPath, riversPath, lakePaths, compiled } = scene;
   const o = { ...PIXEL_DEFAULTS, ...options };
   o.borderWidth = Math.max(1, Math.min(20, Math.round(Number(o.borderWidth) || 1)));
   const width = tile?.width || Math.round(size.w * o.scale), height = tile?.height || Math.round(size.h * o.scale);
@@ -152,7 +181,8 @@ export function renderPixelMap(scene, options, tile = null) {
     }
     return m.getImageData(0, 0, width, height).data;
   };
-  const land = drawMask(compiled?.land || landPaths);
+  const landShapes = compiled?.land || landPaths;
+  const land = drawMask(landShapes);
   const sphere = compiled?.sphere ? drawMask(compiled.sphere) : scene.spherePath ? drawMask([scene.spherePath]) : null;
   const water = new Uint8ClampedArray(land.length);
   for(let i=3;i<water.length;i+=4) water[i] = land[i]<128 && (!sphere || sphere[i]>=128) ? 255:0;
@@ -175,7 +205,24 @@ export function renderPixelMap(scene, options, tile = null) {
         const i=j*4; output.data[i]=output.data[i+1]=output.data[i+2]=0; output.data[i+3]=255;
       }
     }
-    paintMask(output.data, data, color);
+    if (layer === 'land' && o.keepColors && (compiled?.land?.some((s) => s.color) || landColors?.some(Boolean))) {
+      // Base-fill with fallback land color first so shared boundaries can never leave transparent gaps.
+      paintMask(output.data, data, o.land);
+      const byColor = new Map();
+      for (let idx = 0; idx < landShapes.length; idx++) {
+        const shape = landShapes[idx];
+        const rawHex = typeof shape === 'string' ? landColors?.[idx] : shape.color;
+        const hex = normalizeHexColor(rawHex || o.land, o.land);
+        let group = byColor.get(hex);
+        if (!group) { group = []; byColor.set(hex, group); }
+        group.push(shape);
+      }
+      for (const [hex, shapes] of byColor.entries()) {
+        paintMask(output.data, drawMask(shapes), hex);
+      }
+    } else {
+      paintMask(output.data, data, color);
+    }
   }
   // Outside the projected Earth is transparency, never an invented ocean.
   if (sphere) for(let i=3;i<output.data.length;i+=4) if(sphere[i]<128) output.data[i]=0;

@@ -16,8 +16,10 @@ import {
   absorbPolity,
   assignPolityBox,
   assignPolityLasso,
+  clearPolarCutoffs,
   createEmptyPolity,
   extractPolitiesFromMap,
+  fillPolarCutoffs,
   floodFillPolity,
   mergePolities,
   paintPolityBrush,
@@ -299,4 +301,159 @@ function renderSyntheticMap({ projection, centralMeridian = 0, minLat = -90, max
   assert.equal(pxDoc.labels[naRow * extractMask.width + naCol], pid);
 }
 
-console.log('PASS Terra Altera projection detection, TPS warp, polity extraction, pixel-by-pixel editing, vectorization and 3D globe geometry');
+// 7. Regression test: two adjacent same-color chromatic countries separated by a
+//    drawn border stay separate polities when `separateBorderedPolities` is on,
+//    and merge when it is turned off.
+{
+  const W = 720, H = 360;
+  const proj = buildImageProjection({ projection: 'equirectangular', centralMeridian: 0 });
+  const rgba = new Uint8ClampedArray(W * H * 4);
+  const ocean = [47, 159, 183];
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const lngLat = proj.imageUVToLngLat((x + 0.5) / W, (y + 0.5) / H);
+      const col = Math.floor(((lngLat[0] + 180) / 360) * extractMask.width);
+      const row = Math.floor(((90 - lngLat[1]) / 180) * extractMask.height);
+      const idx = Math.max(0, Math.min(extractMask.height - 1, row)) * extractMask.width
+        + Math.max(0, Math.min(extractMask.width - 1, col));
+      const isLand = extractMask.land[idx] === 1;
+      let rgb = ocean;
+      if (isLand) {
+        const [lng, lat] = lngLat;
+        if (lng < -30 && lat < 15) {
+          // Two adjacent identical-green South American countries divided by a 2px black border at lng = -58°.
+          rgb = Math.abs(lng - (-58)) < 0.8 ? [15, 15, 15] : [42, 157, 79];
+        } else {
+          rgb = [210, 140, 60];
+        }
+      }
+      const off = (y * W + x) * 4;
+      rgba[off] = rgb[0]; rgba[off + 1] = rgb[1]; rgba[off + 2] = rgb[2]; rgba[off + 3] = 255;
+    }
+  }
+  const align = { projection: 'equirectangular', centralMeridian: 0, minLat: -90, maxLat: 90, crop: { left: 0, right: 0, top: 0, bottom: 0 } };
+  const sampleAt = (d, lng, lat) => {
+    const c = Math.floor(((lng + 180) / 360) * d.width);
+    const r = Math.floor(((90 - lat) / 180) * d.height);
+    return d.labels[r * d.width + c];
+  };
+
+  const sepDoc = extractPolitiesFromMap({ width: W, height: H, rgba }, align, extractMask, {
+    oceanColor: ocean,
+    separateBorderedPolities: true,
+    snapNaturalBorders: false
+  });
+  const westSa = sampleAt(sepDoc, -65, -15);
+  const eastSa = sampleAt(sepDoc, -48, -15);
+  assert.ok(westSa > 0 && eastSa > 0, 'Both South American sides should be detected');
+  assert.notEqual(westSa, eastSa, 'Same-color chromatic countries separated by a drawn border must stay separate polities');
+
+  const mergedDoc = extractPolitiesFromMap({ width: W, height: H, rgba }, align, extractMask, {
+    oceanColor: ocean,
+    separateBorderedPolities: false,
+    snapNaturalBorders: false
+  });
+  assert.equal(sampleAt(mergedDoc, -65, -15), sampleAt(mergedDoc, -48, -15), 'Turning off separateBorderedPolities merges same-color neighbors');
+}
+
+// 8. Regression test: split-country vectorization is 100% watertight against
+//    adjacent whole countries (zero ocean seepage along Saudi-UAE border!) and
+//    produces smooth non-staircase diagonal borders.
+{
+  const W = extractMask.width, H = extractMask.height;
+  const labels = new Int16Array(W * H);
+  const saIdx = extractMask.names.indexOf('Saudi Arabia');
+  assert.ok(saIdx >= 0, 'Saudi Arabia should exist in Natural Earth mask');
+
+  for (let row = 0; row < H; row++) {
+    const lat = 90 - ((row + 0.5) / H) * 180;
+    for (let col = 0; col < W; col++) {
+      const i = row * W + col;
+      if (!extractMask.land[i]) continue;
+      const lng = -180 + ((col + 0.5) / W) * 360;
+      if (extractMask.countryIndex[i] === saIdx) {
+        // Diagonal split inside Saudi Arabia: west Hejaz (1) vs east Nejd (2)
+        labels[i] = (lng + 0.35 * lat < 50.5) ? 1 : 2;
+      } else {
+        // All surrounding countries (UAE, Oman, Jordan, Iraq, Yemen) are polity 3
+        labels[i] = 3;
+      }
+    }
+  }
+  const splitDoc = {
+    width: W,
+    height: H,
+    labels,
+    nextId: 4,
+    polities: [
+      { id: 1, key: 'polity_1', code: 'P01', name: 'Hejaz', color: '#8a4c2d', areaKm2: 1 },
+      { id: 2, key: 'polity_2', code: 'P02', name: 'Nejd', color: '#f5f2eb', areaKm2: 1 },
+      { id: 3, key: 'polity_3', code: 'P03', name: 'Neighbors', color: '#bb0101', areaKm2: 1 }
+    ]
+  };
+  const regions = vectorizePolityDocument(splitDoc, { baseCountries: countries, earthMask: extractMask });
+  assert.equal(regions.length, 3);
+  const pick = buildRegionIndex(regions);
+  // Check interior points of Saudi Arabia AND points close to the Saudi-UAE/Oman/Iraq borders: ZERO ocean seepage!
+  const saProbePoints = [
+    [40, 24], [43, 25], [46, 24], [49, 24], [50.5, 22.8], [52.5, 22.2], [54.5, 22.4], [42, 19], [38, 28]
+  ];
+  for (const [lng, lat] of saProbePoints) {
+    const idx = pick(lng, lat);
+    assert.ok(idx >= 0, `Point [${lng}, ${lat}] inside Saudi Arabia must not seep ocean`);
+    assert.ok(['Hejaz', 'Nejd'].includes(regions[idx].name), `Point [${lng}, ${lat}] should hit Hejaz or Nejd, got ${regions[idx].name}`);
+  }
+}
+
+// 9. Regression test: cut-off north & south polar land stays unassigned when
+//    `fillCutoffPoles: false`, then fills cleanly from colored land via `fillPolarCutoffs`
+//    and clears cleanly via `clearPolarCutoffs`.
+{
+  const W = 720, H = 360;
+  const rgba = new Uint8ClampedArray(W * H * 4);
+  const ocean = [47, 159, 183];
+  const align = { projection: 'equirectangular', centralMeridian: 0, minLat: -55, maxLat: 70, crop: { left: 0, right: 0, top: 0, bottom: 0 } };
+  const proj = buildImageProjection(align);
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const lngLat = proj.imageUVToLngLat((x + 0.5) / W, (y + 0.5) / H);
+      const col = Math.floor(((lngLat[0] + 180) / 360) * extractMask.width);
+      const row = Math.floor(((90 - lngLat[1]) / 180) * extractMask.height);
+      const idx = Math.max(0, Math.min(extractMask.height - 1, row)) * extractMask.width
+        + Math.max(0, Math.min(extractMask.width - 1, col));
+      const isLand = extractMask.land[idx] === 1;
+      let rgb = ocean;
+      if (isLand) {
+        rgb = lngLat[0] < -20 ? [200, 60, 60] : [50, 120, 210];
+      }
+      const off = (y * W + x) * 4;
+      rgba[off] = rgb[0]; rgba[off + 1] = rgb[1]; rgba[off + 2] = rgb[2]; rgba[off + 3] = 255;
+    }
+  }
+
+  const sampleAt = (d, lng, lat) => {
+    const c = Math.floor(((lng + 180) / 360) * d.width);
+    const r = Math.floor(((90 - lat) / 180) * d.height);
+    return d.labels[r * d.width + c];
+  };
+
+  const unmappedDoc = extractPolitiesFromMap({ width: W, height: H, rgba }, align, extractMask, {
+    oceanColor: ocean,
+    fillCutoffPoles: false
+  });
+  const southGreenland = sampleAt(unmappedDoc, -45, 65);
+  assert.ok(southGreenland > 0, 'Southern Greenland inside crop should be colored');
+  assert.equal(sampleAt(unmappedDoc, -40, 80), 0, 'Cut-off northern Greenland should remain unassigned when fillCutoffPoles=false');
+  assert.equal(sampleAt(unmappedDoc, 20, -80), 0, 'Cut-off Antarctica should remain unassigned when fillCutoffPoles=false');
+
+  const filledDoc = fillPolarCutoffs(unmappedDoc, extractMask, { fillNorth: true, fillSouth: true });
+  assert.equal(sampleAt(filledDoc, -40, 80), southGreenland, 'Northern Greenland should inherit southern Greenland polity');
+  assert.ok(sampleAt(filledDoc, 20, -80) > 0, 'Cut-off Antarctica should be filled from nearest colored land');
+
+  const clearedDoc = clearPolarCutoffs(filledDoc, extractMask, { northLat: 72, southLat: -60 });
+  assert.equal(sampleAt(clearedDoc, -40, 80), 0, 'clearPolarCutoffs should clear north of northLat');
+  assert.equal(sampleAt(clearedDoc, 20, -80), 0, 'clearPolarCutoffs should clear south of southLat');
+  assert.equal(sampleAt(clearedDoc, -45, 65), southGreenland, 'clearPolarCutoffs should preserve interior colored land');
+}
+
+console.log('PASS Terra Altera projection detection, TPS warp, polity extraction, border separation, polar cutoffs, pixel-by-pixel editing, watertight vectorization and 3D globe geometry');

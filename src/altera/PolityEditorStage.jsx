@@ -3,9 +3,11 @@ import {
   absorbPolity,
   assignPolityBox,
   assignPolityLasso,
+  clearPolarCutoffs,
   clonePolityDoc,
   computePolityStats,
   createEmptyPolity,
+  fillPolarCutoffs,
   floodFillPolity,
   hexToRgb,
   mergePolities,
@@ -62,13 +64,31 @@ export function PolityEditorStage({
   const [spaceDown, setSpaceDown] = useState(false);
   const [undoStack, setUndoStack] = useState([]);
   const [redoStack, setRedoStack] = useState([]);
-  const [hoverInfo, setHoverInfo] = useState(null); // { col, row, lng, lat, polity, earthName }
+  const [hoverInfo, setHoverInfo] = useState(null); // { col, row, lng, lat, polity, earthName, isUnmappedLand }
   const [boxSel, setBoxSel] = useState(null); // { col0, row0, col1, row1 }
   const [lassoPts, setLassoPts] = useState(null); // [[col, row], ...]
+  const [northCutoffLat, setNorthCutoffLat] = useState(() => {
+    const raw = doc?.coverage?.maxLat ?? alignment?.maxLat ?? 75;
+    return Math.max(45, Math.min(88, Math.round(raw >= 85 ? 75 : raw)));
+  });
+  const [southCutoffLat, setSouthCutoffLat] = useState(() => {
+    const raw = doc?.coverage?.minLat ?? alignment?.minLat ?? -60;
+    return Math.max(-88, Math.min(-40, Math.round(raw <= -85 ? -60 : raw)));
+  });
 
   const dragRef = useRef(null);
   const workingDocRef = useRef(null);
   const [paintTick, setPaintTick] = useState(0);
+
+  const unassignedLandCells = useMemo(() => {
+    if (!earthMask?.land || !doc?.labels) return 0;
+    const { land } = earthMask;
+    const { labels } = doc;
+    let cnt = 0;
+    const n = Math.min(land.length, labels.length);
+    for (let i = 0; i < n; i++) if (land[i] && labels[i] === 0) cnt++;
+    return cnt;
+  }, [doc, earthMask]);
 
   // Keep selectedId valid if polities change.
   useEffect(() => {
@@ -346,7 +366,15 @@ export function PolityEditorStage({
         const idx = rowOffSrc + gx;
         const id = labels[idx];
         if (id <= 0) {
-          dst[dOff] = 24; dst[dOff + 1] = 36; dst[dOff + 2] = 52; dst[dOff + 3] = 255;
+          if (earthMask?.land && earthMask.land[idx]) {
+            const stripe = ((sx + sy) & 7) < 4;
+            dst[dOff] = stripe ? 88 : 66;
+            dst[dOff + 1] = stripe ? 100 : 76;
+            dst[dOff + 2] = stripe ? 116 : 92;
+            dst[dOff + 3] = 255;
+          } else {
+            dst[dOff] = 24; dst[dOff + 1] = 36; dst[dOff + 2] = 52; dst[dOff + 3] = 255;
+          }
           continue;
         }
 
@@ -470,7 +498,7 @@ export function PolityEditorStage({
     // paintTick repaints live strokes without waiting for state commit.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
-    doc.labels, colorLookup, selectedId, paintTick,
+    doc.labels, colorLookup, selectedId, paintTick, earthMask,
     zoom, pan, sourceViewportCanvas, sourceOpacity,
     tool, brushPx, hoverInfo, boxSel, lassoPts, gridToScreen
   ]);
@@ -480,12 +508,13 @@ export function PolityEditorStage({
     const idx = pt.row * doc.width + pt.col;
     const id = doc.labels[idx];
     const polity = id > 0 ? (doc.polities.find((p) => p.id === id) || null) : null;
+    const isUnmappedLand = id <= 0 && !!(earthMask?.land && earthMask.land[idx]);
     let earthName = '';
     if (earthMask?.countryIndex && earthMask.width === doc.width && earthMask.height === doc.height) {
       const cIdx = earthMask.countryIndex[idx];
       if (cIdx >= 0) earthName = earthMask.names[cIdx] || '';
     }
-    return { ...pt, polity, earthName };
+    return { ...pt, polity, isUnmappedLand, earthName };
   }, [doc.labels, doc.polities, doc.width, doc.height, earthMask]);
 
   const onWheel = (e) => {
@@ -698,6 +727,30 @@ export function PolityEditorStage({
     setSelectedId(next.polities[0]?.id ?? null);
   };
 
+  const handleFillUnmappedOnly = () => {
+    if (!unassignedLandCells) return;
+    const next = fillPolarCutoffs(doc, earthMask, { fillNorth: true, fillSouth: true });
+    if (next !== doc) commitDoc(next, doc);
+  };
+
+  const handleFillPolar = ({ fillNorth, fillSouth }) => {
+    const next = fillPolarCutoffs(doc, earthMask, {
+      fillNorth,
+      fillSouth,
+      northLat: fillNorth ? northCutoffLat : null,
+      southLat: fillSouth ? southCutoffLat : null
+    });
+    if (next !== doc) commitDoc(next, doc);
+  };
+
+  const handleClearPolar = () => {
+    const next = clearPolarCutoffs(doc, earthMask, {
+      northLat: northCutoffLat,
+      southLat: southCutoffLat
+    });
+    if (next !== doc) commitDoc(next, doc);
+  };
+
   const filteredPolities = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return doc.polities;
@@ -770,6 +823,8 @@ export function PolityEditorStage({
                   <span className="altera-swatch" style={{ background: hoverInfo.polity.color }} />
                   <strong>{hoverInfo.polity.name}</strong>
                 </>
+              ) : hoverInfo.isUnmappedLand ? (
+                <span className="dim">Unmapped land (cut off)</span>
               ) : (
                 <span className="dim">Ocean</span>
               )}
@@ -821,9 +876,19 @@ export function PolityEditorStage({
               Snap natural borders to Natural Earth 10m
             </label>
             <label className="check">
+              <input type="checkbox" checked={extractOptions.separateBorderedPolities !== false}
+                onChange={(e) => onChangeExtractOptions({ ...extractOptions, separateBorderedPolities: e.target.checked })} />
+              Separate same-color countries across drawn borders
+            </label>
+            <label className="check">
               <input type="checkbox" checked={extractOptions.keepWhiteSeparate !== false}
                 onChange={(e) => onChangeExtractOptions({ ...extractOptions, keepWhiteSeparate: e.target.checked })} />
               Keep white/neutral bordered countries separate
+            </label>
+            <label className="check">
+              <input type="checkbox" checked={extractOptions.fillCutoffPoles !== false}
+                onChange={(e) => onChangeExtractOptions({ ...extractOptions, fillCutoffPoles: e.target.checked })} />
+              Auto-fill cut-off north &amp; south land
             </label>
             <label className="check">
               <input type="checkbox" checked={extractOptions.cleanTextAndBorders !== false}
@@ -838,6 +903,46 @@ export function PolityEditorStage({
             <button className="btn wide" onClick={onReExtract}>Re-detect polities</button>
           </details>
         )}
+
+        <details className="panel-section" open={unassignedLandCells > 0}>
+          <summary>Fill cut-off north &amp; south land</summary>
+          <p className="dim small">
+            For maps cropped near the poles, extend whatever land is colored in across the cut-off north and south regions (keeping Greenland, Canada, and Russia continuous before nearest-neighbor fill).
+          </p>
+          {unassignedLandCells > 0 && (
+            <button className="btn primary wide" onClick={handleFillUnmappedOnly}>
+              Fill unmapped land ({unassignedLandCells.toLocaleString()} px)
+            </button>
+          )}
+          <label className="control-label">
+            North cutoff latitude ({northCutoffLat}°N)
+            <input type="range" min={45} max={88} step={1} value={northCutoffLat}
+              onChange={(e) => setNorthCutoffLat(Number(e.target.value))} />
+          </label>
+          <label className="control-label">
+            South cutoff latitude ({Math.abs(southCutoffLat)}°S)
+            <input type="range" min={-88} max={-40} step={1} value={southCutoffLat}
+              onChange={(e) => setSouthCutoffLat(Number(e.target.value))} />
+          </label>
+          <div className="altera-btn-row">
+            <button className="btn" onClick={() => handleFillPolar({ fillNorth: true, fillSouth: true })}
+              title="Extend colored territories northward above the North cutoff and southward below the South cutoff">
+              Fill N &amp; S
+            </button>
+            <button className="btn" onClick={() => handleFillPolar({ fillNorth: true, fillSouth: false })}
+              title="Extend colored territories northward above the North cutoff">
+              Fill North
+            </button>
+            <button className="btn" onClick={() => handleFillPolar({ fillNorth: false, fillSouth: true })}
+              title="Extend colored territories southward below the South cutoff">
+              Fill South
+            </button>
+            <button className="btn" onClick={handleClearPolar}
+              title="Clear land outside the North and South cutoffs back to unmapped">
+              Clear N/S
+            </button>
+          </div>
+        </details>
 
         {selected && (
           <div className="panel-section altera-selected-card">
