@@ -1,12 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 256" role="img" aria-labelledby="title">
-  <title id="title">Terra Cognita by Magna Opera</title>
+  <title id="title">Terra Altera by Magna Opera</title>
   <g transform="scale(.92) translate(6 11)">
-    <circle cx="124" cy="124" r="76" fill="#191E24" stroke="#6EA8FF" stroke-width="11"/>
-    <path d="M48 124h152M124 48c25 22 38 47 38 76s-13 54-38 76M124 48c-25 22-38 47-38 76s13 54 38 76M62 82c19 13 39 19 62 19s43-6 62-19M62 166c19-13 39-19 62-19s43 6 62 19" fill="none" stroke="#6EA8FF" stroke-width="7" stroke-linecap="round" opacity=".9"/>
-    <path d="M152 129v91l22-21 18 38 20-10-18-36h32l-74-62Z" fill="#FFFFFF" stroke="#111417" stroke-width="7" stroke-linejoin="round"/>
-    <circle cx="197" cy="67" r="13" fill="#6EA8FF"/>
-  <circle cx="51" cy="181" r="13" fill="#6EA8FF"/>
+    <clipPath id="altered"><path d="M138.5 66.5H140a81.5 81.5 0 0 1 0 163h-1.5Z"/></clipPath>
+    <path d="M120 32a76 76 0 0 0 0 152Z" fill="#191E24" stroke="#6EA8FF" stroke-width="11" stroke-linejoin="round"/>
+    <path d="M44 108h76M120 32c-25 22-38 47-38 76s13 54 38 76M58 66c19 13 39 19 62 19M58 150c19-13 39-19 62-19" fill="none" stroke="#6EA8FF" stroke-width="7" opacity=".9"/>
+    <path d="M140 68a80 80 0 0 1 0 160Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M136 148h90M136 64c28 25 42 53 42 84s-14 59-42 84M136 125c26 0 48-6 72-22M136 171c26 0 48 6 72 22" fill="none" stroke="#111417" stroke-width="7" clip-path="url(#altered)"/>
+    <circle cx="203" cy="98" r="16.5" fill="#6EA8FF" stroke="#111417" stroke-width="7"/>
+    <circle cx="47" cy="165" r="13" fill="#6EA8FF"/>
   </g>
-  <text x="270" y="122" fill="#F0F3F7" font-family="Geist, Inter, system-ui, sans-serif" font-size="72" font-weight="700" letter-spacing="-2.5">Terra Cognita</text>
+  <text x="270" y="122" fill="#F0F3F7" font-family="Geist, Inter, system-ui, sans-serif" font-size="72" font-weight="700" letter-spacing="-2.5">Terra Altera</text>
   <text x="274" y="169" fill="#AAB2BC" font-family="IBM Plex Mono, SFMono-Regular, monospace" font-size="18" font-weight="500" letter-spacing="3.2">A MAGNA OPERA PRODUCT</text>
 </svg>
