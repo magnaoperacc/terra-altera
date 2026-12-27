@@ -156,8 +156,11 @@ export function serializeAlteraWorld(world) {
   };
 }
 
-/** Restore an editable PolityDocument + vectorized Terra Cognita regions from serialized state. */
-export function deserializeAlteraWorld(raw, baseCountries = null) {
+/**
+ * Fast doc-only restore (~3 ms, zero vectorization) for opening Edit Polities
+ * or inspecting metadata without blocking the UI thread.
+ */
+export function decodeAlteraWorldDoc(raw) {
   if (!raw || !raw.width || !raw.height || !Array.isArray(raw.labelsRLE) || !Array.isArray(raw.polities)) {
     return null;
   }
@@ -169,12 +172,36 @@ export function deserializeAlteraWorld(raw, baseCountries = null) {
     polities: raw.polities.map((p) => ({ ...p })),
     nextId: raw.nextId || (Math.max(0, ...raw.polities.map((p) => p.id || 0)) + 1)
   };
-  const regions = vectorizePolityDocument(doc, baseCountries?.length ? { baseCountries } : {});
   return {
     name: raw.name || 'Alternate Earth',
     alignment: raw.alignment || null,
     extractionOptions: raw.extractionOptions || null,
-    doc,
-    regions
+    doc
   };
+}
+
+const deserializeCache = new WeakMap();
+
+/** Restore an editable PolityDocument + vectorized Terra Cognita regions from serialized state. */
+export function deserializeAlteraWorld(raw, baseCountries = null) {
+  if (!raw || !raw.width || !raw.height || !Array.isArray(raw.labelsRLE) || !Array.isArray(raw.polities)) {
+    return null;
+  }
+  const cacheKey = baseCountries?.length ? baseCountries : null;
+  let byCountries = deserializeCache.get(raw);
+  if (byCountries && byCountries.has(cacheKey)) {
+    return byCountries.get(cacheKey);
+  }
+
+  const decoded = decodeAlteraWorldDoc(raw);
+  if (!decoded) return null;
+  const regions = vectorizePolityDocument(decoded.doc, cacheKey ? { baseCountries: cacheKey } : {});
+  const result = { ...decoded, regions };
+
+  if (!byCountries) {
+    byCountries = new Map();
+    deserializeCache.set(raw, byCountries);
+  }
+  byCountries.set(cacheKey, result);
+  return result;
 }

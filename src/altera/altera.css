@@ -599,3 +599,23 @@
 .altera-mono {
   font-family: var(--cu-font-data);
 }
+
+.altera-saved-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: var(--cu-radius-md, 8px);
+  border: 1px solid var(--cu-border-strong);
+  background: var(--cu-surface);
+}
+
+.altera-saved-meta {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+

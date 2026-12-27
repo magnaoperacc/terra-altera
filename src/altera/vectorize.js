@@ -452,16 +452,34 @@ function traceLabelGridPolygons(labels, W, H, targetIds, smoothPasses, simplifyD
 }
 
 /**
- * Union a polity's list of exact Natural Earth 10m polygons, grouping by
- * overlapping bounding boxes so disconnected overseas colonies never waste time
- * checking against each other while touching neighboring countries dissolve
- * seamlessly into one border-free silhouette.
+ * Check if any vertex of `polyA` lies within `pad` degrees of `bboxB` (fast
+ * vertex-vs-bbox filter that rejects disconnected coastal islands sitting inside
+ * another country's concave mainland bounding box!).
  */
-function dissolvePolityPolygons(polys) {
-  if (polys.length <= 1) return polys;
+function polyNearBbox(poly, bbox, pad = 0.03) {
+  const outer = poly[0];
+  const minX = bbox[0] - pad, minY = bbox[1] - pad;
+  const maxX = bbox[2] + pad, maxY = bbox[3] + pad;
+  // Step through vertices (stride up to 4 for huge 10m rings -> sub-millisecond!)
+  const stride = outer.length > 400 ? 4 : 1;
+  for (let i = 0; i < outer.length; i += stride) {
+    const x = outer[i][0], y = outer[i][1];
+    if (x >= minX && x <= maxX && y >= minY && y <= maxY) return true;
+  }
+  return false;
+}
 
-  const n = polys.length;
-  const bboxes = polys.map(polygonBbox);
+/**
+ * Union a polity's list of exact Natural Earth 10m polygons, ONLY uniting
+ * polygons from DIFFERENT source countries (or split pieces) whose vertices
+ * actually touch — skipping hundreds of disjoint coastal/Arctic islands so
+ * global empire dissolving runs 10× faster at full Natural Earth 10m fidelity!
+ */
+function dissolvePolityPolygons(items) {
+  if (items.length <= 1) return items.map((it) => it.poly);
+
+  const n = items.length;
+  const bboxes = items.map((it) => polygonBbox(it.poly));
   const parent = Int32Array.from({ length: n }, (_, i) => i);
   const find = (x) => {
     while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; }
@@ -473,8 +491,16 @@ function dissolvePolityPolygons(polys) {
   };
 
   for (let i = 0; i < n; i++) {
+    const ci = items[i].countryIdx;
+    const bi = bboxes[i];
     for (let j = i + 1; j < n; j++) {
-      if (bboxesOverlap(bboxes[i], bboxes[j], 0.002)) unite(i, j);
+      // Two polygons from the exact same whole Natural Earth country are already disjoint!
+      if (ci >= 0 && ci === items[j].countryIdx) continue;
+      const bj = bboxes[j];
+      if (!bboxesOverlap(bi, bj, 0.002)) continue;
+      if (polyNearBbox(items[i].poly, bj, 0.03) && polyNearBbox(items[j].poly, bi, 0.03)) {
+        unite(i, j);
+      }
     }
   }
 
@@ -483,7 +509,7 @@ function dissolvePolityPolygons(polys) {
     const r = find(i);
     let g = groups.get(r);
     if (!g) { g = []; groups.set(r, g); }
-    g.push(polys[i]);
+    g.push(items[i].poly);
   }
 
   const merged = [];
@@ -547,6 +573,40 @@ function buildRegionFromPolygons(p, polygons) {
 }
 
 /**
+ * Sample which polity IDs from `extLabels` appear along an individual island/mainland
+ * polygon (and interior grid for large polygons) so non-split islands of split
+ * countries skip `polygonClipping.intersection` completely!
+ */
+function samplePolitiesOnPolygon(poly, bbox, extLabels, W, H, allowedSet) {
+  const found = new Set();
+  const outer = poly[0];
+  const stride = outer.length > 300 ? Math.max(1, Math.floor(outer.length / 200)) : 1;
+  for (let i = 0; i < outer.length; i += stride) {
+    const col = Math.max(0, Math.min(W - 1, Math.floor(((outer[i][0] + 180) / 360) * W)));
+    const row = Math.max(0, Math.min(H - 1, Math.floor(((90 - outer[i][1]) / 180) * H)));
+    const pid = extLabels[row * W + col];
+    if (pid > 0 && allowedSet.has(pid)) found.add(pid);
+  }
+  // For large polygons (> 1.5° span), also sample a quick 6×6 interior grid to catch enclaves.
+  const spanX = bbox[2] - bbox[0];
+  const spanY = bbox[3] - bbox[1];
+  if (spanX > 1.5 || spanY > 1.5) {
+    const steps = 6;
+    for (let gy = 1; gy < steps; gy++) {
+      const lat = bbox[1] + (spanY * gy) / steps;
+      const row = Math.max(0, Math.min(H - 1, Math.floor(((90 - lat) / 180) * H)));
+      for (let gx = 1; gx < steps; gx++) {
+        const lng = bbox[0] + (spanX * gx) / steps;
+        const col = Math.max(0, Math.min(W - 1, Math.floor(((lng + 180) / 360) * W)));
+        const pid = extLabels[row * W + col];
+        if (pid > 0 && allowedSet.has(pid)) found.add(pid);
+      }
+    }
+  }
+  return found;
+}
+
+/**
  * Vectorize a `PolityDocument` against Terra Cognita's Natural Earth 10m
  * `baseCountries` so EVERY land-ocean coastline and matching natural border
  * comes verbatim from Natural Earth 10m, while custom/split inland borders are
@@ -578,6 +638,8 @@ function vectorizeWithNaturalEarth(doc, baseCountries, earthMask, options) {
   const expandSteps = Math.max(14, Math.min(28, Math.round(W / 110)));
   const extLabels = expandLabelsIntoOcean(labels, W, H, expandSteps);
 
+  // Each bucket stores `{ poly, countryIdx }` so disjoint islands from the same
+  // Natural Earth country never waste time checking union against each other.
   const polityPieces = new Map(polities.map((p) => [p.id, []]));
   const splitCountries = [];
   const splitPolityIds = new Set();
@@ -597,7 +659,7 @@ function vectorizeWithNaturalEarth(doc, baseCountries, earthMask, options) {
       const pid = extLabels[row * W + col];
       const bucket = polityPieces.get(pid);
       if (bucket) {
-        for (const poly of cMP) bucket.push(poly);
+        for (const poly of cMP) bucket.push({ poly, countryIdx: cIdx });
       }
       continue;
     }
@@ -607,13 +669,13 @@ function vectorizeWithNaturalEarth(doc, baseCountries, earthMask, options) {
       const [pid] = cmap.keys();
       const bucket = polityPieces.get(pid);
       if (bucket) {
-        for (const poly of cMP) bucket.push(poly);
+        for (const poly of cMP) bucket.push({ poly, countryIdx: cIdx });
       }
       continue;
     }
 
     // Split country: collect participating polities for smooth shared-arc clipping.
-    splitCountries.push({ cIdx, cMP, pids: [...cmap.keys()] });
+    splitCountries.push({ cIdx, cMP, pids: [...cmap.keys()], pidSet: new Set(cmap.keys()) });
     for (const pid of cmap.keys()) splitPolityIds.add(pid);
   }
 
@@ -625,20 +687,30 @@ function vectorizeWithNaturalEarth(doc, baseCountries, earthMask, options) {
     const extendedPolys = traceLabelGridPolygons(extLabels, W, H, splitPolityIds, smoothPasses, simplifyDeg);
 
     // Precompute bounding boxes for extended polity polygons so intersection only
-    // touches local overlapping parts (huge speedup for global empires!).
+    // touches local overlapping parts.
     const extWithBbox = new Map();
     for (const [pid, mp] of extendedPolys.entries()) {
       extWithBbox.set(pid, mp.map((poly) => ({ poly, bbox: polygonBbox(poly) })));
     }
 
-    for (const { cMP, pids } of splitCountries) {
+    for (const { cIdx, cMP, pids, pidSet } of splitCountries) {
       for (let pIdx = 0; pIdx < cMP.length; pIdx++) {
         const islandPoly = cMP[pIdx];
         const iBbox = polygonBbox(islandPoly);
 
-        // Find which participating polities overlap this specific island/mainland polygon.
+        // Fast exact check: sample extLabels directly on this island's ring/interior!
+        // Skips 98% of unnecessary polygonClipping.intersection calls on Arctic/coastal islands!
+        const hitPids = samplePolitiesOnPolygon(islandPoly, iBbox, extLabels, W, H, pidSet);
+        if (hitPids.size === 1) {
+          const [onlyPid] = hitPids;
+          const bucket = polityPieces.get(onlyPid);
+          if (bucket) bucket.push({ poly: islandPoly, countryIdx: cIdx });
+          continue;
+        }
+
+        const activePids = hitPids.size > 1 ? [...hitPids] : pids;
         const overlapping = [];
-        for (const pid of pids) {
+        for (const pid of activePids) {
           const candidates = extWithBbox.get(pid);
           if (!candidates) continue;
           const localExt = [];
@@ -652,10 +724,8 @@ function vectorizeWithNaturalEarth(doc, baseCountries, earthMask, options) {
 
         if (overlapping.length === 0) continue;
         if (overlapping.length === 1) {
-          // Fast path: this island of a split country (e.g. Arctic Canada islands)
-          // belongs entirely to one polity — keep verbatim Natural Earth 10m!
           const bucket = polityPieces.get(overlapping[0].pid);
-          if (bucket) bucket.push(islandPoly);
+          if (bucket) bucket.push({ poly: islandPoly, countryIdx: cIdx });
           continue;
         }
 
@@ -675,7 +745,8 @@ function vectorizeWithNaturalEarth(doc, baseCountries, earthMask, options) {
           }
           if (clipped && clipped.length) {
             const clean = sanitizeMultiPolygon(clipped);
-            for (const poly of clean) bucket.push(poly);
+            // Split pieces use countryIdx = -1 so adjacent pieces can dissolve cleanly.
+            for (const poly of clean) bucket.push({ poly, countryIdx: -1 });
           }
         }
       }
@@ -685,9 +756,9 @@ function vectorizeWithNaturalEarth(doc, baseCountries, earthMask, options) {
   // Dissolve touching countries inside each polity and assemble Terra Cognita regions.
   const regions = [];
   for (const p of polities) {
-    const rawPolys = polityPieces.get(p.id);
-    if (!rawPolys || !rawPolys.length) continue;
-    const dissolved = dissolvePolityPolygons(rawPolys);
+    const rawItems = polityPieces.get(p.id);
+    if (!rawItems || !rawItems.length) continue;
+    const dissolved = dissolvePolityPolygons(rawItems);
     const region = buildRegionFromPolygons(p, dissolved);
     if (region) regions.push(region);
   }

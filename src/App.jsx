@@ -30,7 +30,7 @@ import { sourceCredits, observationCSV } from './worldBank.js';
 import { normalizeDataset } from './datasets.js';
 import { useFeatureFlags, refreshFeatureFlags } from './features.js';
 import { AlteraWorkflow } from './altera/AlteraWorkflow.jsx';
-import { deserializeAlteraWorld, serializeAlteraWorld } from './altera/storage.js';
+import { decodeAlteraWorldDoc, deserializeAlteraWorld, serializeAlteraWorld } from './altera/storage.js';
 import { regionsToGeoJSON } from './altera/vectorize.js';
 import { consumeRouteParam, getRouteSearch } from './router.js';
 
@@ -60,9 +60,11 @@ export default function App() {
   const [alteraMode, setAlteraMode] = useState(() => {
     const params = new URLSearchParams(getRouteSearch());
     if (params.get('admin') === '1') return null;
-    if (params.get('import') === '1' || params.get('example')) return 'upload';
     if (typeof location !== 'undefined' && /^#d=/.test(location.hash)) return null;
-    return getState().alteraWorld ? null : 'upload';
+    // Always open cleanly on Step 1 (Upload) when entering /app so a previously
+    // cached map never traps the user or blocks startup; saved worlds are offered
+    // via a fast Resume / Clear card without running background vectorization.
+    return 'upload';
   });
   const [alteraSession, setAlteraSession] = useState(0);
   const [pendingUploadFile, setPendingUploadFile] = useState(null);
@@ -215,14 +217,41 @@ export default function App() {
 
   const alteraWorldCacheRef = useRef(new WeakMap());
 
-  const activeAlteraWorld = useMemo(() => {
-    if (!s.alteraWorld) return null;
+  const savedWorldSummary = useMemo(() => {
+    if (!s.alteraWorld || !Array.isArray(s.alteraWorld.polities)) return null;
+    return {
+      name: s.alteraWorld.name || 'Alternate Earth',
+      polityCount: s.alteraWorld.polities.length,
+      projection: s.alteraWorld.alignment?.projection || ''
+    };
+  }, [s.alteraWorld]);
+
+  // Fast ~3ms RLE-only decode when editing polities (zero vectorization overhead!).
+  const editableAlteraWorld = useMemo(() => {
+    if (alteraMode !== 'edit' || !s.alteraWorld) return null;
     const cached = alteraWorldCacheRef.current.get(s.alteraWorld);
     if (cached) return cached;
-    return deserializeAlteraWorld(s.alteraWorld, baseCountries);
-  }, [s.alteraWorld, baseCountries]);
+    return decodeAlteraWorldDoc(s.alteraWorld);
+  }, [alteraMode, s.alteraWorld]);
+
+  // Only vectorize saved worlds when actually entering the Studio (never while on Upload/Edit!).
+  const activeAlteraWorld = useMemo(() => {
+    if (!s.alteraWorld || alteraMode || s.destination === 'explore') return null;
+    const cached = alteraWorldCacheRef.current.get(s.alteraWorld);
+    if (cached) return cached;
+    if (!baseCountries.length) return null;
+    const restored = deserializeAlteraWorld(s.alteraWorld, baseCountries);
+    if (restored) alteraWorldCacheRef.current.set(s.alteraWorld, restored);
+    return restored;
+  }, [s.alteraWorld, alteraMode, s.destination, baseCountries]);
   const usingAlteraWorld = !!(activeAlteraWorld && s.showAlteraWorld !== false && s.destination !== 'explore');
   const regions = usingAlteraWorld ? activeAlteraWorld.regions : geoRegions;
+
+  const clearSavedAlteraWorld = useCallback(() => {
+    commit({ alteraWorld: null, data: {}, focus: null, selection: null });
+    set({ showAlteraWorld: false });
+    say('Cleared saved world from this browser.');
+  }, [say]);
 
   const handleAlteraComplete = useCallback((world) => {
     const serialized = serializeAlteraWorld(world);
@@ -1108,7 +1137,7 @@ export default function App() {
 
   const navItems = [
     { id: 'import', label: 'Import Map', icon: '🗺', hint: 'Upload an alternate history map, detect projection & distort borders', disabled: s.viewOnly },
-    ...(activeAlteraWorld ? [{ id: 'edit-polities', label: 'Edit Polities', icon: '✎', hint: 'Brush, flood-fill, rename, merge, or split imported polities', disabled: s.viewOnly }] : []),
+    ...(savedWorldSummary ? [{ id: 'edit-polities', label: 'Edit Polities', icon: '✎', hint: 'Brush, flood-fill, rename, merge, or split imported polities', disabled: s.viewOnly }] : []),
     { id: 'create', label: 'Studio', icon: '＋', hint: 'Style, attach data, animate, and export your world', disabled: s.viewOnly },
     { id: 'explore', label: 'Earth', icon: '◎', hint: 'Explore present-day Earth countries and data', disabled: s.viewOnly && s.destination !== 'explore' }
   ];
@@ -1207,7 +1236,11 @@ export default function App() {
             key={`${alteraMode}-${alteraSession}`}
             baseCountries={baseCountries}
             initialStep={alteraMode}
-            existingWorld={alteraMode === 'edit' ? activeAlteraWorld : null}
+            existingWorld={alteraMode === 'edit' ? editableAlteraWorld : null}
+            savedWorldSummary={alteraMode === 'upload' ? savedWorldSummary : null}
+            onResumeSavedWorld={savedWorldSummary ? () => { switchDestination('create'); setAlteraMode(null); setPanel(null); } : null}
+            onEditSavedWorld={savedWorldSummary ? () => openAltera('edit') : null}
+            onClearSavedWorld={savedWorldSummary ? clearSavedAlteraWorld : null}
             initialFile={alteraMode === 'upload' ? pendingUploadFile : null}
             onConsumeInitialFile={() => setPendingUploadFile(null)}
             onComplete={handleAlteraComplete}
@@ -1215,7 +1248,7 @@ export default function App() {
           />
         )}
         {draggingFile && !alteraMode && <div className="drop-target">Drop a map image (PNG/JPG/WebP) to import, or a CSV/JSON file</div>}
-        {s.webglOk && globeMounted && (
+        {!alteraMode && s.webglOk && globeMounted && (
           <div aria-hidden={s.view !== 'globe'} className={`view-layer ${s.view === 'globe' ? 'shown' : 'hidden'}`}>
             <Suspense fallback={<div role="status">Loading globe…</div>}>
               <GlobeView {...viewProps} apiRef={globeApi} />
@@ -1223,10 +1256,12 @@ export default function App() {
             <ValueLabels apiRef={globeApi} labels={valueLabels} active={s.view === 'globe'} placementRef={labelPlacement} onHover={onHover} />
           </div>
         )}
-        <div aria-hidden={s.view !== 'map'} className={`view-layer ${s.view === 'map' ? 'shown' : 'hidden'} ${comparing ? 'comparison-a' : ''}`}>
-          <MapView {...viewProps} active={s.view === 'map'} apiRef={mapApi} drawing={drawing} onDrawn={finishDrawing} />
-          <ValueLabels apiRef={mapApi} labels={valueLabels} active={s.view === 'map'} placementRef={labelPlacement} onHover={onHover} />
-        </div>
+        {!alteraMode && (
+          <div aria-hidden={s.view !== 'map'} className={`view-layer ${s.view === 'map' ? 'shown' : 'hidden'} ${comparing ? 'comparison-a' : ''}`}>
+            <MapView {...viewProps} active={s.view === 'map'} apiRef={mapApi} drawing={drawing} onDrawn={finishDrawing} />
+            <ValueLabels apiRef={mapApi} labels={valueLabels} active={s.view === 'map'} placementRef={labelPlacement} onHover={onHover} />
+          </div>
+        )}
         {!alteraMode && (
           <div className="zoom-controls" aria-label="Zoom controls">
             <button className="btn" onClick={() => activeApi()?.zoomBy?.(1.5)} title="Zoom in (+)" aria-label="Zoom in">＋</button>

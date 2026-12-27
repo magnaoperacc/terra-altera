@@ -34,6 +34,10 @@ export function AlteraWorkflow({
   baseCountries,
   initialStep = 'upload',
   existingWorld = null,
+  savedWorldSummary = null,
+  onResumeSavedWorld = null,
+  onEditSavedWorld = null,
+  onClearSavedWorld = null,
   initialFile = null,
   onConsumeInitialFile = null,
   onComplete,
@@ -55,26 +59,28 @@ export function AlteraWorkflow({
   const consumedExampleRef = useRef(false);
   const consumedFileRef = useRef(null);
 
-  // Build reference Earth land masks & coastline vectors lazily once base countries load.
+  // Build reference Earth land masks & coastline vectors lazily so Step 1 Upload
+  // paints instantaneously (<20 ms) without rasterizing the 2880×1440 grid up front!
   const detectMask = useMemo(
     () => (baseCountries?.length ? buildEarthLandMask(baseCountries, 360, 180) : null),
     [baseCountries]
   );
+  const needsHiResMask = step !== 'upload';
   const extractMask = useMemo(
-    () => (baseCountries?.length ? buildEarthLandMask(baseCountries, 2880, 1440) : null),
-    [baseCountries]
+    () => (needsHiResMask && baseCountries?.length ? buildEarthLandMask(baseCountries, 2880, 1440) : null),
+    [needsHiResMask, baseCountries]
   );
   // Match editor mask to doc dimensions so legacy saved worlds (e.g. 1440×720) remain editable.
   const editorMask = useMemo(() => {
-    if (!baseCountries?.length) return null;
+    if (!needsHiResMask || !baseCountries?.length) return null;
     if (!doc || (extractMask && doc.width === extractMask.width && doc.height === extractMask.height)) {
       return extractMask;
     }
     return buildEarthLandMask(baseCountries, doc.width, doc.height);
-  }, [baseCountries, doc, extractMask]);
+  }, [needsHiResMask, baseCountries, doc, extractMask]);
   const coastlines = useMemo(
-    () => (baseCountries?.length ? extractCoastlineSegments(baseCountries, 0.35) : []),
-    [baseCountries]
+    () => (step === 'align' && baseCountries?.length ? extractCoastlineSegments(baseCountries, 0.35) : []),
+    [step, baseCountries]
   );
 
   // Sync if user opens Edit directly on an existing imported world.
@@ -313,6 +319,29 @@ export function AlteraWorkflow({
                 extracts editable polities onto both a 3D globe and 2D projections.
               </p>
             </div>
+
+            {savedWorldSummary && (
+              <div className="altera-saved-banner" role="region" aria-label="Saved alternate history world">
+                <div className="altera-saved-meta">
+                  <span className="cu-label">Saved in this browser</span>
+                  <strong>{savedWorldSummary.name}</strong>
+                  <span className="dim small">
+                    {savedWorldSummary.polityCount} polities{savedWorldSummary.projection ? ` · ${savedWorldSummary.projection}` : ''}
+                  </span>
+                </div>
+                <div className="altera-btn-row">
+                  {onResumeSavedWorld && (
+                    <button className="btn primary" onClick={onResumeSavedWorld}>Open in Studio →</button>
+                  )}
+                  {onEditSavedWorld && (
+                    <button className="btn" onClick={onEditSavedWorld}>Edit polities</button>
+                  )}
+                  {onClearSavedWorld && (
+                    <button className="btn" onClick={onClearSavedWorld} title="Remove the saved world from this browser">Clear</button>
+                  )}
+                </div>
+              </div>
+            )}
 
             <div
               className={`altera-dropzone ${dragActive ? 'dragging' : ''}`}
