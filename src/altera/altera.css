@@ -588,8 +588,15 @@
   border: 1px solid var(--cu-border);
   background: var(--cu-surface-subtle);
   color: var(--cu-text-muted);
+  font: inherit;
   font-size: 0.72rem;
   line-height: 1.3;
+  cursor: pointer;
+}
+
+.altera-territory-tag:hover {
+  border-color: var(--cu-accent);
+  color: var(--cu-text);
 }
 
 .altera-mono {

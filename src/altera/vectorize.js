@@ -328,9 +328,11 @@ function traceLabelGridPolygons(
   function smoothSharedArc(vKeys, closed) {
     if (closed) {
       let pts = vKeys.map((vk) => vToLngLat(vk % VW, (vk - (vk % VW)) / VW));
-      if (preSimplifyDeg > 0) pts = simplifyClosedRing(pts, preSimplifyDeg);
-      for (let p = 0; p < smoothPasses; p++) pts = smoothChaikin(pts, true);
-      pts = simplifyClosedRing(pts, simplifyDeg);
+      if (smoothPasses > 0) {
+        if (preSimplifyDeg > 0) pts = simplifyClosedRing(pts, preSimplifyDeg);
+        for (let p = 0; p < smoothPasses; p++) pts = smoothChaikin(pts, true);
+        if (simplifyDeg > 0) pts = simplifyClosedRing(pts, simplifyDeg);
+      }
       if (pts.length >= 3 && (pts[0][0] !== pts[pts.length - 1][0] || pts[0][1] !== pts[pts.length - 1][1])) {
         pts.push(pts[0]);
       }
@@ -348,18 +350,23 @@ function traceLabelGridPolygons(
       let pts = ordered.map((vk) => vToLngLat(vk % VW, (vk - (vk % VW)) / VW));
       const x0 = ordered[0] % VW, y0 = (ordered[0] - x0) / VW;
       const x1 = ordered[ordered.length - 1] % VW, y1 = (ordered[ordered.length - 1] - x1) / VW;
-      const onFrame = (x0 === 0 && x1 === 0)
-        || (x0 === W && x1 === W)
-        || (y0 === 0 && y1 === 0)
-        || (y0 === H && y1 === H);
+      // Only treat an arc as a straight outer-frame edge if EVERY vertex lies on
+      // that frame boundary — interior borders that enter and exit the SAME side
+      // (such as East Prussia dipping south into northern Poland) MUST be smoothed!
+      const onFrame = (x0 === 0 && x1 === 0 && ordered.every((vk) => (vk % VW) === 0))
+        || (x0 === W && x1 === W && ordered.every((vk) => (vk % VW) === W))
+        || (y0 === 0 && y1 === 0 && ordered.every((vk) => ((vk - (vk % VW)) / VW) === 0))
+        || (y0 === H && y1 === H && ordered.every((vk) => ((vk - (vk % VW)) / VW) === H));
       if (!onFrame) {
-        // Collapse 1-cell orthogonal raster staircases into diagonal chords BEFORE Chaikin!
-        if (preSimplifyDeg > 0 && pts.length > 3) {
-          pts = simplifyLine(pts, preSimplifyDeg);
+        if (smoothPasses > 0) {
+          // Collapse 1-cell orthogonal raster staircases into diagonal chords BEFORE Chaikin.
+          if (preSimplifyDeg > 0 && pts.length > 3) {
+            pts = simplifyLine(pts, preSimplifyDeg);
+          }
+          for (let p = 0; p < smoothPasses; p++) pts = smoothChaikin(pts, false);
+          if (simplifyDeg > 0) pts = simplifyLine(pts, simplifyDeg);
         }
-        for (let p = 0; p < smoothPasses; p++) pts = smoothChaikin(pts, false);
-        pts = simplifyLine(pts, simplifyDeg);
-      } else {
+      } else if (simplifyDeg > 0) {
         pts = simplifyLine(pts, simplifyDeg);
       }
       cached = pts;
@@ -884,11 +891,7 @@ function vectorizeWithNaturalEarth(doc, baseCountries, earthMask, options) {
   }
 
   if (splitCountries.length > 0) {
-    const cellDeg = 180 / H;
-    const smoothPasses = options.smoothPasses ?? 3;
-    // Collapse 1-cell pixel staircases into diagonal chords BEFORE Chaikin smoothing!
-    const preSimplifyDeg = options.preSimplifyDeg ?? Math.max(0.14, cellDeg * 1.45);
-    const simplifyDeg = options.simplifyDeg ?? Math.max(0.015, cellDeg * 0.14);
+    const { smoothPasses, preSimplifyDeg, simplifyDeg } = resolveSmoothingParams(options, H);
 
     for (const { cIdx, cMP, pids, pidSet, hasUnassigned } of splitCountries) {
       for (let pIdx = 0; pIdx < cMP.length; pIdx++) {
@@ -988,6 +991,53 @@ function vectorizeWithNaturalEarth(doc, baseCountries, earthMask, options) {
 }
 
 /**
+ * Resolve smoothing parameters from `options.borderSmoothing` ('off' | 'gentle' |
+ * 'medium' | 'strong') or legacy `options.smoothBorders === false`.
+ * Defaults to `'gentle'`, which removes pixel stairs without straightening real
+ * 20-50 km geographic curves (e.g. Alpine or Central European borders).
+ */
+export function resolveSmoothingParams(options = {}, H = 1440) {
+  const cellDeg = 180 / Math.max(1, H);
+  let mode = options.borderSmoothing;
+  if (options.smoothBorders === false || mode === 'off' || mode === false) {
+    mode = 'off';
+  } else if (!mode || mode === true) {
+    mode = 'gentle';
+  }
+
+  let defaults;
+  if (mode === 'off') {
+    defaults = { smoothPasses: 0, preSimplifyDeg: 0, simplifyDeg: 0 };
+  } else if (mode === 'strong') {
+    defaults = {
+      smoothPasses: 3,
+      preSimplifyDeg: Math.max(0.15, cellDeg * 1.45),
+      simplifyDeg: Math.max(0.02, cellDeg * 0.16)
+    };
+  } else if (mode === 'medium') {
+    defaults = {
+      smoothPasses: 3,
+      preSimplifyDeg: Math.max(0.10, cellDeg * 1.05),
+      simplifyDeg: Math.max(0.015, cellDeg * 0.13)
+    };
+  } else {
+    // 'gentle' (default): keeps crisp detail on small/medium European borders
+    // while cleanly rounding 1-cell pixel staircases into natural curves.
+    defaults = {
+      smoothPasses: 2,
+      preSimplifyDeg: Math.max(0.06, cellDeg * 0.72),
+      simplifyDeg: Math.max(0.01, cellDeg * 0.10)
+    };
+  }
+
+  return {
+    smoothPasses: options.smoothPasses ?? defaults.smoothPasses,
+    preSimplifyDeg: options.preSimplifyDeg ?? defaults.preSimplifyDeg,
+    simplifyDeg: options.simplifyDeg ?? defaults.simplifyDeg
+  };
+}
+
+/**
  * Vectorize a `PolityDocument` into Terra Cognita-compatible `regions`:
  *   [{ key, name, iso, admin, alteraId, alteraColor, areaKm2, notes, feature }]
  *
@@ -1001,10 +1051,7 @@ export function vectorizePolityDocument(doc, options = {}) {
 
   // Fallback (when called without Natural Earth polygons): smooth shared-arc tracing.
   const { width: W, height: H, labels, polities } = doc;
-  const cellDeg = 180 / H;
-  const smoothPasses = options.smoothPasses ?? 3;
-  const preSimplifyDeg = options.preSimplifyDeg ?? Math.max(0.14, cellDeg * 1.45);
-  const simplifyDeg = options.simplifyDeg ?? Math.max(0.02, cellDeg * 0.16);
+  const { smoothPasses, preSimplifyDeg, simplifyDeg } = resolveSmoothingParams(options, H);
   const traced = traceLabelGridPolygons(labels, W, H, null, smoothPasses, simplifyDeg, preSimplifyDeg);
 
   const regions = [];

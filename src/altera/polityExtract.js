@@ -891,98 +891,150 @@ function getCountryBorderRim(earthMask) {
   return res;
 }
 
+// Cached connected-part IDs per (countryIndex) component so exclaves and
+// overseas territories (e.g. Kaliningrad vs mainland Russia, Alaska vs Lower 48,
+// French Guiana / Corsica vs metropolitan France, Cabinda vs Angola) snap
+// independently to their own mapped polity rather than being hijacked by their
+// distant mainland!
+const maskCountryPartsCache = new WeakMap();
+
+function getCountryParts(earthMask) {
+  const cached = maskCountryPartsCache.get(earthMask);
+  if (cached) return cached;
+
+  const { width: W, height: H, countryIndex } = earthMask;
+  const total = W * H;
+  const partIndex = new Int32Array(total);
+  partIndex.fill(-1);
+  const queue = new Int32Array(total);
+  let numParts = 0;
+
+  for (let start = 0; start < total; start++) {
+    const c = countryIndex[start];
+    if (c < 0 || partIndex[start] >= 0) continue;
+    const pid = numParts++;
+    let head = 0, tail = 0;
+    partIndex[start] = pid;
+    queue[tail++] = start;
+    while (head < tail) {
+      const cur = queue[head++];
+      const x = cur % W;
+      const y = (cur - x) / W;
+      const xl = x === 0 ? W - 1 : x - 1;
+      const xr = x === W - 1 ? 0 : x + 1;
+      const visit = (ni) => {
+        if (countryIndex[ni] === c && partIndex[ni] < 0) {
+          partIndex[ni] = pid;
+          queue[tail++] = ni;
+        }
+      };
+      visit(y * W + xl);
+      visit(y * W + xr);
+      if (y > 0) visit(cur - W);
+      if (y + 1 < H) visit(cur + W);
+    }
+  }
+
+  const res = { partIndex, numParts };
+  maskCountryPartsCache.set(earthMask, res);
+  return res;
+}
+
 /**
- * Snap inter-country border-rim alignment jitter to Natural Earth boundaries:
- * - If a Natural Earth country is overwhelmingly one polity with NO secondary
- *   polity holding deep interior territory (e.g. Afghanistan + Wakhan Corridor,
- *   Iran, Spain, Nepal), snap the entire country cleanly to that polity.
- * - If a country is genuinely split (e.g. Canada + Newfoundland/Labrador,
+ * Snap inter-country border-rim alignment jitter to Natural Earth boundaries,
+ * evaluated per connected country part so exclaves (like Kaliningrad, Alaska,
+ * or French Guiana) never get overwritten by a distant mainland polity:
+ * - If a country part is overwhelmingly one polity with NO secondary polity
+ *   holding deep interior territory (e.g. Afghanistan + Wakhan Corridor, Iran,
+ *   Spain, Nepal, Kaliningrad), snap the entire part cleanly to that polity.
+ * - If a country part is genuinely split (e.g. Canada + Newfoundland/Labrador,
  *   1922 Poland + East Prussia, or alternate-history continental splits), leave
  *   its internal border completely intact and only erase thin <1.5% rim-bleed
  *   slivers from unrelated third neighbors.
  */
 function snapNaturalEarthBorders(labels, earthMask, propagateOpts = undefined) {
-  const { width: W, height: H, countryIndex, names } = earthMask;
-  const nCountries = names.length;
-  if (!nCountries) return;
+  const { width: W, height: H, names } = earthMask;
+  if (!names.length) return;
 
   const { dist, rimDist } = getCountryBorderRim(earthMask);
+  const { partIndex, numParts } = getCountryParts(earthMask);
+  if (!numParts) return;
   const total = W * H;
 
-  const totalCells = new Int32Array(nCountries);
-  const totalDeep = new Int32Array(nCountries);
-  const countryPolities = Array.from({ length: nCountries }, () => new Map());
-  const countryDeep = Array.from({ length: nCountries }, () => new Map());
+  const totalCells = new Int32Array(numParts);
+  const totalDeep = new Int32Array(numParts);
+  const partPolities = Array.from({ length: numParts }, () => new Map());
+  const partDeep = Array.from({ length: numParts }, () => new Map());
 
   for (let i = 0; i < total; i++) {
-    const c = countryIndex[i];
-    if (c < 0) continue;
+    const p = partIndex[i];
+    if (p < 0) continue;
     const pid = labels[i];
     if (pid <= 0) continue;
-    totalCells[c]++;
-    const cmap = countryPolities[c];
-    cmap.set(pid, (cmap.get(pid) || 0) + 1);
+    totalCells[p]++;
+    const pmap = partPolities[p];
+    pmap.set(pid, (pmap.get(pid) || 0) + 1);
     if (dist[i] > rimDist) {
-      totalDeep[c]++;
-      const dmap = countryDeep[c];
+      totalDeep[p]++;
+      const dmap = partDeep[p];
       dmap.set(pid, (dmap.get(pid) || 0) + 1);
     }
   }
 
-  const snapWholeTo = new Int16Array(nCountries);
-  const rimNoiseByCountry = Array.from({ length: nCountries }, () => null);
+  const snapWholeTo = new Int16Array(numParts);
+  const rimNoiseByPart = Array.from({ length: numParts }, () => null);
 
-  for (let c = 0; c < nCountries; c++) {
-    const tot = totalCells[c];
+  for (let p = 0; p < numParts; p++) {
+    const tot = totalCells[p];
     if (tot <= 0) continue;
-    const cmap = countryPolities[c];
-    if (cmap.size <= 1) continue;
+    const pmap = partPolities[p];
+    if (pmap.size <= 1) continue;
 
     let domPid = 0, domCnt = 0;
-    for (const [pid, cnt] of cmap.entries()) {
+    for (const [pid, cnt] of pmap.entries()) {
       if (cnt > domCnt) { domCnt = cnt; domPid = pid; }
     }
     const domShare = domCnt / tot;
-    const dmap = countryDeep[c];
-    const isNarrowCountry = totalDeep[c] < tot * 0.25;
+    const dmap = partDeep[p];
+    const isNarrowPart = totalDeep[p] < tot * 0.25;
     const minRealDeep = Math.max(10, Math.round(tot * 0.015));
 
     let hasRealSecondary = false;
-    for (const [pid, cnt] of cmap.entries()) {
+    for (const [pid, cnt] of pmap.entries()) {
       if (pid === domPid) continue;
       const dc = dmap.get(pid) || 0;
-      if (isNarrowCountry ? (cnt >= Math.max(8, tot * 0.18)) : (dc >= minRealDeep)) {
+      if (isNarrowPart ? (cnt >= Math.max(8, tot * 0.18)) : (dc >= minRealDeep)) {
         hasRealSecondary = true;
         break;
       }
     }
 
     if (domShare >= 0.80 && !hasRealSecondary) {
-      snapWholeTo[c] = domPid;
-    } else if (!isNarrowCountry) {
-      // Split country: remove tiny rim-only spillover from unrelated neighbors.
+      snapWholeTo[p] = domPid;
+    } else if (!isNarrowPart) {
+      // Split country part: remove tiny rim-only spillover from unrelated neighbors.
       const noise = new Set();
-      for (const [pid, cnt] of cmap.entries()) {
+      for (const [pid, cnt] of pmap.entries()) {
         if (pid === domPid) continue;
         if ((dmap.get(pid) || 0) === 0 && cnt < Math.max(20, tot * 0.02)) {
           noise.add(pid);
         }
       }
-      if (noise.size > 0) rimNoiseByCountry[c] = noise;
+      if (noise.size > 0) rimNoiseByPart[p] = noise;
     }
   }
 
-  // Apply whole-country snaps and clear rim-only slivers inside split countries.
+  // Apply whole-part snaps and clear rim-only slivers inside split parts.
   let clearedAny = false;
   for (let i = 0; i < total; i++) {
-    const c = countryIndex[i];
-    if (c < 0) continue;
+    const p = partIndex[i];
+    if (p < 0) continue;
     if (labels[i] <= 0) continue;
-    const target = snapWholeTo[c];
+    const target = snapWholeTo[p];
     if (target > 0) {
       labels[i] = target;
     } else {
-      const noise = rimNoiseByCountry[c];
+      const noise = rimNoiseByPart[p];
       if (noise && noise.has(labels[i])) {
         labels[i] = 0;
         clearedAny = true;
@@ -990,26 +1042,26 @@ function snapNaturalEarthBorders(labels, earthMask, propagateOpts = undefined) {
     }
   }
 
-  // Fill cleared rim-sliver cells strictly from same-country neighbors.
+  // Fill cleared rim-sliver cells strictly from same-part neighbors.
   if (clearedAny) {
     const queue = new Int32Array(total);
     let head = 0, tail = 0;
     for (let i = 0; i < total; i++) {
-      const c = countryIndex[i];
-      if (c >= 0 && rimNoiseByCountry[c] && labels[i] > 0) {
+      const p = partIndex[i];
+      if (p >= 0 && rimNoiseByPart[p] && labels[i] > 0) {
         queue[tail++] = i;
       }
     }
     while (head < tail) {
       const cur = queue[head++];
-      const c = countryIndex[cur];
+      const p = partIndex[cur];
       const lbl = labels[cur];
       const x = cur % W;
       const y = (cur - x) / W;
       const xl = x === 0 ? W - 1 : x - 1;
       const xr = x === W - 1 ? 0 : x + 1;
       const visit = (ni) => {
-        if (countryIndex[ni] === c && labels[ni] === 0) {
+        if (partIndex[ni] === p && labels[ni] === 0) {
           labels[ni] = lbl;
           queue[tail++] = ni;
         }
@@ -2107,4 +2159,63 @@ export function clearPolarCutoffs(doc, earthMask, { northLat = null, southLat = 
   if (!cleared) return doc;
   next.polities = computePolityStats(labels, next.polities, earthMask);
   return next;
+}
+
+/**
+ * Assign 100% of a Natural Earth 10m country (`countryIdx`) to `targetPolityId`
+ * so its boundary uses verbatim Natural Earth 10m borders.
+ */
+export function assignNaturalEarthCountry(doc, earthMask, countryIdx, targetPolityId) {
+  if (countryIdx < 0 || !targetPolityId || !earthMask?.countryIndex) return doc;
+  const { countryIndex, land } = earthMask;
+  const next = clonePolityDoc(doc);
+  const { labels } = next;
+  let changed = 0;
+  for (let i = 0; i < labels.length; i++) {
+    if (countryIndex[i] === countryIdx && land[i] && labels[i] !== targetPolityId) {
+      labels[i] = targetPolityId;
+      changed++;
+    }
+  }
+  if (!changed) return doc;
+  next.polities = computePolityStats(labels, next.polities, earthMask);
+  return next;
+}
+
+/**
+ * Create a brand-new polity from a Natural Earth 10m country (`countryIdx`),
+ * giving it exact original Natural Earth 10m borders.
+ */
+export function createPolityFromNaturalEarthCountry(doc, earthMask, countryIdx, options = {}) {
+  if (countryIdx < 0 || !earthMask?.countryIndex) return { doc, polity: null };
+  const name = options.name || earthMask.names?.[countryIdx] || `Country ${countryIdx + 1}`;
+  const palette = ['#2a9d8f', '#e76f51', '#457b9d', '#e9c46a', '#9b5de5', '#f77f00', '#06d6a0', '#ef476f'];
+  const color = options.color || palette[doc.polities.length % palette.length];
+  const created = createEmptyPolity(doc, { name, color });
+  const assigned = assignNaturalEarthCountry(created.doc, earthMask, countryIdx, created.polity.id);
+  const finalPolity = assigned.polities.find((p) => p.id === created.polity.id) || created.polity;
+  return { doc: assigned, polity: finalPolity };
+}
+
+/**
+ * Snap a Natural Earth 10m country (`countryIdx`) cleanly to whichever polity
+ * already holds the majority of its land, replacing partial/custom border jitter
+ * with verbatim Natural Earth 10m borders.
+ */
+export function snapCountryToNaturalEarthBorder(doc, earthMask, countryIdx) {
+  if (countryIdx < 0 || !earthMask?.countryIndex) return doc;
+  const { countryIndex, land } = earthMask;
+  const { labels } = doc;
+  const counts = new Map();
+  for (let i = 0; i < labels.length; i++) {
+    if (countryIndex[i] === countryIdx && land[i] && labels[i] > 0) {
+      counts.set(labels[i], (counts.get(labels[i]) || 0) + 1);
+    }
+  }
+  let domPid = 0, domCnt = 0;
+  for (const [pid, cnt] of counts.entries()) {
+    if (cnt > domCnt) { domCnt = cnt; domPid = pid; }
+  }
+  if (!domPid) return doc;
+  return assignNaturalEarthCountry(doc, earthMask, countryIdx, domPid);
 }

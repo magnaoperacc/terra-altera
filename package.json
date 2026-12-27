@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && npm run build:viewer",
+    "build:viewer": "vite build --mode viewer && node scripts/build-viewer-shell.mjs",
     "build:offline": "vite build --mode offline && node scripts/build-offline.mjs",
     "prepare:history": "node scripts/prepare-history.mjs",
     "prepare:geography": "node scripts/prepare-geography.mjs",

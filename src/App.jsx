@@ -31,6 +31,7 @@ import { normalizeDataset } from './datasets.js';
 import { useFeatureFlags, refreshFeatureFlags } from './features.js';
 import { AlteraWorkflow } from './altera/AlteraWorkflow.jsx';
 import { decodeAlteraWorldDoc, deserializeAlteraWorld, serializeAlteraWorld } from './altera/storage.js';
+import { exportInteractiveHtmlArtifact } from './altera/htmlArtifact.js';
 import { regionsToGeoJSON } from './altera/vectorize.js';
 import { consumeRouteParam, getRouteSearch } from './router.js';
 
@@ -58,9 +59,12 @@ export default function App() {
   useEffect(() => {
     if (s.webglOk && s.view === 'globe') setGlobeMounted(true);
   }, [s.webglOk, s.view]);
+  const isLockedArtifact = typeof window !== 'undefined' && !!window.__ALTERA_ARTIFACT_LOCKED__;
+  const [artifactWorld, setArtifactWorld] = useState(null);
   const [geoRegions, setGeoRegions] = useState([]);
   const [baseCountries, setBaseCountries] = useState([]);
   const [alteraMode, setAlteraMode] = useState(() => {
+    if (isLockedArtifact) return null;
     const params = new URLSearchParams(getRouteSearch());
     if (params.get('admin') === '1') return null;
     if (typeof location !== 'undefined' && /^#d=/.test(location.hash)) return null;
@@ -72,10 +76,11 @@ export default function App() {
   const [alteraSession, setAlteraSession] = useState(0);
   const [pendingUploadFile, setPendingUploadFile] = useState(null);
   const openAltera = useCallback((mode, droppedFile = null) => {
+    if (isLockedArtifact) return;
     setPendingUploadFile(droppedFile);
     setAlteraSession((n) => n + 1);
     setAlteraMode(mode);
-  }, []);
+  }, [isLockedArtifact]);
   useEffect(() => {
     consumeRouteParam('import');
   }, []);
@@ -87,6 +92,7 @@ export default function App() {
   const [toast, setToast] = useState('');
   const [loading, setLoading] = useState(true);
   const [panel, setPanel] = useState(() => {
+    if (isLockedArtifact) return null;
     if (typeof location !== 'undefined' && new URLSearchParams(location.search).get('admin') === '1') return 'admin';
     if (typeof location !== 'undefined' && /^#d=/.test(location.hash)) return null;
     return getState().alteraWorld ? null : (DESTINATION_PANELS[getState().destination] || 'explore');
@@ -189,8 +195,56 @@ export default function App() {
 
   // Theme and favicon are applied for every route by `useThemeSync` in Root.
 
-  // --- dataset loading ---------------------------------------------------------
+  // --- dataset loading (or offline standalone HTML artifact hydration) --------
   useEffect(() => {
+    if (!isLockedArtifact) return undefined;
+    let dead = false;
+    setLoading(true);
+    setLoadError('');
+    Promise.resolve(window.__ALTERA_ARTIFACT__)
+      .then((art) => {
+        if (dead || !art) return;
+        const regionsList = art.world?.regions || [];
+        const hydratedWorld = {
+          name: art.world?.name || art.title || 'Terra Altera Map',
+          alignment: art.world?.alignment || null,
+          regions: regionsList
+        };
+        setArtifactWorld(hydratedWorld);
+        setGeoRegions(regionsList);
+        const st = art.state || {};
+        set({
+          destination: 'create',
+          viewOnly: true,
+          onboarded: true,
+          showAlteraWorld: true,
+          view: st.view === 'globe' && !getState().webglOk ? 'map' : (st.view || 'map'),
+          projection: st.projection || 'robinson',
+          themePreference: st.theme || 'system',
+          mapColors: st.mapColors && Object.keys(st.mapColors).length ? st.mapColors : getState().mapColors,
+          layers: { ...getState().layers, ...(st.layers || {}) },
+          data: st.data || {},
+          derived: Array.isArray(st.derived) ? st.derived : [],
+          choropleth: { ...getState().choropleth, ...(st.choropleth || {}) },
+          timeline: normalizeTimeline(st.timeline || getState().timeline),
+          frameIndex: Number(st.frameIndex) || 0,
+          points: Array.isArray(st.points) ? st.points : [],
+          focus: normalizeFocus(st.focus),
+          shareMeta: st.shareMeta || { title: hydratedWorld.name }
+        });
+        setLoading(false);
+      })
+      .catch((e) => {
+        if (!dead) {
+          setLoading(false);
+          setLoadError(`Failed to open interactive map artifact: ${e.message}`);
+        }
+      });
+    return () => { dead = true; };
+  }, [isLockedArtifact]);
+
+  useEffect(() => {
+    if (isLockedArtifact) return undefined;
     let dead = false;
     setLoading(true);
     setLoadError('');
@@ -205,36 +259,37 @@ export default function App() {
       })
       .catch((e) => { if (!dead) { setLoading(false); setLoadError(`Failed to load map data: ${e.message}`); say(`Failed to load map data: ${e.message}`); } });
     return () => { dead = true; };
-  }, [s.detail, say, loadAttempt]);
+  }, [isLockedArtifact, s.detail, say, loadAttempt]);
 
   useEffect(() => {
-    if (baseCountries.length) return;
+    if (isLockedArtifact || baseCountries.length) return undefined;
     let dead = false;
     loadRegions('countries').then((r) => { if (!dead) setBaseCountries(r); }).catch(() => {});
     return () => { dead = true; };
-  }, [baseCountries.length]);
+  }, [isLockedArtifact, baseCountries.length]);
 
   const alteraWorldCacheRef = useRef(new WeakMap());
 
   const savedWorldSummary = useMemo(() => {
-    if (!s.alteraWorld || !Array.isArray(s.alteraWorld.polities)) return null;
+    if (isLockedArtifact || !s.alteraWorld || !Array.isArray(s.alteraWorld.polities)) return null;
     return {
       name: s.alteraWorld.name || 'Alternate Earth',
       polityCount: s.alteraWorld.polities.length,
       projection: s.alteraWorld.alignment?.projection || ''
     };
-  }, [s.alteraWorld]);
+  }, [isLockedArtifact, s.alteraWorld]);
 
   // Fast ~3ms RLE-only decode when editing polities (zero vectorization overhead!).
   const editableAlteraWorld = useMemo(() => {
-    if (alteraMode !== 'edit' || !s.alteraWorld) return null;
+    if (isLockedArtifact || alteraMode !== 'edit' || !s.alteraWorld) return null;
     const cached = alteraWorldCacheRef.current.get(s.alteraWorld);
     if (cached) return cached;
     return decodeAlteraWorldDoc(s.alteraWorld);
-  }, [alteraMode, s.alteraWorld]);
+  }, [isLockedArtifact, alteraMode, s.alteraWorld]);
 
   // Only vectorize saved worlds when actually entering the Studio (never while on Upload/Edit!).
   const activeAlteraWorld = useMemo(() => {
+    if (artifactWorld) return artifactWorld;
     if (!s.alteraWorld || alteraMode || s.destination === 'explore') return null;
     const cached = alteraWorldCacheRef.current.get(s.alteraWorld);
     if (cached) return cached;
@@ -242,7 +297,7 @@ export default function App() {
     const restored = deserializeAlteraWorld(s.alteraWorld, baseCountries);
     if (restored) alteraWorldCacheRef.current.set(s.alteraWorld, restored);
     return restored;
-  }, [s.alteraWorld, alteraMode, s.destination, baseCountries]);
+  }, [artifactWorld, s.alteraWorld, alteraMode, s.destination, baseCountries]);
   const usingAlteraWorld = !!(activeAlteraWorld && s.showAlteraWorld !== false && s.destination !== 'explore');
   const regions = usingAlteraWorld ? activeAlteraWorld.regions : geoRegions;
 
@@ -299,6 +354,47 @@ export default function App() {
     download(`${slug}.geojson`, JSON.stringify(fc, null, 2), 'application/geo+json');
     say(`Exported ${activeAlteraWorld.regions.length} polities to GeoJSON.`);
   }, [activeAlteraWorld, say]);
+
+  const exportInteractiveHTML = useCallback(async () => {
+    if (exportRun.current || isLockedArtifact) return;
+    setExporting('Packaging standalone interactive HTML…');
+    try {
+      const st = getState();
+      const [riverTopo, lakeTopo] = await Promise.all([
+        loadRaw('rivers').catch(() => null),
+        loadRaw('lakes').catch(() => null)
+      ]);
+      const title = (usingAlteraWorld ? activeAlteraWorld?.name : st.shareMeta?.title) || 'Terra Altera Interactive Map';
+      const blob = await exportInteractiveHtmlArtifact({
+        title,
+        world: usingAlteraWorld ? activeAlteraWorld : null,
+        regions,
+        state: {
+          view: st.view,
+          projection: st.projection,
+          theme: st.themePreference,
+          mapColors: st.mapColors,
+          layers: st.layers,
+          data: st.data,
+          derived: st.derived,
+          choropleth: st.choropleth,
+          timeline: st.timeline,
+          frameIndex: st.frameIndex,
+          points: st.points,
+          focus: st.focus,
+          shareMeta: st.shareMeta
+        },
+        hydro: { rivers: riverTopo, lakes: lakeTopo }
+      });
+      const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'terra-altera';
+      downloadBlob(`${slug}-interactive.html`, blob);
+      say(`Exported read-only interactive HTML (${(blob.size / 1048576).toFixed(2)} MB).`);
+    } catch (error) {
+      say(`HTML export failed: ${error.message}`);
+    } finally {
+      setExporting('');
+    }
+  }, [isLockedArtifact, usingAlteraWorld, activeAlteraWorld, regions, say]);
 
   useEffect(() => {
     if (s.layers.rivers && !rivers) loadRaw('rivers').then(setRivers).catch(() => say('Failed to load rivers layer.'));
@@ -1169,7 +1265,7 @@ export default function App() {
           <ResponsiveBrand />
         </span>
 
-        <WorkNav items={navItems} active={activeNav} onPick={pickDestination} className="work-nav-top" />
+        {!isLockedArtifact && <WorkNav items={navItems} active={activeNav} onPick={pickDestination} className="work-nav-top" />}
 
         <div className="topbar-tail">
           {!s.viewOnly && !alteraMode && <HistoryButtons />}
@@ -1181,7 +1277,7 @@ export default function App() {
 
       {s.viewOnly && (
         <div className="view-only-bar" role="status">
-          <span className="cu-label">View only</span>
+          <span className="cu-label">{isLockedArtifact ? 'Interactive map · Read only' : 'View only'}</span>
           <span className="dim small">
             {s.shareMeta?.title ? <strong>{s.shareMeta.title}</strong> : 'Shared visualization'}
             {s.shareMeta?.author ? ` · ${s.shareMeta.author}` : ''}
@@ -1189,7 +1285,7 @@ export default function App() {
           </span>
           {s.shareMeta?.description && <span className="dim small">{s.shareMeta.description}</span>}
           {s.shareMeta?.source && <span className="dim small">Source: {s.shareMeta.source}</span>}
-          <button className="btn primary" onClick={makeEditableCopy}>Make an editable copy</button>
+          {!isLockedArtifact && <button className="btn primary" onClick={makeEditableCopy}>Make an editable copy</button>}
         </div>
       )}
 
@@ -1211,7 +1307,7 @@ export default function App() {
             <button className={`btn ${s.view === 'map' ? 'active' : ''}`} aria-pressed={s.view === 'map'} onClick={() => set({ view: 'map' })}>2D map</button>
             <button className={`btn ${s.view === 'globe' ? 'active' : ''}`} aria-pressed={s.view === 'globe'} disabled={!s.webglOk} onClick={() => set({ view: 'globe' })}>3D globe</button>
           </div>
-          {!panel && <button className="btn task-toggle" onClick={() => pickPanel(DESTINATION_PANELS[s.destination])} aria-expanded={false}>Open panel</button>}
+          {!panel && !isLockedArtifact && <button className="btn task-toggle" onClick={() => pickPanel(DESTINATION_PANELS[s.destination])} aria-expanded={false}>Open panel</button>}
         </div>
       )}
 
@@ -1352,6 +1448,7 @@ export default function App() {
               onCopyLink={copyShareLink}
               onExport={exportImage}
               onCancelExport={cancelExport}
+              onExportHTML={exportInteractiveHTML}
               onExportJSON={exportJSON}
               onExportCSV={exportCSV}
               onExportGeoJSON={activeAlteraWorld ? exportAlteraGeoJSON : null}
@@ -1362,6 +1459,7 @@ export default function App() {
               timeline={s.timeline}
               view={s.view}
               readOnly={s.viewOnly}
+              artifactLocked={isLockedArtifact}
               shareOptions={shareOptions}
               setShareOptions={setShareOptions}
               meta={s.shareMeta}
@@ -1394,7 +1492,7 @@ export default function App() {
       </main>
 
       {panel === 'admin' && !s.viewOnly && <Suspense fallback={<div role="status">Loading Admin…</div>}><AdminPortal /></Suspense>}
-      <WorkNav items={navItems} active={activeNav} onPick={pickDestination} className="work-nav-bottom" />
+      {!isLockedArtifact && <WorkNav items={navItems} active={activeNav} onPick={pickDestination} className="work-nav-bottom" />}
 
       <div className="sr-only" role="status" aria-live="polite">{typeof hover === 'string' ? regionsByKey.get(hover)?.name : ''}</div>
       <Tooltip hover={hover} regionsByKey={regionsByKey} data={tooltipData} />

@@ -1,3 +1,5 @@
+import { SearchableSelect } from './SearchableSelect.jsx';
+
 const CALCULATIONS = [
   ['ratio', 'A / B · ratio'],
   ['difference', 'A − B · difference'],
@@ -9,9 +11,9 @@ export function CalculationSelect({ value, onChange, disabled, yearOverYear = fa
   const options = yearOverYear ? [...CALCULATIONS, ['yoy', 'Year-over-year change in A']] : CALCULATIONS;
   return (
     <label className="control-label">Calculation
-      <select value={value} onChange={(event) => onChange(event.target.value)}>
+      <SearchableSelect aria-label="Calculation" searchPlaceholder="Search calculations…" value={value} onChange={(event) => onChange(event.target.value)}>
         {options.map(([id, label]) => <option key={id} value={id} disabled={!!disabled?.(id)}>{label}</option>)}
-      </select>
+      </SearchableSelect>
     </label>
   );
 }

@@ -1,5 +1,6 @@
 import { hasTimeline } from '../../timeline.js';
 import { EXPORT_FORMATS } from '../../exporter.js';
+import { SearchableSelect } from '../common/SearchableSelect.jsx';
 
 
 
@@ -16,8 +17,8 @@ export const META_FIELDS = [
 ];
 
 export function SharePanel({
-  onCopyLink, onExport, onCancelExport, onExportJSON, onExportCSV, onExportGeoJSON, exporting, progress, options, setOptions,
-  urlExportEnabled = true, timeline, view, readOnly, shareOptions, setShareOptions, meta, setMeta, credits = [], hasFocus = false, pixelExport = false, children
+  onCopyLink, onExport, onCancelExport, onExportHTML, onExportJSON, onExportCSV, onExportGeoJSON, exporting, progress, options, setOptions,
+  urlExportEnabled = true, timeline, view, readOnly, artifactLocked = false, shareOptions, setShareOptions, meta, setMeta, credits = [], hasFocus = false, pixelExport = false, children
 }) {
   const timed = hasTimeline(timeline);
   const update = (patch) => setOptions({ ...options, ...patch });
@@ -25,7 +26,7 @@ export function SharePanel({
   const gif = ['gif', 'webm'].includes(options.format);
   return (
     <>
-      {urlExportEnabled && <div className="panel-section">
+      {urlExportEnabled && !artifactLocked && <div className="panel-section">
         <h3>Link</h3>
         <button className="btn wide" onClick={onCopyLink}>
           {shareOptions?.viewOnly ? '🔗 Copy view-only link' : '🔗 Copy shareable link'}
@@ -72,6 +73,18 @@ export function SharePanel({
         )}
       </div>}
 
+      {onExportHTML && !artifactLocked && (
+        <div className="panel-section">
+          <h3>Interactive HTML artifact</h3>
+          <button className="btn primary wide" disabled={!!exporting} onClick={onExportHTML}>
+            Download standalone interactive HTML
+          </button>
+          <div className="dim small">
+            Self-contained offline HTML file with full 2D map, 3D globe, projections, search, inspection, and view controls — strictly read-only with no editing or adding.
+          </div>
+        </div>
+      )}
+
       <div className="panel-section">
         <h3>Image or animation</h3>
         <div className="btn-group wide">
@@ -95,11 +108,11 @@ export function SharePanel({
 
         {!gif && (
           <label className="control-label">Resolution
-            <select value={options.scale} onChange={(e) => update({ scale: +e.target.value })}>
-              <option value={1}>Screen</option>
-              <option value={2}>2× — print</option>
-              <option value={3}>3× — poster</option>
-            </select>
+            <SearchableSelect aria-label="Resolution" searchPlaceholder="Search resolutions…" value={String(options.scale)} onChange={(e) => update({ scale: +e.target.value })}>
+              <option value="1">Screen</option>
+              <option value="2">2× — print</option>
+              <option value="3">3× — poster</option>
+            </SearchableSelect>
           </label>
         )}
         {gif && (timed ? <div className="gif-options">
@@ -184,10 +197,10 @@ export function SharePanel({
 
       <div className="panel-section">
         <h3>Data files</h3>
-        <button className="btn wide" onClick={onExportJSON}>Download JSON project</button>
+        {!artifactLocked && <button className="btn wide" onClick={onExportJSON}>Download JSON project</button>}
         <button className="btn wide" onClick={onExportCSV}>{timed ? 'Download observation CSV' : 'Download CSV values'}</button>
         {onExportGeoJSON && <button className="btn wide" onClick={onExportGeoJSON}>Download GeoJSON borders</button>}
-        <div className="dim small">JSON reopens as an editable project. CSV is for analysis.</div>
+        <div className="dim small">{artifactLocked ? 'CSV and GeoJSON are for read-only analysis.' : 'JSON reopens as an editable project. CSV is for analysis.'}</div>
       </div>
 
       {!!credits.length && <details className="panel-section">

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useStore, getProjects, getProjectId, saveProject, createProject, openProject, deleteProject } from '../../store.js';
+import { SearchableSelect } from '../common/SearchableSelect.jsx';
 
 export function ProjectsPanel() {
   useStore();
@@ -14,14 +15,14 @@ export function ProjectsPanel() {
   };
   return <section className="panel-section">
     <h3>Saved projects</h3>
-    <select aria-label="Saved project" value={current?.id || ''} onChange={(event) => run(() => {
+    <SearchableSelect aria-label="Saved project" searchPlaceholder="Search projects…" value={current?.id || ''} onChange={(event) => run(() => {
       const ok = openProject(event.target.value);
       if (ok) setName(projects.find((project) => project.id === event.target.value)?.name || 'Untitled project');
       return ok;
     })}>
       {!current && <option value="">Untitled project</option>}
       {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
-    </select>
+    </SearchableSelect>
     <input aria-label="Project name" value={name} onChange={(event) => setName(event.target.value)} />
     <div className="inline-actions">
       <button className="btn" onClick={() => run(() => saveProject(name))}>Save / rename</button>

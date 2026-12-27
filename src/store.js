@@ -156,6 +156,9 @@ let projectName = readProjects().find((project) => project.id === projectId)?.na
 let migratingLegacy = false;
 
 function restore() {
+  if (typeof window !== 'undefined' && window.__ALTERA_ARTIFACT_LOCKED__) {
+    return { ...defaults, viewOnly: true, onboarded: true };
+  }
   try {
     let saved = readProject(projectId);
     if (!saved && !activeProjectId()) {
@@ -213,6 +216,7 @@ let sceneHistory = {};
 const listeners = new Set();
 
 function persist() {
+  if (typeof window !== 'undefined' && window.__ALTERA_ARTIFACT_LOCKED__) return true;
   try {
     const { webglOk, selection, playing, viewOnly, staticTimeline, saveError, ...clean } = state;
     // The active series is deliberately duplicated in memory — at the top level

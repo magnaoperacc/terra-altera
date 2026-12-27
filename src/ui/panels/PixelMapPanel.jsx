@@ -1,4 +1,5 @@
 import { ColorPicker } from '../common/ColorPicker.jsx';
+import { SearchableSelect } from '../common/SearchableSelect.jsx';
 import { useState } from 'react';
 import { useStore } from '../../store.js';
 import { exportProjection, qualityValue } from '../../mapProjections.js';
@@ -56,10 +57,10 @@ export function PixelMapPanel({ busy, progress, onExport, onCancelExport }) {
       <button className="btn" aria-label={`Move ${layer} toward top`} disabled={index === options.order.length - 1} onClick={() => move(index, 1)}>↓</button>
     </li>)}</ol>
     <label className="control-label">Export
-      <select value={options.output} onChange={e => update({ output: e.target.value })}>
+      <SearchableSelect aria-label="Export layer" searchPlaceholder="Search layers…" value={options.output} onChange={e => update({ output: e.target.value })}>
         <option value="composite">Combined map</option>
         {PIXEL_LAYERS.map(layer => <option key={layer} value={layer}>{layer} layer (transparent PNG)</option>)}
-      </select>
+      </SearchableSelect>
     </label>
     {progress && <div role="status">{progress}<button className="btn wide" onClick={onCancelExport}>Cancel export</button></div>}
     <button className="btn wide" disabled={busy} onClick={() => onExport(options)}>Export pixel PNG</button>

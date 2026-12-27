@@ -1054,3 +1054,56 @@ textarea { padding-block: var(--cu-space-2); }
 .country-hover-data .atlas-trend figcaption { font-size: 10px; }
 .country-facts p { line-height: 1.6; }
 .country-facts h3:not(:first-child) { margin-top: 20px; }
+
+/* Searchable dropdown (replaces native <select> across Terra Altera) */
+.searchable-select { position: relative; width: 100%; font-size: 0.85rem; }
+.searchable-select-trigger {
+  width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 6px 10px; min-height: 32px;
+  border-radius: var(--cu-radius-md, 8px);
+  border: 1px solid var(--cu-border);
+  background: var(--cu-surface-subtle, var(--cu-surface));
+  color: var(--cu-text);
+  font: inherit; text-align: left; cursor: pointer;
+}
+.searchable-select-trigger:hover:not(:disabled) { border-color: var(--cu-border-strong); }
+.searchable-select.open .searchable-select-trigger { border-color: var(--cu-accent); }
+.searchable-select-trigger:disabled { opacity: 0.5; cursor: not-allowed; }
+.searchable-select-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.searchable-select-value.is-placeholder { color: var(--cu-text-muted); }
+.searchable-select-caret { flex-shrink: 0; color: var(--cu-text-muted); font-size: 0.78rem; }
+.searchable-select-popover {
+  position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 260;
+  background: var(--cu-surface); border: 1px solid var(--cu-border-strong, var(--cu-border));
+  border-radius: var(--cu-radius-md, 8px);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.24);
+  display: flex; flex-direction: column; overflow: hidden;
+  min-width: 190px;
+}
+.searchable-select.drop-up .searchable-select-popover { top: auto; bottom: calc(100% + 4px); }
+.searchable-select-search-wrap { padding: 6px; border-bottom: 1px solid var(--cu-border); background: var(--cu-surface); }
+.searchable-select-search {
+  width: 100%; padding: 5px 8px; border-radius: var(--cu-radius-sm, 6px);
+  border: 1px solid var(--cu-border); background: var(--cu-background); color: var(--cu-text);
+  font: inherit; font-size: 0.82rem; box-sizing: border-box;
+}
+.searchable-select-search:focus { outline: none; border-color: var(--cu-accent); }
+.searchable-select-list { max-height: 230px; overflow-y: auto; padding: 4px; display: flex; flex-direction: column; gap: 1px; }
+.searchable-select-group { display: flex; flex-direction: column; gap: 1px; }
+.searchable-select-group-label {
+  padding: 6px 8px 3px; font-size: 0.7rem; font-weight: 600;
+  text-transform: uppercase; letter-spacing: 0.04em; color: var(--cu-text-muted);
+}
+.searchable-select-option {
+  width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 6px 8px; border: 0; border-radius: var(--cu-radius-sm, 6px);
+  background: transparent; color: var(--cu-text); font: inherit; font-size: 0.83rem;
+  text-align: left; cursor: pointer;
+}
+.searchable-select-option:hover:not(:disabled),
+.searchable-select-option.active:not(:disabled) { background: var(--cu-surface-subtle); }
+.searchable-select-option.selected { background: var(--cu-accent-soft); font-weight: 500; }
+.searchable-select-option:disabled { opacity: 0.45; cursor: not-allowed; }
+.searchable-select-option-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.searchable-select-check { flex-shrink: 0; color: var(--cu-accent); font-size: 0.78rem; }
+.searchable-select-empty { padding: 10px 8px; text-align: center; color: var(--cu-text-muted); font-size: 0.8rem; }

@@ -11,6 +11,7 @@ import {
   createWarpMeshPins,
   warpImageToEquirectangular
 } from './warp.js';
+import { SearchableSelect } from '../ui/common/SearchableSelect.jsx';
 
 // ---------------------------------------------------------------------------
 // Interactive Alignment & Distortion Stage.
@@ -1311,7 +1312,9 @@ export function AlignmentStage({
           <h3>Projection &amp; framing</h3>
           <label className="control-label">
             Map projection
-            <select
+            <SearchableSelect
+              aria-label="Map projection"
+              searchPlaceholder="Search projections…"
               value={alignment.projection}
               onChange={(e) => {
                 const nextSpec = ALTERA_PROJECTIONS[e.target.value];
@@ -1326,7 +1329,7 @@ export function AlignmentStage({
               {ALTERA_PROJECTION_IDS.map((id) => (
                 <option key={id} value={id}>{ALTERA_PROJECTIONS[id].label} ({ALTERA_PROJECTIONS[id].family})</option>
               ))}
-            </select>
+            </SearchableSelect>
           </label>
 
           <label className="control-label">

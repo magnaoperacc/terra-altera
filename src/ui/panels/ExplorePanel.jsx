@@ -1,4 +1,5 @@
 import { useStore, set, getState, DEFAULT_RPM } from '../../store.js';
+import { SearchableSelect } from '../common/SearchableSelect.jsx';
 
 // --- explore panel ---------------------------------------------------------------
 
@@ -10,9 +11,9 @@ export function ExplorePanel({ projections, hasFocus, onDraw, drawing, children 
         <h3>{view === 'map' ? '2D map' : '3D globe'}</h3>
         {view === 'map' && (
           <label className="control-label">Projection
-            <select value={projection} onChange={(e) => set({ projection: e.target.value })}>
+            <SearchableSelect aria-label="Projection" searchPlaceholder="Search projections…" value={projection} onChange={(e) => set({ projection: e.target.value })}>
               {Object.entries(projections).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
-            </select>
+            </SearchableSelect>
           </label>
         )}
         {view === 'globe' && (

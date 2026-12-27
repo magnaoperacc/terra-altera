@@ -14,19 +14,23 @@ import {
 import { detectMapProjection } from '../src/altera/detectProjection.js';
 import {
   absorbPolity,
+  assignNaturalEarthCountry,
   assignPolityBox,
   assignPolityLasso,
   clearPolarCutoffs,
   createEmptyPolity,
+  createPolityFromNaturalEarthCountry,
   extractPolitiesFromMap,
   fillPolarCutoffs,
   floodFillPolity,
   mergePolities,
   paintPolityBrush,
   paintPolityPixelStroke,
+  snapCountryToNaturalEarthBorder,
   splitPolityPieces
 } from '../src/altera/polityExtract.js';
-import { regionsToGeoJSON, vectorizePolityDocument } from '../src/altera/vectorize.js';
+import { regionsToGeoJSON, resolveSmoothingParams, vectorizePolityDocument } from '../src/altera/vectorize.js';
+import { buildArtifactBootScript, gzipJsonToBase64, injectArtifactIntoShell } from '../src/altera/htmlArtifact.js';
 import { ALT, DETAIL, buildLines, buildSurface } from '../src/globeLayers.js';
 import { buildRegionIndex } from '../src/pick.js';
 
@@ -456,4 +460,102 @@ function renderSyntheticMap({ projection, centralMeridian = 0, minLat = -90, max
   assert.equal(sampleAt(clearedDoc, -45, 65), southGreenland, 'clearPolarCutoffs should preserve interior colored land');
 }
 
-console.log('PASS Terra Altera projection detection, TPS warp, polity extraction, border separation, polar cutoffs, pixel-by-pixel editing, watertight vectorization and 3D globe geometry');
+// 10. Regression test: borderSmoothing presets ('off' | 'gentle' | 'medium' | 'strong')
+//     and East Prussia-style split dipping into the north side of Poland smooths cleanly.
+{
+  const off = resolveSmoothingParams({ borderSmoothing: 'off' }, 1440);
+  const gentle = resolveSmoothingParams({ borderSmoothing: 'gentle' }, 1440);
+  const strong = resolveSmoothingParams({ borderSmoothing: 'strong' }, 1440);
+  assert.equal(off.smoothPasses, 0);
+  assert.ok(gentle.smoothPasses > 0 && gentle.preSimplifyDeg < strong.preSimplifyDeg, 'Gentle smoothing should be softer than strong');
+
+  const W = extractMask.width, H = extractMask.height;
+  const labels = new Int16Array(W * H);
+  const polIdx = extractMask.names.indexOf('Poland');
+  assert.ok(polIdx >= 0);
+  for (let row = 0; row < H; row++) {
+    const lat = 90 - ((row + 0.5) / H) * 180;
+    for (let col = 0; col < W; col++) {
+      const i = row * W + col;
+      if (!extractMask.land[i]) continue;
+      const lng = -180 + ((col + 0.5) / W) * 360;
+      if (extractMask.countryIndex[i] === polIdx && lat > 53.3 && lng > 18.8 && lng < 22.8) {
+        labels[i] = 1; // East Prussia dipping in from north edge of Poland
+      } else {
+        labels[i] = 2;
+      }
+    }
+  }
+  const epDoc = {
+    width: W,
+    height: H,
+    labels,
+    nextId: 3,
+    polities: [
+      { id: 1, key: 'polity_1', code: 'P01', name: 'East Prussia', color: '#727272', areaKm2: 1 },
+      { id: 2, key: 'polity_2', code: 'P02', name: 'Poland', color: '#ffffff', areaKm2: 1 }
+    ]
+  };
+  const smoothRegions = vectorizePolityDocument(epDoc, { baseCountries: countries, earthMask: extractMask, borderSmoothing: 'gentle' });
+  const offRegions = vectorizePolityDocument(epDoc, { baseCountries: countries, earthMask: extractMask, borderSmoothing: 'off' });
+  assert.equal(smoothRegions.length, 2);
+  assert.equal(offRegions.length, 2);
+  // Count non-axis-aligned interior segments inside East Prussia: smoothed must have diagonal/curved segments!
+  const epGeom = smoothRegions.find((r) => r.name === 'East Prussia').feature.geometry;
+  const ring = epGeom.type === 'Polygon' ? epGeom.coordinates[0] : epGeom.coordinates[0][0];
+  let diagonalSegs = 0;
+  for (let i = 1; i < ring.length; i++) {
+    if (Math.abs(ring[i][0] - ring[i - 1][0]) > 1e-4 && Math.abs(ring[i][1] - ring[i - 1][1]) > 1e-4) diagonalSegs++;
+  }
+  assert.ok(diagonalSegs >= 6, `East Prussia split inside Poland should be smoothly curved, got ${diagonalSegs} diagonal segments`);
+}
+
+// 11. Regression test: Natural Earth 10m country border editing helpers.
+{
+  const W = extractMask.width, H = extractMask.height;
+  const labels = new Int16Array(W * H);
+  for (let i = 0; i < labels.length; i++) if (extractMask.land[i]) labels[i] = 1;
+  const baseDoc = {
+    width: W,
+    height: H,
+    labels,
+    nextId: 2,
+    polities: [{ id: 1, key: 'polity_1', code: 'P01', name: 'World', color: '#888888', areaKm2: 1 }]
+  };
+  const austriaIdx = extractMask.names.indexOf('Austria');
+  const swissIdx = extractMask.names.indexOf('Switzerland');
+  assert.ok(austriaIdx >= 0 && swissIdx >= 0);
+
+  const created = createPolityFromNaturalEarthCountry(baseDoc, extractMask, austriaIdx);
+  assert.ok(created.polity && created.polity.name === 'Austria');
+  const assigned = assignNaturalEarthCountry(created.doc, extractMask, swissIdx, created.polity.id);
+  for (let i = 0; i < assigned.labels.length; i++) {
+    if (extractMask.countryIndex[i] === swissIdx) {
+      assert.equal(assigned.labels[i], created.polity.id, 'Switzerland should be 100% assigned to Austria polity');
+    }
+  }
+  // Introduce a stray pixel inside Switzerland, then snap Switzerland back to Natural Earth borders.
+  const dirty = { ...assigned, labels: new Int16Array(assigned.labels) };
+  for (let i = 0; i < dirty.labels.length; i++) {
+    if (extractMask.countryIndex[i] === swissIdx) { dirty.labels[i] = 1; break; }
+  }
+  const snapped = snapCountryToNaturalEarthBorder(dirty, extractMask, swissIdx);
+  for (let i = 0; i < snapped.labels.length; i++) {
+    if (extractMask.countryIndex[i] === swissIdx) {
+      assert.equal(snapped.labels[i], created.polity.id, 'snapCountryToNaturalEarthBorder should restore 100% uniform country');
+    }
+  }
+}
+
+// 12. Regression test: standalone read-only interactive HTML artifact builder.
+{
+  const encoded = await gzipJsonToBase64({ title: 'Test </script> World', lockedReadOnly: true, world: { name: 'Test', regions: [] } });
+  const boot = buildArtifactBootScript(encoded, {});
+  assert.ok(boot.includes('__ALTERA_ARTIFACT_LOCKED__ = true'));
+  assert.ok(!boot.includes('</script> World'), 'Inline JSON must escape closing script tags');
+  const html = injectArtifactIntoShell('<!doctype html><html><head><title>Old</title></head><body><div id="root"></div></body></html>', boot, 'My <World>');
+  assert.ok(html.includes('<title>My &lt;World&gt;</title>'));
+  assert.ok(html.includes('data-altera-artifact="1"'));
+}
+
+console.log('PASS Terra Altera projection detection, TPS warp, polity extraction, border separation, polar cutoffs, Natural Earth border tools, smoothing toggle, HTML artifact export, pixel-by-pixel editing, watertight vectorization and 3D globe geometry');

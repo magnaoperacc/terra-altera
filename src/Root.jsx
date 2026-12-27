@@ -15,7 +15,8 @@ const PAGES = { '/': Home, '/about': About, '/support': Support };
  */
 export default function Root() {
   const path = usePath();
-  const Page = PAGES[path];
+  const lockedArtifact = typeof window !== 'undefined' && !!window.__ALTERA_ARTIFACT_LOCKED__;
+  const Page = lockedArtifact ? null : PAGES[path];
   // Theme and page kind are applied here, not inside App: the public pages
   // carry the same switch and need the same treatment.
   useThemeSync();

@@ -1,4 +1,5 @@
 import { ColorPicker } from '../common/ColorPicker.jsx';
+import { SearchableSelect } from '../common/SearchableSelect.jsx';
 import { DerivedFields } from './DerivedFields.jsx';
 
 
@@ -36,7 +37,7 @@ export function ChoroplethPanel({ fields }) {
         <div className="empty-state">Add fields to regions or import a CSV. Numeric and repeated categorical fields appear here automatically.</div>
       ) : <>
         <label className="control-label">Field
-          <select value={choropleth.field} onChange={(e) => chooseField(e.target.value)}>
+          <SearchableSelect aria-label="Field" searchPlaceholder="Search fields…" value={choropleth.field} onChange={(e) => chooseField(e.target.value)}>
             {fields.map((f) => (
               <option key={f.field} value={f.field}>
                 {f.kind === 'numeric'
@@ -44,7 +45,7 @@ export function ChoroplethPanel({ fields }) {
                   : `${f.field} · ${f.categories.length} categories`}
               </option>
             ))}
-          </select>
+          </SearchableSelect>
         </label>
         {meta?.kind === 'numeric' && <>
           <div className="extremes" aria-label={`${meta.field} extremes across the imported data`}>
@@ -63,9 +64,9 @@ export function ChoroplethPanel({ fields }) {
             />
           </label>
           <label className="control-label">Ramp
-            <select value={RAMPS[choropleth.ramp]?.kind !== 'categorical' && RAMPS[choropleth.ramp] ? choropleth.ramp : 'blues'} onChange={(e) => update({ ramp: e.target.value })}>
+            <SearchableSelect aria-label="Ramp" searchPlaceholder="Search color ramps…" value={RAMPS[choropleth.ramp]?.kind !== 'categorical' && RAMPS[choropleth.ramp] ? choropleth.ramp : 'blues'} onChange={(e) => update({ ramp: e.target.value })}>
               {Object.entries(RAMPS).filter(([, r]) => r.kind !== 'categorical').map(([key, r]) => <option key={key} value={key}>{r.label}</option>)}
-            </select>
+            </SearchableSelect>
           </label>
           {isCustom && (
             <div className="custom-ramp">
@@ -92,9 +93,9 @@ export function ChoroplethPanel({ fields }) {
             </div>
           )}
           <label className="control-label">Scale
-            <select value={choropleth.scale} onChange={(e) => update({ scale: e.target.value })}>
+            <SearchableSelect aria-label="Scale" searchPlaceholder="Search scales…" value={choropleth.scale} onChange={(e) => update({ scale: e.target.value })}>
               <option value="linear">Linear</option><option value="quantile">Quantile</option><option value="log">Log</option>
-            </select>
+            </SearchableSelect>
           </label>
           <div className="control-grid">
             <label className="control-label">Min clamp<input type="number" placeholder={formatFull(meta.min)} value={choropleth.min ?? ''} onChange={(e) => update({ min: e.target.value === '' ? null : +e.target.value })} /></label>

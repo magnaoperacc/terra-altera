@@ -1,20 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   absorbPolity,
+  assignNaturalEarthCountry,
   assignPolityBox,
   assignPolityLasso,
   clearPolarCutoffs,
   clonePolityDoc,
   computePolityStats,
   createEmptyPolity,
+  createPolityFromNaturalEarthCountry,
   fillPolarCutoffs,
   floodFillPolity,
   hexToRgb,
   mergePolities,
   paintPolityPixelStroke,
+  snapCountryToNaturalEarthBorder,
   splitPolityPieces
 } from './polityExtract.js';
 import { buildWarpedProjection } from './warp.js';
+import { SearchableSelect } from '../ui/common/SearchableSelect.jsx';
 
 // ---------------------------------------------------------------------------
 // High-Fidelity Pixel-by-Pixel Polity Editor Stage.
@@ -75,10 +79,20 @@ export function PolityEditorStage({
     const raw = doc?.coverage?.minLat ?? alignment?.minLat ?? -60;
     return Math.max(-88, Math.min(-40, Math.round(raw <= -85 ? -60 : raw)));
   });
+  const [neCountryIdx, setNeCountryIdx] = useState('');
+  const [lastSmoothLevel, setLastSmoothLevel] = useState('gentle');
 
   const dragRef = useRef(null);
   const workingDocRef = useRef(null);
   const [paintTick, setPaintTick] = useState(0);
+
+  const naturalEarthCountryOptions = useMemo(() => {
+    if (!earthMask?.names?.length) return [];
+    return earthMask.names
+      .map((name, idx) => ({ value: String(idx), label: name }))
+      .filter((o) => o.label)
+      .sort((a, b) => a.label.localeCompare(b.label));
+  }, [earthMask]);
 
   const unassignedLandCells = useMemo(() => {
     if (!earthMask?.land || !doc?.labels) return 0;
@@ -751,6 +765,42 @@ export function PolityEditorStage({
     if (next !== doc) commitDoc(next, doc);
   };
 
+  const selectedNeIdx = neCountryIdx === '' ? -1 : Number(neCountryIdx);
+  const selectedNeName = selectedNeIdx >= 0 ? (earthMask?.names?.[selectedNeIdx] || '') : '';
+
+  const handleAssignNeToSelected = () => {
+    if (selectedNeIdx < 0 || !selected) return;
+    const next = assignNaturalEarthCountry(doc, earthMask, selectedNeIdx, selected.id);
+    if (next !== doc) commitDoc(next, doc);
+  };
+
+  const handleAddNeAsPolity = () => {
+    if (selectedNeIdx < 0) return;
+    const { doc: next, polity } = createPolityFromNaturalEarthCountry(doc, earthMask, selectedNeIdx);
+    if (polity && next !== doc) {
+      commitDoc(next, doc);
+      setSelectedId(polity.id);
+    }
+  };
+
+  const handleSnapNeCountry = () => {
+    if (selectedNeIdx < 0) return;
+    const next = snapCountryToNaturalEarthBorder(doc, earthMask, selectedNeIdx);
+    if (next !== doc) commitDoc(next, doc);
+  };
+
+  const selectTerritoryForNe = (name) => {
+    const idx = earthMask?.names?.indexOf(name) ?? -1;
+    if (idx >= 0) setNeCountryIdx(String(idx));
+  };
+
+  const borderSmoothing = extractOptions?.borderSmoothing ?? 'gentle';
+  const smoothingEnabled = borderSmoothing !== 'off';
+  const setBorderSmoothing = (mode) => {
+    if (mode !== 'off') setLastSmoothLevel(mode);
+    onChangeExtractOptions({ ...extractOptions, borderSmoothing: mode });
+  };
+
   const filteredPolities = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return doc.polities;
@@ -944,6 +994,79 @@ export function PolityEditorStage({
           </div>
         </details>
 
+        {naturalEarthCountryOptions.length > 0 && (
+          <details className="panel-section">
+            <summary>Natural Earth borders</summary>
+            <p className="dim small">
+              Replace custom or blocky borders with verbatim Natural Earth 10m country borders. Choose any country below to assign its real borders to the selected polity, add it as a new polity, or snap it cleanly.
+            </p>
+            <label className="control-label">
+              Country (Natural Earth 10m)
+              <SearchableSelect
+                aria-label="Natural Earth country"
+                value={neCountryIdx}
+                onChange={(e) => setNeCountryIdx(e.target.value)}
+                options={naturalEarthCountryOptions}
+                placeholder="Choose a country…"
+                searchPlaceholder="Search countries…"
+              />
+            </label>
+            <div className="altera-btn-row">
+              <button
+                className="btn"
+                disabled={selectedNeIdx < 0 || !selected}
+                onClick={handleAssignNeToSelected}
+                title={selectedNeName && selected ? `Assign ${selectedNeName}'s exact Natural Earth borders to ${selected.name}` : 'Select a country and polity'}
+              >
+                Use borders for selected
+              </button>
+              <button
+                className="btn"
+                disabled={selectedNeIdx < 0}
+                onClick={handleAddNeAsPolity}
+                title={selectedNeName ? `Add ${selectedNeName} as a new polity with Natural Earth borders` : 'Select a country'}
+              >
+                Add as new polity
+              </button>
+              <button
+                className="btn"
+                disabled={selectedNeIdx < 0}
+                onClick={handleSnapNeCountry}
+                title={selectedNeName ? `Snap ${selectedNeName} to its dominant polity using verbatim Natural Earth borders` : 'Select a country'}
+              >
+                Snap original borders
+              </button>
+            </div>
+          </details>
+        )}
+
+        <div className="panel-section">
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={smoothingEnabled}
+              onChange={(e) => setBorderSmoothing(e.target.checked ? lastSmoothLevel : 'off')}
+            />
+            Smooth custom borders
+          </label>
+          {smoothingEnabled ? (
+            <div className="btn-group wide" role="group" aria-label="Border smoothing strength">
+              {[['gentle', 'Gentle'], ['medium', 'Medium'], ['strong', 'Strong']].map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={`btn ${borderSmoothing === id ? 'active' : ''}`}
+                  onClick={() => setBorderSmoothing(id)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="dim small">Custom borders keep exact unsmoothed grid edges; coastlines still use Natural Earth 10m.</div>
+          )}
+        </div>
+
         {selected && (
           <div className="panel-section altera-selected-card">
             <div className="altera-selected-head">
@@ -976,7 +1099,15 @@ export function PolityEditorStage({
             {selected.territories?.length > 0 && (
               <div className="altera-territory-chips" aria-label="Identified geographic territories">
                 {selected.territories.map((t) => (
-                  <span key={t} className="altera-territory-tag">{t}</span>
+                  <button
+                    key={t}
+                    type="button"
+                    className="altera-territory-tag"
+                    title={`Select ${t} in Natural Earth borders tool`}
+                    onClick={() => selectTerritoryForNe(t)}
+                  >
+                    {t}
+                  </button>
                 ))}
               </div>
             )}
@@ -1003,12 +1134,18 @@ export function PolityEditorStage({
             {doc.polities.length > 1 && (
               <label className="control-label">
                 Merge into another polity
-                <select value="" onChange={(e) => handleMergeInto(e.target.value)}>
-                  <option value="">Choose destination polity…</option>
-                  {doc.polities.filter((p) => p.id !== selected.id).map((p) => (
-                    <option key={p.id} value={p.id}>{p.name} ({p.code})</option>
-                  ))}
-                </select>
+                <SearchableSelect
+                  aria-label="Merge into another polity"
+                  value=""
+                  onChange={(e) => handleMergeInto(e.target.value)}
+                  placeholder="Choose destination polity…"
+                  searchPlaceholder="Search polities…"
+                  options={doc.polities.filter((p) => p.id !== selected.id).map((p) => ({
+                    value: String(p.id),
+                    label: `${p.name} (${p.code})`,
+                    keywords: (p.territories || []).join(' ')
+                  }))}
+                />
               </label>
             )}
           </div>

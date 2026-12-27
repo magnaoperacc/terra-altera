@@ -29,6 +29,7 @@ const DEFAULT_EXTRACT_OPTIONS = {
   separateBorderedPolities: true,
   fillCutoffPoles: true,
   snapNaturalBorders: true,
+  borderSmoothing: 'gentle',
   splitDisconnected: false
 };
 
@@ -216,7 +217,8 @@ export function AlteraWorkflow({
         try {
           const regions = vectorizePolityDocument(doc, {
             baseCountries,
-            earthMask: editorMask
+            earthMask: editorMask,
+            borderSmoothing: extractOptions.borderSmoothing ?? 'gentle'
           });
           onComplete({
             name: worldName.trim() || 'Alternate Earth',

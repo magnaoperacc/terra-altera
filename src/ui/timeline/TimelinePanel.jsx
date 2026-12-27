@@ -10,6 +10,7 @@ import { clampIndex, coverageAt, hasTimeline, timelineExtent, yearAt } from '../
 
 import { useDismiss } from '../dismiss.js';
 import { DISMISS_LEVEL } from '../dismiss.js';
+import { SearchableSelect } from '../common/SearchableSelect.jsx';
 
 
 // --- timeline -------------------------------------------------------------------
@@ -164,9 +165,9 @@ export function TimelinePanel({ onPickCSV, onAddCSV, onDownloadTemplate, onClose
           {!curated && seriesNames.length > 1 && (
             <label className="control-label inline series-pick" title="Switch which imported series is playing">
               <span className="dim">Series</span>
-              <select value={timeline.label} onChange={(e) => chooseSeries(e.target.value)}>
+              <SearchableSelect aria-label="Series" searchPlaceholder="Search series…" value={timeline.label} onChange={(e) => chooseSeries(e.target.value)}>
                 {seriesNames.map((name) => <option key={name} value={name}>{name}</option>)}
-              </select>
+              </SearchableSelect>
             </label>
           )}
           <span className="dim">{timeline.years[0]}–{timeline.years[timeline.years.length - 1]} · {timeline.years.length} years</span>
