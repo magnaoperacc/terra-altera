@@ -6,8 +6,8 @@ import markLight from '../assets/logo-mark-light.svg';
 import markDark from '../assets/logo-mark-dark.svg';
 
 // ---------------------------------------------------------------------------
-// The Terra Altera split globe: a sibling of Terra Cognita's Coordinate Globe,
-// cut along a meridian with the altered half solid and out of register.
+// The Terra Altera mark: Terra Cognita's Coordinate Globe with a pen nib in
+// place of the cursor.
 //
 // Both variants are always in the DOM and swapped in CSS rather than picked in
 // JavaScript: the theme is resolved by `data-theme` / prefers-color-scheme
