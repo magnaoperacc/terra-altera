@@ -49,17 +49,22 @@ function downsampleImage(rgba, width, height, maxDim = 260) {
   return { rgba: out, width: w, height: h };
 }
 
-/** Find the dominant border color (used to detect outer margins or white oceans). */
+/** Find the dominant border color (exact mean RGB of the most frequent 4-bit bucket). */
 function detectBorderColor(rgba, w, h) {
   const counts = new Map();
+  const sums = new Map();
   const add = (x, y) => {
     const off = (y * w + x) * 4;
     if (rgba[off + 3] < 96) {
       counts.set(-1, (counts.get(-1) || 0) + 1);
       return;
     }
-    const key = ((rgba[off] >> 4) << 8) | ((rgba[off + 1] >> 4) << 4) | (rgba[off + 2] >> 4);
+    const r = rgba[off], g = rgba[off + 1], b = rgba[off + 2];
+    const key = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4);
     counts.set(key, (counts.get(key) || 0) + 1);
+    let s = sums.get(key);
+    if (!s) { s = [0, 0, 0]; sums.set(key, s); }
+    s[0] += r; s[1] += g; s[2] += b;
   };
   for (let x = 0; x < w; x++) { add(x, 0); add(x, h - 1); }
   for (let y = 1; y < h - 1; y++) { add(0, y); add(w - 1, y); }
@@ -69,11 +74,12 @@ function detectBorderColor(rgba, w, h) {
     if (c > bestCount) { bestCount = c; bestKey = k; }
   }
   if (bestKey === -1) return { transparent: true, r: 255, g: 255, b: 255 };
+  const s = sums.get(bestKey);
   return {
     transparent: false,
-    r: ((bestKey >> 8) & 15) * 17,
-    g: ((bestKey >> 4) & 15) * 17,
-    b: (bestKey & 15) * 17
+    r: Math.round(s[0] / bestCount),
+    g: Math.round(s[1] / bestCount),
+    b: Math.round(s[2] / bestCount)
   };
 }
 
@@ -621,16 +627,150 @@ function refineCandidate(hyp, earthMask, initial) {
     }
   }
 
-  // Round cleanly for human-friendly UI sliders.
-  best.centralMeridian = Math.round(best.centralMeridian * 2) / 2;
-  if (Math.abs(best.centralMeridian) <= 1.5) best.centralMeridian = 0;
-  best.minLat = Math.round(best.minLat);
-  best.maxLat = Math.round(best.maxLat);
+  // Round cleanly while preserving sub-pixel crop & quarter-degree meridian accuracy.
+  best.centralMeridian = Math.round(best.centralMeridian * 4) / 4;
+  if (Math.abs(best.centralMeridian) <= 0.5) best.centralMeridian = 0;
+  best.minLat = Math.round(best.minLat * 2) / 2;
+  best.maxLat = Math.round(best.maxLat * 2) / 2;
   best.crop = {
-    x: Math.round(best.crop.x * 1000) / 1000,
-    y: Math.round(best.crop.y * 1000) / 1000,
-    w: Math.round(best.crop.w * 1000) / 1000,
-    h: Math.round(best.crop.h * 1000) / 1000
+    x: Math.round(best.crop.x * 2000) / 2000,
+    y: Math.round(best.crop.y * 2000) / 2000,
+    w: Math.round(best.crop.w * 2000) / 2000,
+    h: Math.round(best.crop.h * 2000) / 2000
+  };
+
+  return { ...best, ...bestEval };
+}
+
+/**
+ * Build a 600px-wide binary land mask for Stage 3 sub-pixel coastline refinement
+ * using the winning hypothesis's ocean color and border structure.
+ */
+function buildHiResLandMask(rgba, width, height, hyp) {
+  const ds = downsampleImage(rgba, width, height, 600);
+  const { rgba: dRgba, width: w, height: h } = ds;
+  const total = w * h;
+  const land = new Uint8Array(total);
+  const [or, og, ob] = hyp.oceanColor;
+  const tolSq = 34 * 34;
+
+  if (hyp.hasOuterFrame) {
+    const borderColor = detectBorderColor(dRgba, w, h);
+    const outer = floodOuterBackground(dRgba, w, h, borderColor, 28);
+    for (let i = 0; i < total; i++) {
+      if (outer.mask[i]) continue;
+      const off = i * 4;
+      if (dRgba[off + 3] < 96) continue;
+      if (colorDistSq(dRgba[off], dRgba[off + 1], dRgba[off + 2], or, og, ob) > tolSq) land[i] = 1;
+    }
+    return { ...hyp, w, h, land, outerBg: outer.mask };
+  }
+
+  for (let i = 0; i < total; i++) {
+    const off = i * 4;
+    if (dRgba[off + 3] < 96) continue;
+    if (colorDistSq(dRgba[off], dRgba[off + 1], dRgba[off + 2], or, og, ob) > tolSq) land[i] = 1;
+  }
+  return { ...hyp, w, h, land, outerBg: new Uint8Array(total) };
+}
+
+/** High-resolution (220 × 110) score evaluation for sub-pixel Stage 3 polish. */
+function scoreSubPixel(hiHyp, earthMask, config) {
+  const proj = buildImageProjection(config);
+  const { w, h, land: imgLand } = hiHyp;
+  const COLS = 220;
+  const ROWS = 110;
+  let tp = 0, fp = 0, fn = 0, tn = 0;
+
+  for (let r = 0; r < ROWS; r++) {
+    const lat = 90 - ((r + 0.5) / ROWS) * 180;
+    if (lat < proj.minLat || lat > proj.maxLat) continue;
+    const ey = Math.min(earthMask.height - 1, Math.floor(((90 - lat) / 180) * earthMask.height));
+    const cosLat = Math.max(0.15, Math.cos((lat * Math.PI) / 180));
+    const wt = lat < -60 ? cosLat * 0.3 : cosLat;
+    for (let c = 0; c < COLS; c++) {
+      const lng = -180 + ((c + 0.5) / COLS) * 360;
+      const uv = proj.lngLatToImageUV(lng, lat);
+      if (!uv) continue;
+      const ix = Math.floor(uv[0] * w);
+      const iy = Math.floor(uv[1] * h);
+      const imgVal = (ix >= 0 && ix < w && iy >= 0 && iy < h) ? imgLand[iy * w + ix] : 0;
+      const ex = Math.min(earthMask.width - 1, Math.floor(((lng + 180) / 360) * earthMask.width));
+      const isLand = earthMask.land[ey * earthMask.width + ex];
+      if (isLand) { if (imgVal) tp += wt; else fn += wt; }
+      else { if (imgVal) fp += wt; else tn += wt; }
+    }
+  }
+  const denom = Math.sqrt((tp + fp) * (tp + fn) * (tn + fp) * (tn + fn));
+  const mcc = denom > 1e-6 ? (tp * tn - fp * fn) / denom : 0;
+  const iou = (tp + fp + fn) > 1e-6 ? tp / (tp + fp + fn) : 0;
+  return { score: 0.65 * mcc + 0.35 * iou, mcc, iou };
+}
+
+/** Stage 3 sub-pixel coordinate descent on a 600px image mask (~1–2px accuracy). */
+function refineSubPixel(hiHyp, earthMask, initial) {
+  let best = {
+    projection: initial.projection,
+    centralMeridian: initial.centralMeridian,
+    minLat: initial.minLat,
+    maxLat: initial.maxLat,
+    crop: { ...initial.crop },
+    rotationDeg: 0
+  };
+  let bestEval = scoreSubPixel(hiHyp, earthMask, best);
+  const spec = ALTERA_PROJECTIONS[best.projection];
+
+  const tryConfig = (next) => {
+    const clamped = {
+      ...next,
+      centralMeridian: wrapLng(next.centralMeridian),
+      minLat: Math.max(spec.minLatLimit, Math.min(-35, next.minLat)),
+      maxLat: Math.min(spec.maxLatLimit, Math.max(55, next.maxLat)),
+      crop: {
+        x: Math.max(-0.25, Math.min(0.85, next.crop.x)),
+        y: Math.max(-0.25, Math.min(0.85, next.crop.y)),
+        w: Math.max(0.15, Math.min(1.5, next.crop.w)),
+        h: Math.max(0.15, Math.min(1.5, next.crop.h))
+      }
+    };
+    const ev = scoreSubPixel(hiHyp, earthMask, clamped);
+    if (ev.score > bestEval.score + 5e-5) {
+      best = clamped;
+      bestEval = ev;
+      return true;
+    }
+    return false;
+  };
+
+  const schedules = [
+    { dMer: 1.0, dCrop: 0.006, dLat: 1.5 },
+    { dMer: 0.5, dCrop: 0.0025, dLat: 0.5 },
+    { dMer: 0.25, dCrop: 0.001, dLat: 0.25 }
+  ];
+
+  for (const step of schedules) {
+    for (let pass = 0; pass < 3; pass++) {
+      let improved = false;
+      for (const s of [-1, 1]) improved = tryConfig({ ...best, centralMeridian: best.centralMeridian + s * step.dMer }) || improved;
+      for (const s of [-1, 1]) improved = tryConfig({ ...best, crop: { ...best.crop, x: best.crop.x + s * step.dCrop } }) || improved;
+      for (const s of [-1, 1]) improved = tryConfig({ ...best, crop: { ...best.crop, y: best.crop.y + s * step.dCrop } }) || improved;
+      for (const s of [-1, 1]) improved = tryConfig({ ...best, crop: { ...best.crop, w: best.crop.w + s * step.dCrop } }) || improved;
+      for (const s of [-1, 1]) improved = tryConfig({ ...best, crop: { ...best.crop, h: best.crop.h + s * step.dCrop } }) || improved;
+      for (const s of [-1, 1]) improved = tryConfig({ ...best, minLat: best.minLat + s * step.dLat }) || improved;
+      for (const s of [-1, 1]) improved = tryConfig({ ...best, maxLat: best.maxLat + s * step.dLat }) || improved;
+      if (!improved) break;
+    }
+  }
+
+  best.centralMeridian = Math.round(best.centralMeridian * 4) / 4;
+  if (Math.abs(best.centralMeridian) <= 0.35) best.centralMeridian = 0;
+  best.minLat = Math.round(best.minLat * 2) / 2;
+  best.maxLat = Math.round(best.maxLat * 2) / 2;
+  best.crop = {
+    x: Math.round(best.crop.x * 2000) / 2000,
+    y: Math.round(best.crop.y * 2000) / 2000,
+    w: Math.round(best.crop.w * 2000) / 2000,
+    h: Math.round(best.crop.h * 2000) / 2000
   };
 
   return { ...best, ...bestEval };
@@ -714,6 +854,7 @@ export function detectMapProjection(image, earthMask) {
     const fit = refineCandidate(hyp, earthMask, cand);
     return {
       ...fit,
+      hIdx: cand.hIdx,
       label: ALTERA_PROJECTIONS[fit.projection].label,
       family: ALTERA_PROJECTIONS[fit.projection].family,
       oceanColor: hyp.oceanColor,
@@ -724,6 +865,29 @@ export function detectMapProjection(image, earthMask) {
   });
 
   refined.sort((a, b) => b.score - a.score);
+
+  // Stage 3: sub-pixel refinement on a 600px mask for the top 2 candidates so
+  // coastlines snap within ~1–2 pixels on high-resolution maps.
+  if (image.width >= 400 && refined.length > 0) {
+    const hiCache = new Map();
+    const topCount = Math.min(2, refined.length);
+    for (let i = 0; i < topCount; i++) {
+      const cand = refined[i];
+      let hiHyp = hiCache.get(cand.hIdx);
+      if (!hiHyp) {
+        hiHyp = buildHiResLandMask(image.rgba, image.width, image.height, hypotheses[cand.hIdx]);
+        hiCache.set(cand.hIdx, hiHyp);
+      }
+      const polished = refineSubPixel(hiHyp, earthMask, cand);
+      refined[i] = {
+        ...cand,
+        ...polished,
+        confidence: Math.max(0, Math.min(1, (polished.mcc + 0.08) / 0.98))
+      };
+    }
+    refined.sort((a, b) => b.score - a.score);
+  }
+
   const best = refined[0];
   const elapsedMs = Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - started);
 

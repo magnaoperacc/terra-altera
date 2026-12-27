@@ -1,33 +1,39 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   absorbPolity,
+  assignPolityBox,
+  assignPolityLasso,
   clonePolityDoc,
   computePolityStats,
   createEmptyPolity,
   floodFillPolity,
   hexToRgb,
   mergePolities,
-  paintPolityBrush,
+  paintPolityPixelStroke,
   splitPolityPieces
 } from './polityExtract.js';
-import { warpImageToEquirectangular } from './warp.js';
+import { buildWarpedProjection } from './warp.js';
 
 // ---------------------------------------------------------------------------
-// Interactive Polity Editor Stage.
+// High-Fidelity Pixel-by-Pixel Polity Editor Stage.
 //
-// Displays the extracted alternate-history polities on an interactive
-// zoomable/pannable Earth canvas, with an optional aligned source-map overlay
-// so users can spot any detection mistake and fix it immediately via:
-//   - Select & rename / recolor / edit code & notes
-//   - Paint brush (respecting Earth's coastlines!)
-//   - Flood-fill / magic-wand territory reassignment
-//   - Eyedropper to pick any territory's polity
-//   - Merge (single or multi-select), Split disconnected pieces, Absorb
-//   - Add new polity, plus full Undo/Redo!
+// Operates directly on the 2880 × 1440 (0.125°) equirectangular polity label
+// grid with visible-viewport direct pixel rendering (zero full-map offscreen
+// rebuild lag, instant 60fps painting even with 4.1M cells!):
+//   - Zoom up to 40× with automatic crisp pixel gridlines at high magnification
+//   - Pixel Brush (B): 1×1 single-pixel mode (radius 0) up to 49 px with
+//     Bresenham stroke interpolation so fast drags never skip pixels
+//   - Box Assign (R): pixel-snapped rectangle reassignment
+//   - Freehand Lasso (L): scanline polygon reassignment
+//   - Flood Fill (G), Eyedropper (I), Select (V)
+//   - Viewport-direct full-resolution aligned source overlay for pixel-to-pixel
+//     comparison against the original uploaded map
+//   - Full Undo / Redo (Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z), Space+drag pan, Esc
 // ---------------------------------------------------------------------------
 
 const CANVAS_W = 1280;
 const CANVAS_H = 640;
+const MAX_ZOOM = 40;
 
 export function PolityEditorStage({
   image,
@@ -44,8 +50,9 @@ export function PolityEditorStage({
   onImportWorld
 }) {
   const canvasRef = useRef(null);
-  const [tool, setTool] = useState('select'); // 'select' | 'brush' | 'fill' | 'eyedropper'
-  const [brushDeg, setBrushDeg] = useState(3.5);
+  const vpImgDataRef = useRef(null);
+  const [tool, setTool] = useState('select'); // 'select' | 'brush' | 'box' | 'lasso' | 'fill' | 'eyedropper'
+  const [brushPx, setBrushPx] = useState(2); // 0 = exact 1×1 pixel, 1 = 3px, 2 = 5px ... up to 24
   const [sourceOpacity, setSourceOpacity] = useState(0);
   const [selectedId, setSelectedId] = useState(() => doc?.polities?.[0]?.id ?? null);
   const [mergeChecks, setMergeChecks] = useState(() => new Set());
@@ -55,7 +62,9 @@ export function PolityEditorStage({
   const [spaceDown, setSpaceDown] = useState(false);
   const [undoStack, setUndoStack] = useState([]);
   const [redoStack, setRedoStack] = useState([]);
-  const [hoverPolity, setHoverPolity] = useState(null);
+  const [hoverInfo, setHoverInfo] = useState(null); // { col, row, lng, lat, polity, earthName }
+  const [boxSel, setBoxSel] = useState(null); // { col0, row0, col1, row1 }
+  const [lassoPts, setLassoPts] = useState(null); // [[col, row], ...]
 
   const dragRef = useRef(null);
   const workingDocRef = useRef(null);
@@ -102,7 +111,7 @@ export function PolityEditorStage({
 
   const zoomAtPoint = useCallback((factor, sx = CANVAS_W * 0.5, sy = CANVAS_H * 0.5) => {
     setZoom((prevZoom) => {
-      const nextZoom = Math.max(1, Math.min(16, prevZoom * factor));
+      const nextZoom = Math.max(1, Math.min(MAX_ZOOM, prevZoom * factor));
       const ratio = nextZoom / prevZoom;
       setPan((prevPan) => {
         if (nextZoom <= 1.001) return { x: 0, y: 0 };
@@ -126,6 +135,13 @@ export function PolityEditorStage({
     const onKeyDown = (e) => {
       if (e.key === 'Escape') {
         if (isTyping(document.activeElement)) { document.activeElement.blur(); return; }
+        if (boxSel || lassoPts) {
+          setBoxSel(null);
+          setLassoPts(null);
+          dragRef.current = null;
+          e.preventDefault();
+          return;
+        }
         if (tool !== 'select') { setTool('select'); e.preventDefault(); return; }
         if (mergeChecks.size) { setMergeChecks(new Set()); e.preventDefault(); return; }
         return;
@@ -150,16 +166,18 @@ export function PolityEditorStage({
         setSpaceDown(true);
         return;
       }
-      if (e.key === '+' || e.key === '=') { e.preventDefault(); zoomAtPoint(1.35); return; }
-      if (e.key === '-' || e.key === '_') { e.preventDefault(); zoomAtPoint(1 / 1.35); return; }
+      if (e.key === '+' || e.key === '=') { e.preventDefault(); zoomAtPoint(1.38); return; }
+      if (e.key === '-' || e.key === '_') { e.preventDefault(); zoomAtPoint(1 / 1.38); return; }
       if (e.key === '0') { e.preventDefault(); resetView(); return; }
       if (!mod && !e.altKey) {
         if (k === 'v') setTool('select');
         else if (k === 'b') setTool('brush');
+        else if (k === 'r') setTool('box');
+        else if (k === 'l') setTool('lasso');
         else if (k === 'g') setTool('fill');
         else if (k === 'i') setTool('eyedropper');
-        else if (e.key === '[') setBrushDeg((b) => Math.max(1, Math.round((b - 0.5) * 2) / 2));
-        else if (e.key === ']') setBrushDeg((b) => Math.min(14, Math.round((b + 0.5) * 2) / 2));
+        else if (e.key === '[') setBrushPx((b) => Math.max(0, b - 1));
+        else if (e.key === ']') setBrushPx((b) => Math.min(24, b + 1));
       }
     };
     const onKeyUp = (e) => { if (e.code === 'Space') setSpaceDown(false); };
@@ -169,132 +187,313 @@ export function PolityEditorStage({
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [tool, mergeChecks.size, handleUndo, handleRedo, zoomAtPoint, resetView]);
+  }, [tool, boxSel, lassoPts, mergeChecks.size, handleUndo, handleRedo, zoomAtPoint, resetView]);
 
-  // Precompute aligned source-map equirectangular overlay when image & alignment exist.
-  const sourceOverlayCanvas = useMemo(() => {
-    if (!image || !alignment) return null;
-    const w = doc.width;
-    const h = doc.height;
-    const rgba = warpImageToEquirectangular(image.rgba, image.width, image.height, alignment, w, h, earthMask);
+  // Cached warped projection for crisp viewport-direct aligned source overlay.
+  const warpedProj = useMemo(
+    () => (image && alignment ? buildWarpedProjection(alignment) : null),
+    [image, alignment]
+  );
+
+  // Render ONLY the visible viewport of the aligned full-resolution uploaded map
+  // when Source overlay > 0 (never re-computed during brush strokes!).
+  const showSourceOverlay = sourceOpacity > 0.01 && !!warpedProj && !!image;
+  const sourceViewportCanvas = useMemo(() => {
+    if (!showSourceOverlay) return null;
+    const src = image.rgba;
+    const srcW = image.width;
+    const srcH = image.height;
+    const maxX = srcW - 1;
+    const maxY = srcH - 1;
+    const out = new Uint8ClampedArray(CANVAS_W * CANVAS_H * 4);
+    const halfW = CANVAS_W * 0.5;
+    const halfH = CANVAS_H * 0.5;
+    const invZoom = 1 / zoom;
+    const panX = pan.x;
+    const panY = pan.y;
+    const land = earthMask?.land;
+    const maskW = earthMask?.width || 0;
+    const maskH = earthMask?.height || 0;
+
+    for (let sy = 0; sy < CANVAS_H; sy++) {
+      const uy = ((sy + 0.5 - (halfH + panY)) * invZoom + halfH) / CANVAS_H;
+      if (uy < 0 || uy >= 1) continue;
+      const lat = 90 - uy * 180;
+      const mRow = Math.min(maskH - 1, Math.floor(uy * maskH));
+      const rowOff = sy * CANVAS_W;
+
+      for (let sx = 0; sx < CANVAS_W; sx++) {
+        const ux = ((sx + 0.5 - (halfW + panX)) * invZoom + halfW) / CANVAS_W;
+        if (ux < 0 || ux >= 1) continue;
+        if (land) {
+          const mCol = Math.min(maskW - 1, Math.floor(ux * maskW));
+          if (!land[mRow * maskW + mCol]) continue;
+        }
+        const lng = -180 + ux * 360;
+        const uv = warpedProj.lngLatToSourceUV(lng, lat);
+        if (!uv) continue;
+        const isx = Math.floor(uv[0] * srcW);
+        const isy = Math.floor(uv[1] * srcH);
+        if (isx < 0 || isx > maxX || isy < 0 || isy > maxY) continue;
+        const sOff = (isy * srcW + isx) * 4;
+        const dOff = (rowOff + sx) * 4;
+        out[dOff] = src[sOff];
+        out[dOff + 1] = src[sOff + 1];
+        out[dOff + 2] = src[sOff + 2];
+        out[dOff + 3] = 255;
+      }
+    }
+
     const c = document.createElement('canvas');
-    c.width = w;
-    c.height = h;
-    c.getContext('2d').putImageData(new ImageData(rgba, w, h), 0, 0);
+    c.width = CANVAS_W;
+    c.height = CANVAS_H;
+    c.getContext('2d').putImageData(new ImageData(out, CANVAS_W, CANVAS_H), 0, 0);
     return c;
-  }, [image, alignment, doc.width, doc.height, earthMask]);
+  }, [showSourceOverlay, warpedProj, image, zoom, pan, earthMask]);
 
-  // Track only polity ID -> color pairs so renaming a polity never triggers a full raster rebuild.
+  // Track polity ID -> RGB lookup table (ignoring text-only name/note edits!).
   const colorSignature = useMemo(
     () => doc.polities.map((p) => `${p.id}:${p.color}`).join('|'),
     [doc.polities]
   );
 
-  // Rasterize current polity label grid to an offscreen canvas (very fast <15ms).
-  const polityRasterCanvas = useMemo(() => {
-    const activeDoc = workingDocRef.current || doc;
-    const { width: W, height: H, labels, polities } = activeDoc;
-    const colorMap = new Map();
-    for (const p of polities) colorMap.set(p.id, hexToRgb(p.color));
-
-    const img = new Uint8ClampedArray(W * H * 4);
-    for (let y = 0; y < H; y++) {
-      const rowOff = y * W;
-      for (let x = 0; x < W; x++) {
-        const idx = rowOff + x;
-        const id = labels[idx];
-        const off = idx * 4;
-        if (id <= 0) {
-          // Ocean backdrop
-          img[off] = 24;
-          img[off + 1] = 36;
-          img[off + 2] = 52;
-          img[off + 3] = 255;
-          continue;
-        }
-        const rgb = colorMap.get(id) || [160, 160, 160];
-        // Crisp dark border pixel where touching a different polity or ocean
-        const xl = x === 0 ? W - 1 : x - 1;
-        const xr = x === W - 1 ? 0 : x + 1;
-        const isEdge = labels[rowOff + xl] !== id
-          || labels[rowOff + xr] !== id
-          || (y > 0 && labels[idx - W] !== id)
-          || (y + 1 < H && labels[idx + W] !== id);
-        const isSelected = id === selectedId;
-        if (isEdge) {
-          const factor = isSelected ? 1.35 : 0.48;
-          img[off] = isSelected ? 255 : Math.round(rgb[0] * factor);
-          img[off + 1] = isSelected ? 248 : Math.round(rgb[1] * factor);
-          img[off + 2] = isSelected ? 220 : Math.round(rgb[2] * factor);
-          img[off + 3] = 255;
-        } else {
-          img[off] = rgb[0];
-          img[off + 1] = rgb[1];
-          img[off + 2] = rgb[2];
-          img[off + 3] = 255;
-        }
-      }
+  const colorLookup = useMemo(() => {
+    let maxId = 0;
+    for (const p of doc.polities) if (p.id > maxId) maxId = p.id;
+    const lut = new Uint8Array((maxId + 1) * 3);
+    for (const p of doc.polities) {
+      const rgb = hexToRgb(p.color);
+      lut[p.id * 3] = rgb[0];
+      lut[p.id * 3 + 1] = rgb[1];
+      lut[p.id * 3 + 2] = rgb[2];
     }
-
-    const c = document.createElement('canvas');
-    c.width = W;
-    c.height = H;
-    c.getContext('2d').putImageData(new ImageData(img, W, H), 0, 0);
-    return c;
-    // paintTick triggers immediate repaint during brush strokes.
+    return { lut, maxId };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [doc.labels, colorSignature, selectedId, paintTick]);
+  }, [colorSignature]);
 
-  // Draw viewport canvas with zoom, pan, polity layer, and optional source overlay.
+  // Coordinate helpers: screen <-> grid cell (col, row) <-> lng/lat.
+  const gridToScreen = useCallback((col, row) => {
+    const ux = col / doc.width;
+    const uy = row / doc.height;
+    return [
+      (ux * CANVAS_W - CANVAS_W * 0.5) * zoom + CANVAS_W * 0.5 + pan.x,
+      (uy * CANVAS_H - CANVAS_H * 0.5) * zoom + CANVAS_H * 0.5 + pan.y
+    ];
+  }, [doc.width, doc.height, zoom, pan]);
+
+  const screenToGrid = useCallback((e) => {
+    const rect = canvasRef.current.getBoundingClientRect();
+    const sx = ((e.clientX - rect.left) / rect.width) * CANVAS_W;
+    const sy = ((e.clientY - rect.top) / rect.height) * CANVAS_H;
+    const ux = ((sx - (CANVAS_W * 0.5 + pan.x)) / zoom + CANVAS_W * 0.5) / CANVAS_W;
+    const uy = ((sy - (CANVAS_H * 0.5 + pan.y)) / zoom + CANVAS_H * 0.5) / CANVAS_H;
+    if (ux < 0 || ux >= 1 || uy < 0 || uy >= 1) return null;
+    const col = Math.max(0, Math.min(doc.width - 1, Math.floor(ux * doc.width)));
+    const row = Math.max(0, Math.min(doc.height - 1, Math.floor(uy * doc.height)));
+    const lng = -180 + ((col + 0.5) / doc.width) * 360;
+    const lat = 90 - ((row + 0.5) / doc.height) * 180;
+    return { col, row, lng, lat, sx, sy };
+  }, [doc.width, doc.height, zoom, pan]);
+
+  // Direct visible-viewport pixel rasterizer + pixel gridlines + tool previews.
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
-    ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
-    ctx.fillStyle = '#121a24';
-    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+    const activeDoc = workingDocRef.current || doc;
+    const { width: W, height: H, labels } = activeDoc;
+    const { lut, maxId } = colorLookup;
 
-    ctx.save();
-    ctx.translate(CANVAS_W * 0.5 + pan.x, CANVAS_H * 0.5 + pan.y);
-    ctx.scale(zoom, zoom);
-    const drawW = CANVAS_W;
-    const drawH = CANVAS_W * 0.5;
-    ctx.imageSmoothingEnabled = zoom < 2.2;
-    ctx.drawImage(polityRasterCanvas, -drawW * 0.5, -drawH * 0.5, drawW, drawH);
-
-    if (sourceOverlayCanvas && sourceOpacity > 0.01) {
-      ctx.globalAlpha = sourceOpacity;
-      ctx.drawImage(sourceOverlayCanvas, -drawW * 0.5, -drawH * 0.5, drawW, drawH);
+    if (!vpImgDataRef.current) {
+      vpImgDataRef.current = ctx.createImageData(CANVAS_W, CANVAS_H);
     }
-    ctx.restore();
-  }, [polityRasterCanvas, sourceOverlayCanvas, sourceOpacity, zoom, pan]);
+    const dst = vpImgDataRef.current.data;
+    const halfW = CANVAS_W * 0.5;
+    const halfH = CANVAS_H * 0.5;
+    const invZoom = 1 / zoom;
+    const panX = pan.x;
+    const panY = pan.y;
 
-  const screenToLngLat = (e) => {
-    const rect = canvasRef.current.getBoundingClientRect();
-    const sx = ((e.clientX - rect.left) / rect.width) * CANVAS_W;
-    const sy = ((e.clientY - rect.top) / rect.height) * CANVAS_H;
-    const drawW = CANVAS_W;
-    const drawH = CANVAS_W * 0.5;
-    const ux = ((sx - (CANVAS_W * 0.5 + pan.x)) / zoom + drawW * 0.5) / drawW;
-    const uy = ((sy - (CANVAS_H * 0.5 + pan.y)) / zoom + drawH * 0.5) / drawH;
-    if (ux < 0 || ux > 1 || uy < 0 || uy > 1) return null;
-    return [-180 + ux * 360, 90 - uy * 180];
-  };
+    // Precompute screen-x -> grid-col mapping once per frame.
+    const colMap = new Int32Array(CANVAS_W);
+    for (let sx = 0; sx < CANVAS_W; sx++) {
+      const ux = ((sx + 0.5 - (halfW + panX)) * invZoom + halfW) / CANVAS_W;
+      colMap[sx] = ux >= 0 && ux < 1 ? Math.floor(ux * W) : -1;
+    }
 
-  const polityAtLngLat = (lng, lat) => {
-    const col = Math.max(0, Math.min(doc.width - 1, Math.floor(((lng + 180) / 360) * doc.width)));
-    const row = Math.max(0, Math.min(doc.height - 1, Math.floor(((90 - lat) / 180) * doc.height)));
-    const id = doc.labels[row * doc.width + col];
-    if (id <= 0) return null;
-    return doc.polities.find((p) => p.id === id) || null;
-  };
+    for (let sy = 0; sy < CANVAS_H; sy++) {
+      const uy = ((sy + 0.5 - (halfH + panY)) * invZoom + halfH) / CANVAS_H;
+      const rowOffDst = sy * CANVAS_W;
+      if (uy < 0 || uy >= 1) {
+        for (let sx = 0; sx < CANVAS_W; sx++) {
+          const dOff = (rowOffDst + sx) * 4;
+          dst[dOff] = 18; dst[dOff + 1] = 26; dst[dOff + 2] = 36; dst[dOff + 3] = 255;
+        }
+        continue;
+      }
+      const gy = Math.floor(uy * H);
+      const rowOffSrc = gy * W;
+      const hasUp = gy > 0;
+      const hasDown = gy + 1 < H;
+
+      for (let sx = 0; sx < CANVAS_W; sx++) {
+        const gx = colMap[sx];
+        const dOff = (rowOffDst + sx) * 4;
+        if (gx < 0) {
+          dst[dOff] = 18; dst[dOff + 1] = 26; dst[dOff + 2] = 36; dst[dOff + 3] = 255;
+          continue;
+        }
+        const idx = rowOffSrc + gx;
+        const id = labels[idx];
+        if (id <= 0) {
+          dst[dOff] = 24; dst[dOff + 1] = 36; dst[dOff + 2] = 52; dst[dOff + 3] = 255;
+          continue;
+        }
+
+        const r = id <= maxId ? lut[id * 3] : 160;
+        const g = id <= maxId ? lut[id * 3 + 1] : 160;
+        const b = id <= maxId ? lut[id * 3 + 2] : 160;
+
+        const xl = gx === 0 ? W - 1 : gx - 1;
+        const xr = gx === W - 1 ? 0 : gx + 1;
+        const isEdge = labels[rowOffSrc + xl] !== id
+          || labels[rowOffSrc + xr] !== id
+          || (hasUp && labels[idx - W] !== id)
+          || (hasDown && labels[idx + W] !== id);
+
+        if (isEdge) {
+          if (id === selectedId) {
+            dst[dOff] = 255; dst[dOff + 1] = 244; dst[dOff + 2] = 176; dst[dOff + 3] = 255;
+          } else {
+            dst[dOff] = (r * 118) >> 8;
+            dst[dOff + 1] = (g * 118) >> 8;
+            dst[dOff + 2] = (b * 118) >> 8;
+            dst[dOff + 3] = 255;
+          }
+        } else {
+          dst[dOff] = r; dst[dOff + 1] = g; dst[dOff + 2] = b; dst[dOff + 3] = 255;
+        }
+      }
+    }
+
+    ctx.putImageData(vpImgDataRef.current, 0, 0);
+
+    // Optional full-res aligned source-map overlay
+    if (sourceViewportCanvas && sourceOpacity > 0.01) {
+      ctx.save();
+      ctx.globalAlpha = sourceOpacity;
+      ctx.drawImage(sourceViewportCanvas, 0, 0);
+      ctx.restore();
+    }
+
+    // Automatic crisp pixel gridlines when zoomed in tightly enough to inspect individual cells!
+    const pxPerCellX = (CANVAS_W * zoom) / W;
+    const pxPerCellY = (CANVAS_H * zoom) / H;
+    if (pxPerCellX >= 5.5) {
+      const colStart = Math.max(0, Math.floor((((0 - (halfW + panX)) * invZoom + halfW) / CANVAS_W) * W));
+      const colEnd = Math.min(W, Math.ceil((((CANVAS_W - (halfW + panX)) * invZoom + halfW) / CANVAS_W) * W));
+      const rowStart = Math.max(0, Math.floor((((0 - (halfH + panY)) * invZoom + halfH) / CANVAS_H) * H));
+      const rowEnd = Math.min(H, Math.ceil((((CANVAS_H - (halfH + panY)) * invZoom + halfH) / CANVAS_H) * H));
+      ctx.save();
+      ctx.strokeStyle = pxPerCellX >= 11 ? 'rgba(255, 255, 255, 0.22)' : 'rgba(255, 255, 255, 0.11)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let c = colStart; c <= colEnd; c++) {
+        const [x] = gridToScreen(c, 0);
+        const rx = Math.round(x) + 0.5;
+        ctx.moveTo(rx, 0);
+        ctx.lineTo(rx, CANVAS_H);
+      }
+      for (let r = rowStart; r <= rowEnd; r++) {
+        const [, y] = gridToScreen(0, r);
+        const ry = Math.round(y) + 0.5;
+        ctx.moveTo(0, ry);
+        ctx.lineTo(CANVAS_W, ry);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Live pixel brush footprint preview on hover
+    if (tool === 'brush' && hoverInfo && !dragRef.current) {
+      ctx.save();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.4;
+      if (brushPx === 0) {
+        const [x0, y0] = gridToScreen(hoverInfo.col, hoverInfo.row);
+        ctx.strokeRect(x0, y0, Math.max(2, pxPerCellX), Math.max(2, pxPerCellY));
+      } else {
+        const [cx, cy] = gridToScreen(hoverInfo.col + 0.5, hoverInfo.row + 0.5);
+        ctx.beginPath();
+        ctx.arc(cx, cy, (brushPx + 0.5) * pxPerCellX, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Live Box Assign rubber-band preview (snapped to exact grid pixels!)
+    if (boxSel) {
+      const c0 = Math.min(boxSel.col0, boxSel.col1);
+      const c1 = Math.max(boxSel.col0, boxSel.col1) + 1;
+      const r0 = Math.min(boxSel.row0, boxSel.row1);
+      const r1 = Math.max(boxSel.row0, boxSel.row1) + 1;
+      const [x0, y0] = gridToScreen(c0, r0);
+      const [x1, y1] = gridToScreen(c1, r1);
+      ctx.save();
+      ctx.fillStyle = 'rgba(255, 183, 3, 0.2)';
+      ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+      ctx.strokeStyle = '#ffb703';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 4]);
+      ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+      ctx.restore();
+    }
+
+    // Live Freehand Lasso polygon preview
+    if (lassoPts && lassoPts.length >= 2) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(56, 232, 255, 0.2)';
+      ctx.strokeStyle = '#38e8ff';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 3]);
+      ctx.beginPath();
+      for (let i = 0; i < lassoPts.length; i++) {
+        const [px, py] = gridToScreen(lassoPts[i][0] + 0.5, lassoPts[i][1] + 0.5);
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+    // paintTick repaints live strokes without waiting for state commit.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    doc.labels, colorLookup, selectedId, paintTick,
+    zoom, pan, sourceViewportCanvas, sourceOpacity,
+    tool, brushPx, hoverInfo, boxSel, lassoPts, gridToScreen
+  ]);
+
+  const inspectGridCell = useCallback((pt) => {
+    if (!pt) return null;
+    const idx = pt.row * doc.width + pt.col;
+    const id = doc.labels[idx];
+    const polity = id > 0 ? (doc.polities.find((p) => p.id === id) || null) : null;
+    let earthName = '';
+    if (earthMask?.countryIndex && earthMask.width === doc.width && earthMask.height === doc.height) {
+      const cIdx = earthMask.countryIndex[idx];
+      if (cIdx >= 0) earthName = earthMask.names[cIdx] || '';
+    }
+    return { ...pt, polity, earthName };
+  }, [doc.labels, doc.polities, doc.width, doc.height, earthMask]);
 
   const onWheel = (e) => {
     e.preventDefault();
     const rect = canvasRef.current.getBoundingClientRect();
     const sx = ((e.clientX - rect.left) / rect.width) * CANVAS_W;
     const sy = ((e.clientY - rect.top) / rect.height) * CANVAS_H;
-    const factor = e.deltaY < 0 ? 1.25 : 0.8;
+    const factor = e.deltaY < 0 ? 1.28 : 1 / 1.28;
     zoomAtPoint(factor, sx, sy);
   };
 
@@ -306,20 +505,20 @@ export function PolityEditorStage({
       return;
     }
 
-    const ll = screenToLngLat(e);
-    if (!ll) return;
+    const pt = screenToGrid(e);
+    if (!pt) return;
 
     if (tool === 'select') {
-      const hit = polityAtLngLat(ll[0], ll[1]);
-      if (hit) setSelectedId(hit.id);
+      const info = inspectGridCell(pt);
+      if (info?.polity) setSelectedId(info.polity.id);
       dragRef.current = { kind: 'pan', startX: e.clientX, startY: e.clientY, startPan: { ...pan } };
       return;
     }
 
     if (tool === 'eyedropper') {
-      const hit = polityAtLngLat(ll[0], ll[1]);
-      if (hit) {
-        setSelectedId(hit.id);
+      const info = inspectGridCell(pt);
+      if (info?.polity) {
+        setSelectedId(info.polity.id);
         setTool('brush');
       }
       return;
@@ -327,7 +526,7 @@ export function PolityEditorStage({
 
     if (tool === 'fill' && selectedId) {
       const next = clonePolityDoc(doc);
-      const changed = floodFillPolity(next, earthMask, ll[0], ll[1], selectedId);
+      const changed = floodFillPolity(next, earthMask, pt.lng, pt.lat, selectedId);
       if (changed > 0) {
         next.polities = computePolityStats(next.labels, next.polities, earthMask);
         commitDoc(next, doc);
@@ -335,20 +534,32 @@ export function PolityEditorStage({
       return;
     }
 
+    if (tool === 'box' && selectedId) {
+      dragRef.current = { kind: 'box', col0: pt.col, row0: pt.row };
+      setBoxSel({ col0: pt.col, row0: pt.row, col1: pt.col, row1: pt.row });
+      return;
+    }
+
+    if (tool === 'lasso' && selectedId) {
+      dragRef.current = { kind: 'lasso', pts: [[pt.col, pt.row]] };
+      setLassoPts([[pt.col, pt.row]]);
+      return;
+    }
+
     if (tool === 'brush' && selectedId) {
       const working = clonePolityDoc(doc);
       workingDocRef.current = working;
-      const changed = paintPolityBrush(working, earthMask, ll[0], ll[1], brushDeg, selectedId);
-      dragRef.current = { kind: 'brush', before: doc, dirty: changed > 0 };
+      const changed = paintPolityPixelStroke(working, earthMask, pt.col, pt.row, pt.col, pt.row, brushPx, selectedId);
+      dragRef.current = { kind: 'brush', before: doc, prevCol: pt.col, prevRow: pt.row, dirty: changed > 0 };
       if (changed > 0) setPaintTick((t) => t + 1);
     }
   };
 
   const onPointerMove = (e) => {
     const drag = dragRef.current;
-    const ll = screenToLngLat(e);
+    const pt = screenToGrid(e);
     if (!drag) {
-      setHoverPolity(ll ? polityAtLngLat(ll[0], ll[1]) : null);
+      setHoverInfo(pt ? inspectGridCell(pt) : null);
       return;
     }
 
@@ -360,8 +571,30 @@ export function PolityEditorStage({
       return;
     }
 
-    if (drag.kind === 'brush' && workingDocRef.current && ll && selectedId) {
-      const changed = paintPolityBrush(workingDocRef.current, earthMask, ll[0], ll[1], brushDeg, selectedId);
+    if (!pt) return;
+
+    if (drag.kind === 'box') {
+      setBoxSel({ col0: drag.col0, row0: drag.row0, col1: pt.col, row1: pt.row });
+      return;
+    }
+
+    if (drag.kind === 'lasso') {
+      const last = drag.pts[drag.pts.length - 1];
+      if (!last || Math.hypot(pt.col - last[0], pt.row - last[1]) >= 1) {
+        drag.pts.push([pt.col, pt.row]);
+        setLassoPts([...drag.pts]);
+      }
+      return;
+    }
+
+    if (drag.kind === 'brush' && workingDocRef.current && selectedId) {
+      const changed = paintPolityPixelStroke(
+        workingDocRef.current, earthMask,
+        drag.prevCol, drag.prevRow, pt.col, pt.row,
+        brushPx, selectedId
+      );
+      drag.prevCol = pt.col;
+      drag.prevRow = pt.row;
       if (changed > 0) {
         drag.dirty = true;
         setPaintTick((t) => t + 1);
@@ -372,12 +605,40 @@ export function PolityEditorStage({
   const onPointerUp = () => {
     const drag = dragRef.current;
     dragRef.current = null;
-    if (drag?.kind === 'brush' && workingDocRef.current) {
+    if (!drag) return;
+
+    if (drag.kind === 'brush' && workingDocRef.current) {
       const finished = workingDocRef.current;
       workingDocRef.current = null;
       if (drag.dirty) {
         finished.polities = computePolityStats(finished.labels, finished.polities, earthMask);
         commitDoc(finished, drag.before);
+      }
+      return;
+    }
+
+    if (drag.kind === 'box' && boxSel && selectedId) {
+      const sel = boxSel;
+      setBoxSel(null);
+      const next = clonePolityDoc(doc);
+      const changed = assignPolityBox(next, earthMask, sel.col0, sel.row0, sel.col1, sel.row1, selectedId);
+      if (changed > 0) {
+        next.polities = computePolityStats(next.labels, next.polities, earthMask);
+        commitDoc(next, doc);
+      }
+      return;
+    }
+
+    if (drag.kind === 'lasso' && drag.pts && selectedId) {
+      const pts = drag.pts;
+      setLassoPts(null);
+      if (pts.length >= 3) {
+        const next = clonePolityDoc(doc);
+        const changed = assignPolityLasso(next, earthMask, pts, selectedId);
+        if (changed > 0) {
+          next.polities = computePolityStats(next.labels, next.polities, earthMask);
+          commitDoc(next, doc);
+        }
       }
     }
   };
@@ -440,29 +701,37 @@ export function PolityEditorStage({
   const filteredPolities = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return doc.polities;
-    return doc.polities.filter((p) => p.name.toLowerCase().includes(q) || (p.code || '').toLowerCase().includes(q));
+    return doc.polities.filter((p) => (
+      p.name.toLowerCase().includes(q)
+      || (p.code || '').toLowerCase().includes(q)
+      || (p.territories || []).some((t) => t.toLowerCase().includes(q))
+    ));
   }, [doc.polities, search]);
+
+  const brushDiameterLabel = brushPx === 0 ? '1 px (single)' : `${brushPx * 2 + 1} px`;
 
   return (
     <div className="altera-stage-layout">
       <div className="altera-canvas-col">
         <div className="altera-canvas-bar">
           <div className="btn-group" role="toolbar" aria-label="Polity editing tools">
-            <button className={`btn ${tool === 'select' ? 'active' : ''}`} onClick={() => setTool('select')} title="Select polity (V · Esc)">Select</button>
-            <button className={`btn ${tool === 'brush' ? 'active' : ''}`} onClick={() => setTool('brush')} title="Paint brush (B · [ / ] size)">Paint Brush</button>
-            <button className={`btn ${tool === 'fill' ? 'active' : ''}`} onClick={() => setTool('fill')} title="Flood fill contiguous region (G)">Flood Fill</button>
-            <button className={`btn ${tool === 'eyedropper' ? 'active' : ''}`} onClick={() => setTool('eyedropper')} title="Pick polity from map (I)">Eyedropper</button>
+            <button className={`btn ${tool === 'select' ? 'active' : ''}`} onClick={() => setTool('select')} title="Select polity & pan (V · Esc)">Select</button>
+            <button className={`btn ${tool === 'brush' ? 'active' : ''}`} onClick={() => setTool('brush')} title="Pixel-by-pixel brush (B · [ / ] size down to 1 px)">Pixel Brush</button>
+            <button className={`btn ${tool === 'box' ? 'active' : ''}`} onClick={() => setTool('box')} title="Drag rectangle to assign pixels (R · Esc cancels)">Box</button>
+            <button className={`btn ${tool === 'lasso' ? 'active' : ''}`} onClick={() => setTool('lasso')} title="Freehand lasso polygon assign (L · Esc cancels)">Lasso</button>
+            <button className={`btn ${tool === 'fill' ? 'active' : ''}`} onClick={() => setTool('fill')} title="Flood fill contiguous region (G)">Fill</button>
+            <button className={`btn ${tool === 'eyedropper' ? 'active' : ''}`} onClick={() => setTool('eyedropper')} title="Pick polity from pixel (I)">Pick</button>
           </div>
 
           {tool === 'brush' && (
             <label className="altera-inline-slider">
-              <span>Brush {brushDeg.toFixed(1)}°</span>
-              <input type="range" min={1} max={14} step={0.5} value={brushDeg}
-                onChange={(e) => setBrushDeg(Number(e.target.value))} />
+              <span>Size {brushDiameterLabel}</span>
+              <input type="range" min={0} max={24} step={1} value={brushPx}
+                onChange={(e) => setBrushPx(Number(e.target.value))} />
             </label>
           )}
 
-          {sourceOverlayCanvas && (
+          {warpedProj && (
             <label className="altera-inline-slider">
               <span>Source overlay {Math.round(sourceOpacity * 100)}%</span>
               <input type="range" min={0} max={1} step={0.05} value={sourceOpacity}
@@ -473,8 +742,8 @@ export function PolityEditorStage({
           <div className="btn-group">
             <button className="btn" disabled={!undoStack.length} onClick={handleUndo} title="Undo (Ctrl+Z)">↶</button>
             <button className="btn" disabled={!redoStack.length} onClick={handleRedo} title="Redo (Ctrl+Y)">↷</button>
-            <button className="btn" onClick={() => zoomAtPoint(1.4)} title="Zoom in (+)">＋</button>
-            <button className="btn" onClick={() => zoomAtPoint(1 / 1.4)} title="Zoom out (−)">−</button>
+            <button className="btn" onClick={() => zoomAtPoint(1.5)} title="Zoom in (+)">＋</button>
+            <button className="btn" onClick={() => zoomAtPoint(1 / 1.5)} title="Zoom out (−)">−</button>
             <button className="btn" onClick={resetView} title="Reset zoom (0)">
               {zoom > 1.02 ? `${Math.round(zoom * 100)}%` : '⟲'}
             </button>
@@ -492,21 +761,35 @@ export function PolityEditorStage({
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
             onPointerCancel={onPointerUp}
+            onPointerLeave={() => { if (!dragRef.current) setHoverInfo(null); }}
           />
-          {hoverPolity && (
+          {hoverInfo && (
             <div className="altera-canvas-pill">
-              <span className="altera-swatch" style={{ background: hoverPolity.color }} />
-              <strong>{hoverPolity.name}</strong>
-              <span className="dim small">{hoverPolity.areaKm2?.toLocaleString()} km²</span>
+              {hoverInfo.polity ? (
+                <>
+                  <span className="altera-swatch" style={{ background: hoverInfo.polity.color }} />
+                  <strong>{hoverInfo.polity.name}</strong>
+                </>
+              ) : (
+                <span className="dim">Ocean</span>
+              )}
+              {hoverInfo.earthName && (
+                <span className="dim small">· {hoverInfo.earthName}</span>
+              )}
+              <span className="dim small altera-mono">
+                px ({hoverInfo.col}, {hoverInfo.row}) · {hoverInfo.lat.toFixed(2)}°, {hoverInfo.lng.toFixed(2)}°
+              </span>
             </div>
           )}
         </div>
 
         <p className="dim small altera-canvas-hint">
-          {tool === 'select' && 'Click any polity to edit. Drag to pan, scroll or +/− to zoom, Ctrl+Z / Ctrl+Y undo/redo, B brush, G fill, I eyedropper.'}
-          {tool === 'brush' && `Painting "${selected?.name || 'none'}" — drag over land to fix borders ([ / ] changes size, Space+drag pans, Esc returns to Select).`}
+          {tool === 'select' && `Grid ${doc.width}×${doc.height} (0.125°/px). Click any polity to inspect, scroll up to 4000% to see pixel gridlines, or press B (Pixel Brush), R (Box), L (Lasso), G (Fill), I (Pick).`}
+          {tool === 'brush' && `Pixel Brush (${brushDiameterLabel}) painting "${selected?.name || 'none'}" — zoom in to paint exact single pixels ([ / ] changes size, Space+drag pans, Esc returns to Select).`}
+          {tool === 'box' && `Box Assign armed for "${selected?.name || 'none'}" — drag a pixel-snapped rectangle to reassign all land inside (Space+drag pans, Esc cancels).`}
+          {tool === 'lasso' && `Freehand Lasso armed for "${selected?.name || 'none'}" — trace around any border, island, or peninsula to reassign it (Space+drag pans, Esc cancels).`}
           {tool === 'fill' && `Flood Fill armed for "${selected?.name || 'none'}" — click any contiguous territory patch to reassign it (Esc returns to Select).`}
-          {tool === 'eyedropper' && 'Click any territory on the map to pick its polity as your active brush (Esc returns to Select).'}
+          {tool === 'eyedropper' && 'Click any land pixel on the map to sample its polity and switch to Pixel Brush (Esc returns to Select).'}
         </p>
       </div>
 
@@ -580,6 +863,13 @@ export function PolityEditorStage({
                 placeholder="CODE"
               />
             </div>
+            {selected.territories?.length > 0 && (
+              <div className="altera-territory-chips" aria-label="Identified geographic territories">
+                {selected.territories.map((t) => (
+                  <span key={t} className="altera-territory-tag">{t}</span>
+                ))}
+              </div>
+            )}
             <input
               type="text"
               aria-label="Polity notes"
@@ -623,7 +913,7 @@ export function PolityEditorStage({
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Filter polities…"
+            placeholder="Filter polities or territories…"
           />
           {mergeChecks.size >= 2 && (
             <button className="btn primary wide" onClick={handleBatchMerge}>

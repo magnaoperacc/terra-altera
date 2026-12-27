@@ -14,11 +14,14 @@ import {
 import { detectMapProjection } from '../src/altera/detectProjection.js';
 import {
   absorbPolity,
+  assignPolityBox,
+  assignPolityLasso,
   createEmptyPolity,
   extractPolitiesFromMap,
   floodFillPolity,
   mergePolities,
   paintPolityBrush,
+  paintPolityPixelStroke,
   splitPolityPieces
 } from '../src/altera/polityExtract.js';
 import { regionsToGeoJSON, vectorizePolityDocument } from '../src/altera/vectorize.js';
@@ -259,6 +262,37 @@ function renderSyntheticMap({ projection, centralMeridian = 0, minLat = -90, max
     return r > 150 && g < 40;
   });
   assert.equal(redPolities.length, 1, `Expected disconnected red empire colonies to group into 1 polity, got ${redPolities.length}`);
+
+  // 6. Pixel-by-pixel editing primitives: exact 1×1 pixel brush, Box Assign, Freehand Lasso,
+  //    and geographic territory metadata on every extracted polity.
+  assert.ok(borderedDoc.polities.every((p) => Array.isArray(p.territories)), 'Every polity must expose territories[]');
+  const pxAdded = createEmptyPolity(borderedDoc, { name: 'Pixel Test State', color: '#ffcc00' });
+  const pxDoc = pxAdded.doc;
+  const pid = pxAdded.polity.id;
+
+  // Find a land cell in Europe/Africa to test exact 1×1 single-pixel painting (radiusPx = 0).
+  const eurCol = Math.floor(((15 + 180) / 360) * extractMask.width);
+  const eurRow = Math.floor(((90 - 50) / 180) * extractMask.height);
+  assert.ok(extractMask.land[eurRow * extractMask.width + eurCol], 'Test coordinate in Europe must be land');
+  const singleChanged = paintPolityPixelStroke(pxDoc, extractMask, eurCol, eurRow, eurCol, eurRow, 0, pid);
+  assert.equal(singleChanged, 1, `radiusPx=0 must paint exactly 1 pixel, got ${singleChanged}`);
+  assert.equal(pxDoc.labels[eurRow * extractMask.width + eurCol], pid);
+
+  // Box Assign reassigns every land pixel inside a grid rectangle cleanly.
+  const boxChanged = assignPolityBox(pxDoc, extractMask, eurCol - 4, eurRow - 3, eurCol + 4, eurRow + 3, pid);
+  assert.ok(boxChanged > 10, `Box assign should paint interior land pixels, got ${boxChanged}`);
+
+  // Freehand Lasso scanline-fills a polygon over North America.
+  const naCol = Math.floor(((-100 + 180) / 360) * extractMask.width);
+  const naRow = Math.floor(((90 - 40) / 180) * extractMask.height);
+  const lassoChanged = assignPolityLasso(pxDoc, extractMask, [
+    [naCol - 6, naRow - 4],
+    [naCol + 6, naRow - 4],
+    [naCol + 4, naRow + 5],
+    [naCol - 5, naRow + 3]
+  ], pid);
+  assert.ok(lassoChanged > 20, `Lasso should reassign enclosed land pixels, got ${lassoChanged}`);
+  assert.equal(pxDoc.labels[naRow * extractMask.width + naCol], pid);
 }
 
-console.log('PASS Terra Altera projection detection, TPS warp, polity extraction, editing, vectorization and 3D globe geometry');
+console.log('PASS Terra Altera projection detection, TPS warp, polity extraction, pixel-by-pixel editing, vectorization and 3D globe geometry');

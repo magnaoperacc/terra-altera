@@ -459,12 +459,15 @@ function segmentSourceRegions(rgba, srcW, srcH, srcOcean, srcBarrier, colorToler
     });
   }
 
-  // Measure interior pixel fraction (pixels whose all 4 neighbors belong to the
-  // SAME atomic region). Genuine small countries (Belgium, Netherlands, Portugal,
-  // Japan, Taiwan, Cyprus) have real 2D interiors (interiorFraction >= 0.14);
-  // 1px JPEG border-transition halos (#58090a, #c7773b, #04124c) are paper-thin
-  // ribbons with almost zero interior pixels and get absorbed into their neighbors!
-  const interiorCounts = new Int32Array(regions.length + 1);
+  // Measure interior pixel fraction AND accumulate pure interior RGB (zero
+  // border-darkening contamination!). Narrow islands/peninsulas like Philippines,
+  // Japan, Portugal, Belgium, and Netherlands now report their exact fill RGB.
+  const nReg = regions.length + 1;
+  const interiorCounts = new Int32Array(nReg);
+  const intSumR = new Float64Array(nReg);
+  const intSumG = new Float64Array(nReg);
+  const intSumB = new Float64Array(nReg);
+
   for (let y = 1; y < srcH - 1; y++) {
     const rowOff = y * srcW;
     for (let x = 1; x < srcW - 1; x++) {
@@ -478,18 +481,32 @@ function segmentSourceRegions(rgba, srcW, srcH, srcOcean, srcBarrier, colorToler
         && regionMap[idx + srcW] === id
       ) {
         interiorCounts[id]++;
+        const off = idx * 4;
+        intSumR[id] += rgba[off];
+        intSumG[id] += rgba[off + 1];
+        intSumB[id] += rgba[off + 2];
       }
     }
   }
 
-  const minAtomic = Math.max(6, Math.round((srcW * srcH) / 220000));
-  const validRegion = new Uint8Array(regions.length + 1);
+  const minAtomic = Math.max(6, Math.round((srcW * srcH) / 240000));
+  const validRegion = new Uint8Array(nReg);
   for (let i = 0; i < regions.length; i++) {
     const r = regions[i];
-    const interiorFrac = interiorCounts[r.id] / Math.max(1, r.count);
-    // Keep if large enough AND not a 1px-thin JPEG border ribbon.
+    const intC = interiorCounts[r.id];
+    const interiorFrac = intC / Math.max(1, r.count);
     if (r.count >= minAtomic && (interiorFrac >= 0.14 || (r.count >= 80 && interiorFrac >= 0.08))) {
       validRegion[r.id] = 1;
+      // Upgrade region's color to its uncorrupted pure interior mean!
+      if (intC >= 4) {
+        r.r = intSumR[r.id] / intC;
+        r.g = intSumG[r.id] / intC;
+        r.b = intSumB[r.id] / intC;
+        r.lab = rgbToLab(r.r, r.g, r.b);
+        r.chroma = Math.hypot(r.lab[1], r.lab[2]);
+        r.lightness = r.lab[0];
+        r.isNeutralWhite = r.chroma < 11 && r.lab[0] > 84;
+      }
     }
   }
 
@@ -503,6 +520,7 @@ function segmentSourceRegions(rgba, srcW, srcH, srcOcean, srcBarrier, colorToler
     }
   }
 
+  // Spread atomic regions into thin border/text barriers without crossing ocean.
   while (head < tail) {
     const cur = queue[head++];
     const lbl = regionMap[cur];
@@ -520,7 +538,38 @@ function segmentSourceRegions(rgba, srcW, srcH, srcOcean, srcBarrier, colorToler
     if (y + 1 < srcH) spread(cur + srcW);
   }
 
-  return { regionMap, regions, validRegion };
+  // Record pairs of atomic regions that share a TRUE interior land border (not
+  // just narrow-strait coastlines pinching together next to ocean). This keeps
+  // land-bordered neutral white countries (e.g. Sweden vs Norway, Nejd vs Hejaz)
+  // distinct while letting archipelago islands (Baffin/Victoria + Canada,
+  // Svalbard + Norway, Chiloé/Tierra del Fuego + Chile) unify automatically.
+  const nearOcean = dilateBinary(srcOcean, srcW, srcH, 2);
+  const landBorderCounts = new Map();
+  for (let y = 0; y < srcH - 1; y++) {
+    const rowOff = y * srcW;
+    for (let x = 0; x < srcW - 1; x++) {
+      const idx = rowOff + x;
+      if (nearOcean[idx]) continue;
+      const a = regionMap[idx];
+      if (a <= 0) continue;
+      const right = regionMap[idx + 1];
+      if (right > 0 && right !== a && !nearOcean[idx + 1]) {
+        const k = a < right ? `${a}:${right}` : `${right}:${a}`;
+        landBorderCounts.set(k, (landBorderCounts.get(k) || 0) + 1);
+      }
+      const down = regionMap[idx + srcW];
+      if (down > 0 && down !== a && !nearOcean[idx + srcW]) {
+        const k = a < down ? `${a}:${down}` : `${down}:${a}`;
+        landBorderCounts.set(k, (landBorderCounts.get(k) || 0) + 1);
+      }
+    }
+  }
+  const landBorderPairs = new Set();
+  for (const [k, cnt] of landBorderCounts.entries()) {
+    if (cnt >= 5) landBorderPairs.add(k);
+  }
+
+  return { regionMap, regions, validRegion, landBorderPairs };
 }
 
 /**
@@ -636,12 +685,91 @@ function despeckleLabels(labels, earthMask, passes = 1) {
   }
 }
 
+// Cached reference country areas & centroids per earthMask instance.
+const maskCountryStatsCache = new WeakMap();
+
+function getEarthCountryStats(earthMask) {
+  const cached = maskCountryStatsCache.get(earthMask);
+  if (cached) return cached;
+
+  const { width: W, height: H, countryIndex, names } = earthMask;
+  const n = names.length;
+  const EARTH_R = 6371.0088;
+  const dLngRad = (2 * Math.PI) / W;
+  const dLatRad = Math.PI / H;
+
+  const areaKm2 = new Float64Array(n);
+  const sumCos = new Float64Array(n);
+  const sumSin = new Float64Array(n);
+  const sumLat = new Float64Array(n);
+  const weightSum = new Float64Array(n);
+
+  for (let y = 0; y < H; y++) {
+    const lat = 90 - ((y + 0.5) / H) * 180;
+    const cellArea = EARTH_R * EARTH_R * Math.cos((lat * Math.PI) / 180) * dLngRad * dLatRad;
+    const rowOff = y * W;
+    for (let x = 0; x < W; x++) {
+      const cIdx = countryIndex[rowOff + x];
+      if (cIdx < 0) continue;
+      areaKm2[cIdx] += cellArea;
+      const lngRad = ((-180 + ((x + 0.5) / W) * 360) * Math.PI) / 180;
+      sumCos[cIdx] += Math.cos(lngRad) * cellArea;
+      sumSin[cIdx] += Math.sin(lngRad) * cellArea;
+      sumLat[cIdx] += lat * cellArea;
+      weightSum[cIdx] += cellArea;
+    }
+  }
+
+  const centroid = Array.from({ length: n }, (_, i) => (
+    weightSum[i] > 0
+      ? [(Math.atan2(sumSin[i], sumCos[i]) * 180) / Math.PI, sumLat[i] / weightSum[i]]
+      : [0, 0]
+  ));
+
+  const res = { areaKm2, centroid };
+  maskCountryStatsCache.set(earthMask, res);
+  return res;
+}
+
+// Sovereign metropoles that lead multi-continental colonial/imperial names when
+// held substantially (>= 55% coverage) alongside overseas territories.
+const METROPOLE_PRIORITY = new Map([
+  ['United Kingdom', 1],
+  ['France', 2],
+  ['Spain', 3],
+  ['Portugal', 4],
+  ['Netherlands', 5],
+  ['Belgium', 6],
+  ['Italy', 7],
+  ['Germany', 8],
+  ['Japan', 9],
+  ['United States of America', 10],
+  ['Russia', 11],
+  ['Turkey', 12],
+  ['Denmark', 13],
+  ['Austria', 14],
+  ['Sweden', 15],
+  ['China', 16]
+]);
+
+function directionalLabel(baseName, polityCentroid, countryCentroid) {
+  const dLng = wrapLng(polityCentroid[0] - countryCentroid[0]);
+  const dLat = polityCentroid[1] - countryCentroid[1];
+  const dist = Math.hypot(dLng, dLat);
+  if (dist < 1.2) return `Central ${baseName}`;
+  if (Math.abs(dLat) >= Math.abs(dLng) * 1.15) {
+    return dLat > 0 ? `Northern ${baseName}` : `Southern ${baseName}`;
+  }
+  return dLng > 0 ? `Eastern ${baseName}` : `Western ${baseName}`;
+}
+
 /**
- * Compute per-polity pixel counts, spherical area (km²), mean centroid, and
- * smart auto-names based on the largest overlapping real-world countries.
+ * Compute per-polity pixel counts, spherical area (km²), centroid, full
+ * territory breakdown, and intelligent geographic identification/auto-naming.
  */
 export function computePolityStats(labels, polities, earthMask) {
   const { width: W, height: H, countryIndex, names } = earthMask;
+  const countryStats = getEarthCountryStats(earthMask);
   const EARTH_R = 6371.0088;
   const dLngRad = (2 * Math.PI) / W;
   const dLatRad = Math.PI / H;
@@ -678,42 +806,130 @@ export function computePolityStats(labels, polities, earthMask) {
     }
   }
 
-  const nameCounts = new Map();
-  const baseAutoNames = new Map();
+  // First pass: identify each polity's geographic composition and base name.
+  const analysis = new Map();
+  const baseNameCounts = new Map();
+
   for (const p of polities) {
     const st = byId.get(p.id);
     if (!st || !st.pixels) continue;
-    const topCountries = [...st.countryCounts.entries()].sort((a, b) => b[1] - a[1]);
+
+    const meanLng = (Math.atan2(st.sumSin, st.sumCos) * 180) / Math.PI;
+    const meanLat = st.sumLat / st.pixels;
+
+    const overlaps = [...st.countryCounts.entries()]
+      .map(([cIdx, ovArea]) => {
+        const totalC = Math.max(1, countryStats.areaKm2[cIdx]);
+        return {
+          cIdx,
+          name: names[cIdx],
+          overlapKm2: ovArea,
+          shareOfPolity: ovArea / Math.max(1, st.areaKm2),
+          coverage: ovArea / totalC
+        };
+      })
+      .sort((a, b) => b.overlapKm2 - a.overlapKm2);
+
+    const substantial = overlaps.filter((o) => (
+      o.coverage >= 0.48
+      && o.overlapKm2 >= 5000
+      && (o.shareOfPolity >= 0.015 || o.overlapKm2 >= 45000 || METROPOLE_PRIORITY.has(o.name))
+    ));
+    const territories = overlaps
+      .filter((o) => o.coverage >= 0.35 || o.shareOfPolity >= 0.08)
+      .slice(0, 8)
+      .map((o) => o.name);
+
     let autoName = `Polity ${p.id}`;
-    if (topCountries.length >= 1) {
-      const primary = names[topCountries[0][0]];
-      const primaryShare = topCountries[0][1] / Math.max(1, st.areaKm2);
-      if (topCountries.length >= 2 && primaryShare < 0.58) {
-        const secondary = names[topCountries[1][0]];
-        autoName = `${primary} – ${secondary}`;
+    let primaryCountryIdx = overlaps[0]?.cIdx ?? -1;
+
+    if (overlaps.length > 0) {
+      const top = overlaps[0];
+      // Case 1: Clean single-country polity (or partition of one country).
+      if (
+        (top.shareOfPolity >= 0.70 && substantial.length <= 1)
+        || (substantial.length === 1 && top.shareOfPolity >= 0.55)
+      ) {
+        autoName = top.name;
       } else {
-        autoName = primary;
+        // Case 2: Multi-country / imperial polity — if 1-2 sovereign metropoles
+        // are held (typical colonial empire like UK, France, Netherlands, Belgium,
+        // Portugal, Italy, Japan), lead with the metropole. For pan-continental
+        // super-empires spanning 3+ metropoles, name by largest core territories.
+        const metropoles = substantial
+          .filter((o) => METROPOLE_PRIORITY.has(o.name) && o.coverage >= 0.52)
+          .sort((a, b) => b.overlapKm2 - a.overlapKm2);
+
+        if (metropoles.length >= 1 && metropoles.length <= 2 && substantial.length >= 2) {
+          const lead = metropoles[0];
+          primaryCountryIdx = lead.cIdx;
+          const others = substantial.filter((o) => o.cIdx !== lead.cIdx).sort((a, b) => b.overlapKm2 - a.overlapKm2);
+          if (others.length === 1) {
+            autoName = `${lead.name} (+ ${others[0].name})`;
+          } else if (others.length === 2) {
+            autoName = `${lead.name} (+ ${others[0].name}, ${others[1].name})`;
+          } else if (others.length > 2) {
+            autoName = `${lead.name} (+ ${others[0].name}, ${others[1].name}, …)`;
+          } else {
+            autoName = lead.name;
+          }
+        } else if (substantial.length === 2) {
+          autoName = `${substantial[0].name} & ${substantial[1].name}`;
+        } else if (substantial.length === 3) {
+          autoName = `${substantial[0].name}, ${substantial[1].name} & ${substantial[2].name}`;
+        } else if (substantial.length >= 4) {
+          autoName = `${substantial[0].name} – ${substantial[1].name} (+${substantial.length - 2})`;
+        } else if (overlaps.length >= 2 && top.shareOfPolity < 0.6) {
+          autoName = `${top.name} – ${overlaps[1].name}`;
+        } else {
+          autoName = top.name;
+        }
       }
     }
-    baseAutoNames.set(p.id, autoName);
-    nameCounts.set(autoName, (nameCounts.get(autoName) || 0) + 1);
+
+    analysis.set(p.id, {
+      meanLng,
+      meanLat,
+      autoName,
+      primaryCountryIdx,
+      territories
+    });
+    baseNameCounts.set(autoName, (baseNameCounts.get(autoName) || 0) + 1);
   }
 
-  const seenDisambig = new Map();
+  // Second pass: disambiguate partitioned countries with directional names
+  // (e.g., Western / Central / Southern Saudi Arabia instead of (1), (2), (3)).
+  const finalNameCounts = new Map();
+  const resolvedNames = new Map();
+
+  for (const p of polities) {
+    const info = analysis.get(p.id);
+    if (!info) continue;
+    let candidate = info.autoName;
+    if ((baseNameCounts.get(candidate) || 0) > 1 && info.primaryCountryIdx >= 0) {
+      const cCenter = countryStats.centroid[info.primaryCountryIdx];
+      candidate = directionalLabel(candidate, [info.meanLng, info.meanLat], cCenter);
+    }
+    resolvedNames.set(p.id, candidate);
+    finalNameCounts.set(candidate, (finalNameCounts.get(candidate) || 0) + 1);
+  }
+
+  const seenFinal = new Map();
   return polities
     .map((p) => {
       const st = byId.get(p.id);
+      const info = analysis.get(p.id);
       const pixels = st?.pixels || 0;
       const areaKm2 = Math.round(st?.areaKm2 || 0);
-      const meanLng = pixels ? (Math.atan2(st.sumSin, st.sumCos) * 180) / Math.PI : 0;
-      const meanLat = pixels ? st.sumLat / pixels : 0;
+      const meanLng = info ? info.meanLng : 0;
+      const meanLat = info ? info.meanLat : 0;
 
       let name = p.name;
       if (!name || p.autoNamed) {
-        const base = baseAutoNames.get(p.id) || `Polity ${p.id}`;
-        if ((nameCounts.get(base) || 0) > 1) {
-          const n = (seenDisambig.get(base) || 0) + 1;
-          seenDisambig.set(base, n);
+        const base = resolvedNames.get(p.id) || `Polity ${p.id}`;
+        if ((finalNameCounts.get(base) || 0) > 1) {
+          const n = (seenFinal.get(base) || 0) + 1;
+          seenFinal.set(base, n);
           name = `${base} (${n})`;
         } else {
           name = base;
@@ -725,6 +941,7 @@ export function computePolityStats(labels, polities, earthMask) {
         name,
         pixels,
         areaKm2,
+        territories: info?.territories || p.territories || [],
         centroid: [Math.round(meanLng * 10) / 10, Math.round(meanLat * 10) / 10]
       };
     })
@@ -734,11 +951,11 @@ export function computePolityStats(labels, polities, earthMask) {
 
 /**
  * Automatically detect alternate-history polities from an aligned & warped
- * map image via source-space border-aware segmentation + high-res Earth
- * projection.
+ * map image via source-space border-aware segmentation, interior-pixel color
+ * purity, ocean-separated archipelago unification, and high-res Earth projection.
  */
 export function extractPolitiesFromMap(image, alignment, earthMask, options = {}) {
-  const { width: EW, height: EH, land } = earthMask;
+  const { width: EW, height: EH, land, countryIndex } = earthMask;
   const { rgba, width: srcW, height: srcH } = image;
   const colorTolerance = Math.max(6, Math.min(48, Number(options.colorTolerance ?? 18) || 18));
   const minAreaPct = Math.max(0.005, Math.min(3, Number(options.minAreaPct ?? 0.02) || 0.02));
@@ -758,15 +975,16 @@ export function extractPolitiesFromMap(image, alignment, earthMask, options = {}
   const srcBarrier = buildSourceBarrierMask(rgba, srcW, srcH, srcOcean, cleanTextAndBorders);
 
   // 3. Border-respecting atomic territory segmentation in native image resolution.
-  const { regionMap, regions, validRegion } = segmentSourceRegions(
+  const { regionMap, regions, validRegion, landBorderPairs } = segmentSourceRegions(
     rgba, srcW, srcH, srcOcean, srcBarrier, colorTolerance
   );
 
-  // 4. Project atomic region IDs onto Earth's high-res land mask so we measure
-  //    true spherical Earth area and discard any off-Earth legend/infographic regions!
+  // 4. Project atomic region IDs onto Earth's high-res land mask, recording each
+  //    atomic region's dominant Natural Earth country for smart archipelago merging.
   const earthTotal = EW * EH;
   const earthAtomic = new Int32Array(earthTotal);
   const atomicEarthCells = new Int32Array(regions.length + 1);
+  const atomicCountryVotes = new Map();
   const maxX = srcW - 1;
   const maxY = srcH - 1;
   let totalLandCells = 0;
@@ -790,12 +1008,17 @@ export function extractPolitiesFromMap(image, alignment, earthMask, options = {}
       if (rId > 0 && validRegion[rId]) {
         earthAtomic[idx] = rId;
         atomicEarthCells[rId]++;
+        const cIdx = countryIndex[idx];
+        if (cIdx >= 0) {
+          let cmap = atomicCountryVotes.get(rId);
+          if (!cmap) { cmap = new Map(); atomicCountryVotes.set(rId, cmap); }
+          cmap.set(cIdx, (cmap.get(cIdx) || 0) + 1);
+        }
       }
     }
   }
 
-  // Collect atomic regions that actually land on Earth, excluding any stray
-  // enclosed bay/lake pockets matching the detected ocean color.
+  // Collect atomic regions on Earth, excluding stray enclosed ocean-colored bays/lakes.
   const oceanLab = exactOcean && excludeOceanColor ? rgbToLab(exactOcean[0], exactOcean[1], exactOcean[2]) : null;
   const oceanIsWhite = exactOcean && exactOcean[0] > 230 && exactOcean[1] > 230 && exactOcean[2] > 230;
   const earthRegions = [];
@@ -804,43 +1027,92 @@ export function extractPolitiesFromMap(image, alignment, earthMask, options = {}
     const eCells = atomicEarthCells[r.id];
     if (eCells <= 0) continue;
     if (oceanLab && !oceanIsWhite && labDistSq(r.lab, oceanLab) <= 18 * 18) continue;
-    earthRegions.push({ ...r, earthCells: eCells });
+    let domCountry = -1, domCount = 0;
+    const votes = atomicCountryVotes.get(r.id);
+    if (votes) {
+      for (const [cIdx, cnt] of votes.entries()) {
+        if (cnt > domCount) { domCount = cnt; domCountry = cIdx; }
+      }
+    }
+    earthRegions.push({
+      ...r,
+      earthCells: eCells,
+      domCountry,
+      domShare: domCount / Math.max(1, eCells)
+    });
   }
   earthRegions.sort((a, b) => b.earthCells - a.earthCells);
 
   // 5. Smart Polity Grouping:
-  //    - Chromatic atomic regions group by perceptual Lab color (unless splitDisconnected).
-  //    - Neutral white bordered countries stay SEPARATE by default (when multiple distinct
-  //      neutral white countries exist), so Brazil/Argentina/Poland/China/Canada never merge!
-  const neutralEarthRegions = earthRegions.filter((r) => r.isNeutralWhite && r.earthCells >= Math.max(6, Math.round(totalLandCells * 0.00025)));
+  //    - Chromatic empires group by pure interior Lab color (unless splitDisconnected).
+  //    - Neutral white bordered states stay separate across drawn land borders,
+  //      while ocean-separated islands of the SAME modern country (e.g. Baffin,
+  //      Victoria, Ellesmere + Canada; New Zealand North + South; Chile islands;
+  //      Svalbard + Norway) unify automatically into ONE polity!
+  const neutralEarthRegions = earthRegions.filter(
+    (r) => r.isNeutralWhite && r.earthCells >= Math.max(6, Math.round(totalLandCells * 0.00015))
+  );
   const shouldKeepWhiteSeparate = keepWhiteSeparate && neutralEarthRegions.length >= 2;
 
   const tolSq = colorTolerance * colorTolerance;
   const minEarthCells = Math.max(4, Math.round((totalLandCells * minAreaPct) / 100));
-  const minWhiteCells = Math.max(minEarthCells * 2, Math.round((totalLandCells * Math.max(minAreaPct, 0.05)) / 100));
+  // Because archipelago islands unify before this check, keep the white-state floor
+  // low enough to preserve real small bordered countries (Denmark, Switzerland,
+  // Estonia, Latvia, Lithuania, Albania, Costa Rica, Panama, etc.).
+  const minWhiteCells = Math.max(minEarthCells, Math.round((totalLandCells * Math.max(minAreaPct * 0.6, 0.012)) / 100));
 
-  const clusters = []; // { id, r, g, b, lab, earthCells, isNeutralWhite, members: [atomicId] }
+  const clusters = [];
   const atomicToPolity = new Int16Array(regions.length + 1);
 
+  const sharesLandBorderWithCluster = (atomicId, cluster) => {
+    for (let i = 0; i < cluster.members.length; i++) {
+      const m = cluster.members[i];
+      const key = atomicId < m ? `${atomicId}:${m}` : `${m}:${atomicId}`;
+      if (landBorderPairs.has(key)) return true;
+    }
+    return false;
+  };
+
   for (const reg of earthRegions) {
-    // Separate neutral white bordered countries individually (skipping tiny white Arctic islets
-    // below minWhiteCells so they absorb naturally into Canada/Antarctica/etc.).
-    if (splitDisconnected || (shouldKeepWhiteSeparate && reg.isNeutralWhite)) {
-      const thresh = reg.isNeutralWhite && !splitDisconnected ? minWhiteCells : minEarthCells;
-      if (reg.earthCells < thresh) continue;
+    if (splitDisconnected) {
+      if (reg.earthCells < minEarthCells) continue;
       clusters.push({
-        r: reg.r,
-        g: reg.g,
-        b: reg.b,
-        lab: reg.lab,
-        earthCells: reg.earthCells,
-        isNeutralWhite: reg.isNeutralWhite,
-        members: [reg.id]
+        r: reg.r, g: reg.g, b: reg.b, lab: reg.lab,
+        earthCells: reg.earthCells, isNeutralWhite: reg.isNeutralWhite,
+        domCountry: reg.domCountry, members: [reg.id]
       });
       continue;
     }
 
-    // Group chromatic empires/states by CIE Lab color distance.
+    if (shouldKeepWhiteSeparate && reg.isNeutralWhite) {
+      // Check if this white island belongs to an existing white polity of the EXACT
+      // same modern country separated by ocean (NOT across a drawn land border!).
+      let archipelagoMatch = null;
+      if (reg.domCountry >= 0 && reg.domShare >= 0.65) {
+        for (let i = 0; i < clusters.length; i++) {
+          const c = clusters[i];
+          if (!c.isNeutralWhite || c.domCountry !== reg.domCountry) continue;
+          if (!sharesLandBorderWithCluster(reg.id, c)) {
+            archipelagoMatch = c;
+            break;
+          }
+        }
+      }
+      if (archipelagoMatch) {
+        archipelagoMatch.earthCells += reg.earthCells;
+        archipelagoMatch.members.push(reg.id);
+        continue;
+      }
+      if (reg.earthCells < minWhiteCells) continue;
+      clusters.push({
+        r: reg.r, g: reg.g, b: reg.b, lab: reg.lab,
+        earthCells: reg.earthCells, isNeutralWhite: true,
+        domCountry: reg.domCountry, members: [reg.id]
+      });
+      continue;
+    }
+
+    // Group chromatic empires/states by CIE Lab pure interior color.
     let bestCluster = null;
     let bestDist = Infinity;
     for (let i = 0; i < clusters.length; i++) {
@@ -859,15 +1131,49 @@ export function extractPolitiesFromMap(image, alignment, earthMask, options = {}
       bestCluster.members.push(reg.id);
     } else {
       clusters.push({
-        r: reg.r,
-        g: reg.g,
-        b: reg.b,
-        lab: reg.lab,
-        earthCells: reg.earthCells,
-        isNeutralWhite: reg.isNeutralWhite,
-        members: [reg.id]
+        r: reg.r, g: reg.g, b: reg.b, lab: reg.lab,
+        earthCells: reg.earthCells, isNeutralWhite: reg.isNeutralWhite,
+        domCountry: reg.domCountry, members: [reg.id]
       });
     }
+  }
+
+  // Merge small border-darkened chromatic island slivers (e.g. narrow Philippines
+  // or Alaskan panhandle strips darkened slightly by 1px black outlines) into a
+  // much larger parent empire with the same hue and brighter/purer chroma.
+  if (!splitDisconnected && clusters.length > 1) {
+    clusters.sort((a, b) => b.earthCells - a.earthCells);
+    const merged = [];
+    const maxIslandCells = totalLandCells * 0.006;
+    const darkenedTolSq = Math.max(tolSq, 30 * 30);
+    for (const c of clusters) {
+      if (!c.isNeutralWhite && c.earthCells < maxIslandCells) {
+        const cChroma = Math.hypot(c.lab[1], c.lab[2]);
+        const cHue = Math.atan2(c.lab[2], c.lab[1]);
+        let parent = null;
+        let bestD = Infinity;
+        for (const p of merged) {
+          if (p.isNeutralWhite || p.earthCells < c.earthCells * 8) continue;
+          const pChroma = Math.hypot(p.lab[1], p.lab[2]);
+          if (cChroma < 12 || pChroma < 16) continue;
+          // Border-darkened sliver must be duller/darker than its parent empire, same hue.
+          if (cChroma > pChroma + 5 || c.lab[0] > p.lab[0] + 5) continue;
+          let dHue = Math.abs(cHue - Math.atan2(p.lab[2], p.lab[1]));
+          if (dHue > Math.PI) dHue = Math.PI * 2 - dHue;
+          if (dHue > 0.22) continue; // ~12.5 degrees
+          const d = labDistSq(c.lab, p.lab);
+          if (d <= darkenedTolSq && d < bestD) { bestD = d; parent = p; }
+        }
+        if (parent) {
+          parent.earthCells += c.earthCells;
+          parent.members.push(...c.members);
+          continue;
+        }
+      }
+      merged.push(c);
+    }
+    clusters.length = 0;
+    clusters.push(...merged);
   }
 
   clusters.sort((a, b) => b.earthCells - a.earthCells);
@@ -879,10 +1185,10 @@ export function extractPolitiesFromMap(image, alignment, earthMask, options = {}
     for (const atomicId of kept[k].members) atomicToPolity[atomicId] = pid;
   }
 
-  // Fallback if any small chromatic atomic region belongs to a kept chromatic cluster
-  // (e.g. a small island colony like Hong Kong, Gibraltar, or Okinawa).
+  // Assign any small unclustered chromatic island colony (e.g. Hong Kong, Gibraltar,
+  // Okinawa, Malta) to its closest kept chromatic cluster.
   if (!splitDisconnected) {
-    const assignTolSq = (colorTolerance * 1.35) ** 2;
+    const assignTolSq = (colorTolerance * 1.55) ** 2;
     for (const reg of earthRegions) {
       if (atomicToPolity[reg.id] !== 0) continue;
       if (shouldKeepWhiteSeparate && reg.isNeutralWhite) continue;
@@ -927,14 +1233,14 @@ export function extractPolitiesFromMap(image, alignment, earthMask, options = {}
   return doc;
 }
 
-// --- Live editing operations on an imported PolityDocument ------------------
+// --- Live pixel-exact editing operations on an imported PolityDocument ------
 
 export function clonePolityDoc(doc) {
   return {
     width: doc.width,
     height: doc.height,
     labels: new Int16Array(doc.labels),
-    polities: doc.polities.map((p) => ({ ...p })),
+    polities: doc.polities.map((p) => ({ ...p, territories: [...(p.territories || [])] })),
     nextId: doc.nextId
   };
 }
@@ -943,7 +1249,7 @@ export function clonePolityDoc(doc) {
 export function paintPolityBrush(doc, earthMask, lng, lat, radiusDeg, targetId) {
   const { width: W, height: H, land } = earthMask;
   const labels = doc.labels;
-  const rLat = Math.max(0.3, radiusDeg);
+  const rLat = Math.max(0.1, radiusDeg);
   const cosLat = Math.max(0.2, Math.cos((lat * Math.PI) / 180));
   const rLng = rLat / cosLat;
 
@@ -967,6 +1273,126 @@ export function paintPolityBrush(doc, earthMask, lng, lat, radiusDeg, targetId) 
       if (dLat * dLat + dLng * dLng <= rSq && labels[idx] !== targetId) {
         labels[idx] = targetId;
         changed++;
+      }
+    }
+  }
+  return changed;
+}
+
+/**
+ * True pixel-by-pixel brush stroke along grid coordinates (col0, row0) → (col1, row1)
+ * using Bresenham stepping. `radiusPx = 0` paints exact 1×1 single pixels!
+ */
+export function paintPolityPixelStroke(doc, earthMask, col0, row0, col1, row1, radiusPx, targetId) {
+  const { width: W, height: H, land } = earthMask;
+  const labels = doc.labels;
+  const r = Math.max(0, Math.round(radiusPx));
+  const rSq = r * r;
+  let changed = 0;
+
+  const stamp = (cx, cy) => {
+    if (r === 0) {
+      if (cy < 0 || cy >= H) return;
+      const col = ((cx % W) + W) % W;
+      const idx = cy * W + col;
+      if (land[idx] && labels[idx] !== targetId) { labels[idx] = targetId; changed++; }
+      return;
+    }
+    const y0 = Math.max(0, cy - r);
+    const y1 = Math.min(H - 1, cy + r);
+    for (let y = y0; y <= y1; y++) {
+      const dy = y - cy;
+      const rowOff = y * W;
+      for (let dx = -r; dx <= r; dx++) {
+        if (dx * dx + dy * dy > rSq) continue;
+        const col = (((cx + dx) % W) + W) % W;
+        const idx = rowOff + col;
+        if (land[idx] && labels[idx] !== targetId) {
+          labels[idx] = targetId;
+          changed++;
+        }
+      }
+    }
+  };
+
+  let x0 = Math.round(col0);
+  let y0 = Math.round(row0);
+  const x1 = Math.round(col1);
+  const y1 = Math.round(row1);
+  const dx = Math.abs(x1 - x0);
+  const dy = Math.abs(y1 - y0);
+  const sx = x0 < x1 ? 1 : -1;
+  const sy = y0 < y1 ? 1 : -1;
+  let err = dx - dy;
+
+  for (let steps = 0; steps <= dx + dy + 2; steps++) {
+    stamp(x0, y0);
+    if (x0 === x1 && y0 === y1) break;
+    const e2 = 2 * err;
+    if (e2 > -dy) { err -= dy; x0 += sx; }
+    if (e2 < dx) { err += dx; y0 += sy; }
+  }
+  return changed;
+}
+
+/** Reassign every land pixel inside grid rectangle [col0..col1, row0..row1] to `targetId`. */
+export function assignPolityBox(doc, earthMask, col0, row0, col1, row1, targetId) {
+  const { width: W, height: H, land } = earthMask;
+  const labels = doc.labels;
+  const x0 = Math.max(0, Math.min(W - 1, Math.floor(Math.min(col0, col1))));
+  const x1 = Math.max(0, Math.min(W - 1, Math.ceil(Math.max(col0, col1))));
+  const y0 = Math.max(0, Math.min(H - 1, Math.floor(Math.min(row0, row1))));
+  const y1 = Math.max(0, Math.min(H - 1, Math.ceil(Math.max(row0, row1))));
+  let changed = 0;
+  for (let y = y0; y <= y1; y++) {
+    const rowOff = y * W;
+    for (let x = x0; x <= x1; x++) {
+      const idx = rowOff + x;
+      if (land[idx] && labels[idx] !== targetId) {
+        labels[idx] = targetId;
+        changed++;
+      }
+    }
+  }
+  return changed;
+}
+
+/** Scanline-fill a freehand lasso polygon (grid [col, row] vertices) onto `targetId`. */
+export function assignPolityLasso(doc, earthMask, polyPts, targetId) {
+  if (!polyPts || polyPts.length < 3) return 0;
+  const { width: W, height: H, land } = earthMask;
+  const labels = doc.labels;
+  let minY = H, maxY = 0;
+  for (const [, py] of polyPts) {
+    if (py < minY) minY = py;
+    if (py > maxY) maxY = py;
+  }
+  const y0 = Math.max(0, Math.floor(minY));
+  const y1 = Math.min(H - 1, Math.ceil(maxY));
+  const xs = [];
+  let changed = 0;
+
+  for (let y = y0; y <= y1; y++) {
+    const fy = y + 0.5;
+    xs.length = 0;
+    for (let i = 0, j = polyPts.length - 1; i < polyPts.length; j = i++) {
+      const [xA, yA] = polyPts[j];
+      const [xB, yB] = polyPts[i];
+      if ((yA > fy) === (yB > fy)) continue;
+      xs.push(xA + ((fy - yA) * (xB - xA)) / (yB - yA));
+    }
+    if (xs.length < 2) continue;
+    xs.sort((a, b) => a - b);
+    const rowOff = y * W;
+    for (let k = 0; k + 1 < xs.length; k += 2) {
+      const cx0 = Math.max(0, Math.floor(xs[k]));
+      const cx1 = Math.min(W - 1, Math.floor(xs[k + 1]));
+      for (let x = cx0; x <= cx1; x++) {
+        const idx = rowOff + x;
+        if (land[idx] && labels[idx] !== targetId) {
+          labels[idx] = targetId;
+          changed++;
+        }
       }
     }
   }
@@ -1123,6 +1549,7 @@ export function createEmptyPolity(doc, { name, color } = {}) {
     autoNamed: false,
     color: color || '#d95f02',
     notes: '',
+    territories: [],
     pixels: 0,
     areaKm2: 0,
     centroid: [0, 0]

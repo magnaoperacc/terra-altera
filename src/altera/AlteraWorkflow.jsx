@@ -55,11 +55,19 @@ export function AlteraWorkflow({
     [baseCountries]
   );
   const extractMask = useMemo(
-    () => (baseCountries?.length ? buildEarthLandMask(baseCountries, 1440, 720) : null),
+    () => (baseCountries?.length ? buildEarthLandMask(baseCountries, 2880, 1440) : null),
     [baseCountries]
   );
+  // Match editor mask to doc dimensions so legacy saved worlds (e.g. 1440×720) remain editable.
+  const editorMask = useMemo(() => {
+    if (!baseCountries?.length) return null;
+    if (!doc || (extractMask && doc.width === extractMask.width && doc.height === extractMask.height)) {
+      return extractMask;
+    }
+    return buildEarthLandMask(baseCountries, doc.width, doc.height);
+  }, [baseCountries, doc, extractMask]);
   const coastlines = useMemo(
-    () => (baseCountries?.length ? extractCoastlineSegments(baseCountries, 0.45) : []),
+    () => (baseCountries?.length ? extractCoastlineSegments(baseCountries, 0.35) : []),
     [baseCountries]
   );
 
@@ -253,10 +261,10 @@ export function AlteraWorkflow({
           <span><kbd>Ctrl+Y</kbd> / <kbd>Ctrl+Shift+Z</kbd> Redo</span>
           <span><kbd>+</kbd> / <kbd>−</kbd> / <kbd>0</kbd> Zoom &amp; reset</span>
           <span><kbd>Space</kbd>+drag Pan</span>
-          <span><kbd>Esc</kbd> Exit region box / Select</span>
+          <span><kbd>Esc</kbd> Exit box / Cancel / Select</span>
           <span><kbd>1</kbd>–<kbd>4</kbd> Align modes</span>
-          <span><kbd>V</kbd> <kbd>B</kbd> <kbd>G</kbd> <kbd>I</kbd> Edit tools</span>
-          <span><kbd>[</kbd> / <kbd>]</kbd> Brush size</span>
+          <span><kbd>V</kbd> <kbd>B</kbd> <kbd>R</kbd> <kbd>L</kbd> <kbd>G</kbd> <kbd>I</kbd> Edit tools</span>
+          <span><kbd>[</kbd> / <kbd>]</kbd> Brush px size</span>
         </div>
       )}
 
@@ -361,11 +369,11 @@ export function AlteraWorkflow({
           />
         )}
 
-        {step === 'edit' && doc && extractMask && (
+        {step === 'edit' && doc && editorMask && (
           <PolityEditorStage
             image={image}
             alignment={alignment}
-            earthMask={extractMask}
+            earthMask={editorMask}
             doc={doc}
             onChangeDoc={setDoc}
             extractOptions={extractOptions}

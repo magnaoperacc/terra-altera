@@ -580,3 +580,22 @@
   font: inherit;
 }
 
+.altera-territory-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.altera-territory-tag {
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--cu-border);
+  background: var(--cu-surface-subtle);
+  color: var(--cu-text-muted);
+  font-size: 0.72rem;
+  line-height: 1.3;
+}
+
+.altera-mono {
+  font-family: var(--cu-font-data);
+}

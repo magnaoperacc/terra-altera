@@ -149,6 +149,7 @@ export function serializeAlteraWorld(world) {
       notes: p.notes || '',
       pixels: p.pixels || 0,
       areaKm2: p.areaKm2 || 0,
+      territories: Array.isArray(p.territories) ? p.territories : [],
       centroid: p.centroid || [0, 0]
     })),
     labelsRLE: encodeLabelGridRLE(world.doc.labels)

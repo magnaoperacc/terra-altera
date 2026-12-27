@@ -28,10 +28,15 @@ import {
 //     Escape to exit region box, Delete/Backspace to remove selected pin.
 // ---------------------------------------------------------------------------
 
-const STAGE_W = 860;
-const STAGE_H = 440;
-const REMAP_W = 540;
-const REMAP_H = 276;
+const STAGE_W = 1120;
+const STAGE_H = 560;
+const CYLINDRICAL_PROJECTIONS = new Set([
+  'equirectangular',
+  'mercator',
+  'miller',
+  'gall_peters',
+  'cylindrical_equal_area'
+]);
 
 function isTypingTarget(el) {
   if (!el) return false;
@@ -58,7 +63,7 @@ function cloneAlignment(a) {
 
 /** Compute base projection viewport rectangle inside (STAGE_W × STAGE_H). */
 function projectionViewport(base, outW, outH) {
-  const pad = 14;
+  const pad = 16;
   const availW = outW - pad * 2;
   const availH = outH - pad * 2;
   const scale = Math.min(availW / base.extent.width, availH / base.extent.height);
@@ -69,8 +74,12 @@ function projectionViewport(base, outW, outH) {
   return { offX, offY, drawW, drawH };
 }
 
-/** Render the warped uploaded image into the target projection's viewport. */
-function renderWarpedProjectionBuffer(image, alignment, outW, outH) {
+/**
+ * Render ONLY the currently visible (zoom, pan) viewport directly from full-res
+ * `image.rgba` — delivering 1:1 native pixel fidelity at any zoom level (up to 24×)
+ * and inside zoomed-in Region Boxes with zero blurry intermediate map buffer.
+ */
+function renderWarpedViewport(image, alignment, stageW, stageH, zoom, pan, renderScale = 1) {
   const warped = buildWarpedProjection(alignment);
   const { base } = warped;
   const src = image.rgba;
@@ -79,19 +88,85 @@ function renderWarpedProjectionBuffer(image, alignment, outW, outH) {
   const maxX = srcW - 1;
   const maxY = srcH - 1;
 
-  const { offX, offY, drawW, drawH } = projectionViewport(base, outW, outH);
+  const outW = Math.max(64, Math.round(stageW * renderScale));
+  const outH = Math.max(32, Math.round(stageH * renderScale));
+  const { offX, offY, drawW, drawH } = projectionViewport(base, stageW, stageH);
   const out = new Uint8ClampedArray(outW * outH * 4);
   const raw = base.spec.make().scale(1).translate([0, 0]).rotate([0, 0]);
   const { minX, minY, width: extW, height: extH, minLat, maxLat } = base.extent;
 
+  const invScaleX = stageW / outW;
+  const invScaleY = stageH / outH;
+  const halfW = stageW * 0.5;
+  const halfH = stageH * 0.5;
+  const invZoom = 1 / zoom;
+  const panX = pan.x;
+  const panY = pan.y;
+
+  const isCyl = CYLINDRICAL_PROJECTIONS.has(alignment.projection);
+
+  if (isCyl) {
+    // Fast separable path: dLng depends only on px, lat depends only on py!
+    const colLng = new Float64Array(outW);
+    const colValid = new Uint8Array(outW);
+    const midRy = minY + extH * 0.5;
+    for (let px = 0; px < outW; px++) {
+      const sx = (px + 0.5) * invScaleX;
+      const wx = (sx - (halfW + panX)) * invZoom + halfW;
+      const nx = (wx - offX) / drawW;
+      if (nx < 0 || nx > 1) continue;
+      const rx = minX + nx * extW;
+      const inv = raw.invert?.([rx, midRy]);
+      if (!inv || !Number.isFinite(inv[0]) || inv[0] < -180 || inv[0] > 180) continue;
+      colLng[px] = wrapLng(inv[0] + base.centralMeridian);
+      colValid[px] = 1;
+    }
+
+    const midRx = minX + extW * 0.5;
+    for (let py = 0; py < outH; py++) {
+      const sy = (py + 0.5) * invScaleY;
+      const wy = (sy - (halfH + panY)) * invZoom + halfH;
+      const ny = (wy - offY) / drawH;
+      if (ny < 0 || ny > 1) continue;
+      const ry = minY + ny * extH;
+      const invY = raw.invert?.([midRx, ry]);
+      if (!invY || !Number.isFinite(invY[1])) continue;
+      const lat = invY[1];
+      if (lat < minLat || lat > maxLat) continue;
+      const rowOff = py * outW;
+
+      for (let px = 0; px < outW; px++) {
+        if (!colValid[px]) continue;
+        const uv = warped.lngLatToSourceUV(colLng[px], lat);
+        if (!uv) continue;
+        const isx = Math.floor(uv[0] * srcW);
+        const isy = Math.floor(uv[1] * srcH);
+        if (isx < 0 || isx > maxX || isy < 0 || isy > maxY) continue;
+        const sOff = (isy * srcW + isx) * 4;
+        const dOff = (rowOff + px) * 4;
+        out[dOff] = src[sOff];
+        out[dOff + 1] = src[sOff + 1];
+        out[dOff + 2] = src[sOff + 2];
+        out[dOff + 3] = src[sOff + 3];
+      }
+    }
+    return { out, outW, outH };
+  }
+
+  // General non-cylindrical path (Robinson, Natural Earth, Winkel, Mollweide, etc.)
+  const chkTol = extW * 0.014;
   for (let py = 0; py < outH; py++) {
-    const ny = (py - offY) / drawH;
+    const sy = (py + 0.5) * invScaleY;
+    const wy = (sy - (halfH + panY)) * invZoom + halfH;
+    const ny = (wy - offY) / drawH;
     if (ny < 0 || ny > 1) continue;
     const ry = minY + ny * extH;
     const rowOff = py * outW;
 
     for (let px = 0; px < outW; px++) {
-      const nx = (px - offX) / drawW;
+      const sx = (px + 0.5) * invScaleX;
+      const wx = (sx - (halfW + panX)) * invZoom + halfW;
+      const nx = (wx - offX) / drawW;
       if (nx < 0 || nx > 1) continue;
       const rx = minX + nx * extW;
       const inv = raw.invert?.([rx, ry]);
@@ -99,15 +174,15 @@ function renderWarpedProjectionBuffer(image, alignment, outW, outH) {
       const [dLng, lat] = inv;
       if (dLng < -180 || dLng > 180 || lat < minLat || lat > maxLat) continue;
       const chk = raw([dLng, lat]);
-      if (!chk || Math.hypot(chk[0] - rx, chk[1] - ry) > extW * 0.014) continue;
+      if (!chk || Math.hypot(chk[0] - rx, chk[1] - ry) > chkTol) continue;
 
       const lng = wrapLng(dLng + base.centralMeridian);
       const uv = warped.lngLatToSourceUV(lng, lat);
       if (!uv) continue;
-      const sx = Math.round(uv[0] * maxX);
-      const sy = Math.round(uv[1] * maxY);
-      if (sx < 0 || sx > maxX || sy < 0 || sy > maxY) continue;
-      const sOff = (sy * srcW + sx) * 4;
+      const isx = Math.floor(uv[0] * srcW);
+      const isy = Math.floor(uv[1] * srcH);
+      if (isx < 0 || isx > maxX || isy < 0 || isy > maxY) continue;
+      const sOff = (isy * srcW + isx) * 4;
       const dOff = (rowOff + px) * 4;
       out[dOff] = src[sOff];
       out[dOff + 1] = src[sOff + 1];
@@ -116,7 +191,7 @@ function renderWarpedProjectionBuffer(image, alignment, outW, outH) {
     }
   }
 
-  return { out, offX, offY, drawW, drawH };
+  return { out, outW, outH };
 }
 
 /** Draw Earth's reference coastlines + optional graticule in base stage coords. */
@@ -316,6 +391,7 @@ export function AlignmentStage({
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [spaceDown, setSpaceDown] = useState(false);
   const [globeRot, setGlobeRot] = useState({ lng: 10, lat: 20 });
+  const [isDragging, setIsDragging] = useState(false);
   const [undoStack, setUndoStack] = useState([]);
   const [redoStack, setRedoStack] = useState([]);
 
@@ -378,7 +454,7 @@ export function AlignmentStage({
 
   const zoomAtPoint = useCallback((factor, sx = STAGE_W * 0.5, sy = STAGE_H * 0.5) => {
     setZoom((prevZoom) => {
-      const maxZ = mode === 'globe' ? 4 : 12;
+      const maxZ = mode === 'globe' ? 5 : 24;
       const nextZoom = Math.max(1, Math.min(maxZ, prevZoom * factor));
       if (mode !== 'globe') {
         const ratio = nextZoom / prevZoom;
@@ -402,9 +478,9 @@ export function AlignmentStage({
     const by0 = offY + bounds.ny0 * drawH;
     const bx1 = offX + bounds.nx1 * drawW;
     const by1 = offY + bounds.ny1 * drawH;
-    const bw = Math.max(20, bx1 - bx0);
-    const bh = Math.max(20, by1 - by0);
-    const nextZoom = Math.max(1.3, Math.min(9, Math.min((STAGE_W * 0.78) / bw, (STAGE_H * 0.78) / bh)));
+    const bw = Math.max(12, bx1 - bx0);
+    const bh = Math.max(12, by1 - by0);
+    const nextZoom = Math.max(1.3, Math.min(18, Math.min((STAGE_W * 0.78) / bw, (STAGE_H * 0.78) / bh)));
     const cx = (bx0 + bx1) * 0.5;
     const cy = (by0 + by1) * 0.5;
     setZoom(nextZoom);
@@ -511,21 +587,24 @@ export function AlignmentStage({
     exitRegionBox, handleUndo, handleRedo, zoomAtPoint, resetView, removeSelectedPin
   ]);
 
-  // Cache warped projection buffer so zooming/panning/selecting pins is 60fps instant!
-  const warpedRasterCanvas = useMemo(() => {
+  // Render ONLY the visible viewport directly from full-res image.rgba!
+  // Cylindrical projections stay full 1:1 resolution even during drag; oval
+  // projections use 0.5× while actively dragging and snap to 1:1 on release.
+  const warpedViewportCanvas = useMemo(() => {
     if (mode === 'crop' || mode === 'globe') return null;
-    const { out } = renderWarpedProjectionBuffer(image, alignment, REMAP_W, REMAP_H);
+    const scale = isDragging && !CYLINDRICAL_PROJECTIONS.has(alignment.projection) ? 0.5 : 1;
+    const { out, outW, outH } = renderWarpedViewport(image, alignment, STAGE_W, STAGE_H, zoom, pan, scale);
     const c = document.createElement('canvas');
-    c.width = REMAP_W;
-    c.height = REMAP_H;
-    c.getContext('2d').putImageData(new ImageData(out, REMAP_W, REMAP_H), 0, 0);
+    c.width = outW;
+    c.height = outH;
+    c.getContext('2d').putImageData(new ImageData(out, outW, outH), 0, 0);
     return c;
-  }, [mode, image, alignment]);
+  }, [mode, image, alignment, zoom, pan, isDragging]);
 
   // Equirectangular texture for 3D globe preview (only computed when in globe mode).
   const globeTex = useMemo(() => {
     if (mode !== 'globe') return null;
-    const eqW = 540, eqH = 270;
+    const eqW = 960, eqH = 480;
     const rgba = warpImageToEquirectangular(image.rgba, image.width, image.height, alignment, eqW, eqH);
     return { rgba, w: eqW, h: eqH };
   }, [mode, image, alignment]);
@@ -553,6 +632,16 @@ export function AlignmentStage({
       return;
     }
 
+    // In 'distort' or 'region' mode, draw the viewport-direct full-res warped map
+    // in screen space BEFORE applying the vector zoom/pan transform.
+    if (mode !== 'crop' && warpedViewportCanvas) {
+      ctx.save();
+      ctx.globalAlpha = mapOpacity;
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(warpedViewportCanvas, 0, 0, STAGE_W, STAGE_H);
+      ctx.restore();
+    }
+
     ctx.save();
     ctx.translate(STAGE_W * 0.5 + pan.x, STAGE_H * 0.5 + pan.y);
     ctx.scale(zoom, zoom);
@@ -570,6 +659,7 @@ export function AlignmentStage({
 
       ctx.save();
       ctx.globalAlpha = mapOpacity;
+      ctx.imageSmoothingEnabled = zoom < 1.8;
       ctx.drawImage(imgElRef.current, ox, oy, dw, dh);
       ctx.restore();
 
@@ -624,15 +714,6 @@ export function AlignmentStage({
       }
       ctx.restore();
       return;
-    }
-
-    // 'distort' or 'region' mode: draw warped projection buffer + coastlines + boxes + pins
-    if (warpedRasterCanvas) {
-      ctx.save();
-      ctx.globalAlpha = mapOpacity;
-      ctx.imageSmoothingEnabled = zoom < 2.2;
-      ctx.drawImage(warpedRasterCanvas, 0, 0, STAGE_W, STAGE_H);
-      ctx.restore();
     }
 
     const ref = drawProjectionReference(ctx, alignment, coastlines, STAGE_W, STAGE_H, { showGraticule }, invZoom);
@@ -750,7 +831,7 @@ export function AlignmentStage({
     ctx.restore();
   }, [
     mode, image, alignment, coastlines, mapOpacity, showGraticule, selectedPinId,
-    imgReady, globeTex, globeRot, zoom, pan, warpedRasterCanvas, activeRegion,
+    imgReady, globeTex, globeRot, zoom, pan, warpedViewportCanvas, activeRegion,
     activeRegionId, drawingBox
   ]);
 
@@ -772,6 +853,7 @@ export function AlignmentStage({
   const onPointerDown = (e) => {
     const [sx, sy] = canvasCoords(e);
     e.currentTarget.setPointerCapture?.(e.pointerId);
+    setIsDragging(true);
 
     // Middle-click, Alt+drag, or Space+drag pans at any point (non-globe).
     if (mode !== 'globe' && (e.button === 1 || e.altKey || spaceDown)) {
@@ -1018,6 +1100,7 @@ export function AlignmentStage({
   };
 
   const onPointerUp = (e) => {
+    setIsDragging(false);
     const drag = dragRef.current;
     dragRef.current = null;
     if (!drag) return;
