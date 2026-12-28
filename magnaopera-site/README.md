@@ -4,7 +4,7 @@ The static portfolio site for magnaopera.cc. There is no build step.
 
 | Page | File |
 | --- | --- |
-| Home | `public/index.html` |
+| Home, with the spinning globe and both demos | `public/index.html`, `public/hero-globe.js` |
 | Terra Cognita, with demo | `public/terra-cognita.html`, `public/cognita-demo.js` |
 | Terra Altera, with demo | `public/terra-altera.html`, `public/altera-demo.js` |
 | About and work history | `public/about.html` |

@@ -77,14 +77,30 @@
 </svg>Terra Cognita</h2>
         <p class="big">Put your data on the world, then look at it as a flat map or a globe.</p>
         <p class="actions">
-          <a class="button" href="/terra-cognita">Try the demo</a>
+          <a class="button" href="/terra-cognita">See the full demo</a>
           <a class="text" href="https://terracognita.magnaopera.cc/">Open the app</a>
         </p>
       </div>
-      <figure>
-        <img src="/img/cognita-gdp.webp" width="1348" height="708" alt="World map colored by GDP. The United States is brightest, followed by China.">
-        <figcaption>GDP by country, 2025. World Bank, World Development Indicators, CC BY 4.0.</figcaption>
-      </figure>
+      <div class="demo waiting" data-demo="cognita" data-measure="gdp">
+        <div class="controls">
+          <label>Measure <select data-part="measure"></select></label>
+          <div class="seg" role="group" aria-label="View">
+            <button type="button" data-view="globe" aria-pressed="false">Globe</button>
+            <button type="button" data-view="flat" aria-pressed="true">Flat map</button>
+          </div>
+        </div>
+        <div class="stage"><img class="poster" src="/img/cognita-gdp.webp" width="1348" height="708" alt=""><canvas data-part="map" tabindex="0" role="img" aria-label="Interactive world map. Use the arrow keys to turn it and plus or minus to zoom."></canvas><p class="status" data-part="status" role="status" hidden></p></div>
+        <div class="time">
+          <button type="button" data-part="play">Play</button>
+          <input type="range" data-part="year" aria-label="Year">
+          <output data-part="year-out"></output>
+        </div>
+        <div class="readout">
+          <p data-part="reading" aria-live="polite"></p>
+          <div class="legend"><span data-part="lo"></span><i></i><span data-part="hi"></span><b></b><span>No data</span></div>
+        </div>
+        <p class="credit">World Bank, World Development Indicators, CC BY 4.0.</p>
+      </div>
     </section>
 
     <section class="project teaser alt band" aria-labelledby="altera">
@@ -102,14 +118,27 @@
 </svg>Terra Altera</h2>
         <p class="big">Turn a picture of an alternate history map into a world you can spin.</p>
         <p class="actions">
-          <a class="button" href="/terra-altera">Try the demo</a>
+          <a class="button" href="/terra-altera">See the full demo</a>
           <a class="text" href="https://terraaltera.magnaopera.cc/">Open the app</a>
         </p>
       </div>
-      <figure class="ball">
-        <img src="/img/altera-globe.webp" width="824" height="824" loading="lazy" alt="Alternate history territories in green, red, yellow and orange on a 3D globe.">
-        <figcaption>From a map by Hibernian, Wikimedia Commons, CC0.</figcaption>
-      </figure>
+      <div class="demo waiting" data-demo="altera">
+        <div class="controls">
+          <label>Map <select data-part="world"></select></label>
+          <div class="seg" role="group" aria-label="View">
+            <button type="button" data-view="picture" aria-pressed="false">Picture</button>
+            <button type="button" data-view="flat" aria-pressed="false">Flat map</button>
+            <button type="button" data-view="globe" aria-pressed="true">Globe</button>
+          </div>
+        </div>
+        <div class="stage"><img class="poster" src="/img/altera-globe.webp" width="824" height="824" loading="lazy" alt=""><canvas data-part="map" tabindex="0" role="img" aria-label="Interactive alternate history map. Use the arrow keys to turn the globe."></canvas><img data-part="picture" alt="" hidden><p class="status" data-part="status" role="status" hidden></p></div>
+        <div class="readout">
+          <p data-part="reading" aria-live="polite"></p>
+          <label class="recolor">Color <input type="color" data-part="color"></label>
+          <button type="button" data-part="reset">Reset colors</button>
+        </div>
+        <p class="credit">Maps by Hibernian and Tpe.g5.stan, Wikimedia Commons, CC0.</p>
+      </div>
     </section>
   </div>
 
@@ -132,5 +161,11 @@
   <p>Magna Opera, by Calvin Carpenter</p>
 </footer>
 <script src="/theme.js"></script>
+<script src="/vendor/d3-array.min.js"></script>
+<script src="/vendor/d3-geo.min.js"></script>
+<script src="/hero-globe.js"></script>
+<script src="/globe-input.js"></script>
+<script src="/cognita-demo.js"></script>
+<script src="/altera-demo.js"></script>
 </body>
 </html>

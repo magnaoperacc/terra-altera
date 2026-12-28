@@ -1,7 +1,8 @@
 {
   // The territory maps in /data were produced by Terra Altera's own detection and
   // extraction code. Each pixel's gray level, divided by 20, is a territory id.
-  const $ = id => document.getElementById(id);
+  const root = document.querySelector('[data-demo=altera]');
+  const $ = part => root.querySelector(`[data-part=${part}]`);
   const canvas = $('map'), ctx = canvas.getContext('2d');
   const LW = 1080, LH = 540, RAD = Math.PI / 180;
   const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
@@ -21,7 +22,7 @@
     if (!response.ok) throw new Error('worlds');
     const worlds = await response.json();
     for (const w of worlds) $('world').add(new Option(w.title, w.id));
-    let world, map, colors, picked = null, view = 'globe', turnLng = 10, turnLat = 25, size = 1, W = 0, H = 0, queued = false, wanted = 0;
+    let world, map, colors, picked = null, view = root.querySelector('[data-view][aria-pressed=true]').dataset.view, turnLng = 10, turnLat = 25, size = 1, W = 0, H = 0, queued = false, wanted = 0;
 
     const radius = () => (Math.min(W, H) / 2 - 12) * size;
     // Where a point on the canvas falls on Earth, in degrees, or null for off the map.
@@ -95,13 +96,13 @@
     };
     const pick = id => {
       picked = id || null;
-      for (const b of $('territories').children) b.setAttribute('aria-pressed', Number(b.dataset.id) === picked);
+      for (const b of $('territories')?.children ?? []) b.setAttribute('aria-pressed', Number(b.dataset.id) === picked);
       read(); redraw();
     };
-    const paintChips = () => { for (const b of $('territories').children) b.firstChild.style.background = colors[b.dataset.id]; };
+    const paintChips = () => { for (const b of $('territories')?.children ?? []) b.firstChild.style.background = colors[b.dataset.id]; };
     const show = () => {
       canvas.hidden = view === 'picture'; $('picture').hidden = view !== 'picture';
-      for (const b of document.querySelectorAll('[data-view]')) b.setAttribute('aria-pressed', b.dataset.view === view);
+      for (const b of root.querySelectorAll('[data-view]')) b.setAttribute('aria-pressed', b.dataset.view === view);
       canvas.style.touchAction = view === 'globe' ? 'pan-y' : 'auto';
       read(); resize();
     };
@@ -118,7 +119,7 @@
       world = next; map = data; picked = null;
       colors = Object.fromEntries(world.polities.map(p => [p.id, p.color]));
       $('picture').src = `/img/${id}.webp`; $('picture').alt = `The original flat map: ${world.title}`;
-      $('territories').replaceChildren(...world.polities.map(p => {
+      $('territories')?.replaceChildren(...world.polities.map(p => {
         const b = document.createElement('button'); b.type = 'button'; b.dataset.id = p.id; b.setAttribute('aria-pressed', 'false');
         b.append(document.createElement('i'), p.name);
         b.addEventListener('click', () => pick(picked === p.id ? null : p.id));
@@ -140,12 +141,12 @@
     $('world').addEventListener('change', event => open(event.target.value).catch(fail));
     $('color').addEventListener('input', event => { if (picked) { colors[picked] = event.target.value; paintChips(); redraw(); } });
     $('reset').addEventListener('click', () => { for (const p of world.polities) colors[p.id] = p.color; paintChips(); read(); redraw(); });
-    for (const b of document.querySelectorAll('[data-view]')) b.addEventListener('click', () => { view = b.dataset.view; show(); });
+    for (const b of root.querySelectorAll('[data-view]')) b.addEventListener('click', () => { view = b.dataset.view; show(); });
     new ResizeObserver(resize).observe(canvas);
     new MutationObserver(redraw).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', redraw);
     await open(worlds[0].id);
-    $('status').hidden = true;
+    $('status').hidden = true; root.classList.remove('waiting');
   };
-  start().catch(() => { $('status').textContent = 'The demo did not load. Refresh the page to try again.'; });
+  whenNear(root, () => start().catch(() => { $('status').hidden = false; $('status').textContent = 'The demo did not load. Refresh the page to try again.'; }));
 }
