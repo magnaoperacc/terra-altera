@@ -1,35 +1,7 @@
-import { useState } from 'react';
 import { SitePage, SiteLink } from './SiteChrome.jsx';
 import { EXAMPLE_MAPS } from '../altera/storage.js';
+import PipelineDemo from './PipelineDemo.jsx';
 import './alteraHome.css';
-
-const PIPELINE_STAGES = [
-  {
-    id: 'source',
-    tab: '1 · Source PNG',
-    telemetry: 'Input: flat world map · 1200×610 · legend & blue ocean',
-    caption: 'Drop any global map image using Earth’s coastlines.'
-  },
-  {
-    id: 'warp',
-    tab: '2 · Detect & Distort',
-    telemetry: 'Auto-detected: Robinson · 10°E · 99% coastline fit · Region Box ready',
-    caption: 'Reverse-engineered projection with cyan coastlines & local warp box.'
-  },
-  {
-    id: 'polities',
-    tab: '3 · Extracted Polities',
-    telemetry: '5 editable polities · watertight shared-arc GeoJSON · 2D & 3D ready',
-    caption: 'Oceans & legends masked out; every border editable & exportable.'
-  }
-];
-
-const DEMO_POLITIES = [
-  { name: 'Dar al-Islam', code: 'P01', area: '78.1M km²', color: '#00b900' },
-  { name: 'China & Colonies', code: 'P02', area: '33.0M km²', color: '#f0f000' },
-  { name: 'Hodenosaunee League', code: 'P03', area: '20.6M km²', color: '#b30000' },
-  { name: 'Travacori League', code: 'P04', area: '8.4M km²', color: '#ff8000' }
-];
 
 const PROJECTION_GROUPS = [
   {
@@ -48,107 +20,6 @@ const PROJECTION_GROUPS = [
     tags: ['0° Greenwich', '11°E Bering', '150°E Pacific', '95°W Americas', 'Auto-crop frame']
   }
 ];
-
-function InteractivePipelineShowcase() {
-  const [stage, setStage] = useState('warp');
-  const active = PIPELINE_STAGES.find((s) => s.id === stage) || PIPELINE_STAGES[1];
-
-  return (
-    <div className="ta-pipeline-card" aria-label="Interactive Terra Altera pipeline preview">
-      <div className="ta-pipeline-tabs" role="tablist">
-        {PIPELINE_STAGES.map((s) => (
-          <button
-            key={s.id}
-            role="tab"
-            aria-selected={stage === s.id}
-            className={`ta-pipeline-tab ${stage === s.id ? 'active' : ''}`}
-            onClick={() => setStage(s.id)}
-          >
-            {s.tab}
-          </button>
-        ))}
-      </div>
-
-      <div className="ta-pipeline-stage">
-        <img
-          src="examples/years-of-rice-and-salt.png"
-          alt="Example alternate history map: The Years of Rice and Salt"
-          className={`ta-pipeline-img stage-${stage}`}
-        />
-
-        {stage === 'warp' && (
-          <svg className="ta-pipeline-svg" viewBox="0 0 800 460" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
-            {/* Subtle Robinson oval frame & graticule preview */}
-            <path
-              d="M 175 42 L 625 42 C 742 120, 742 340, 625 418 L 175 418 C 58 340, 58 120, 175 42 Z"
-              fill="none"
-              stroke="rgba(56,232,255,0.75)"
-              strokeWidth="2"
-            />
-            <line x1="95" y1="230" x2="705" y2="230" stroke="rgba(56,232,255,0.35)" strokeWidth="1" />
-            <line x1="120" y1="135" x2="680" y2="135" stroke="rgba(56,232,255,0.28)" strokeWidth="1" />
-            <line x1="120" y1="325" x2="680" y2="325" stroke="rgba(56,232,255,0.28)" strokeWidth="1" />
-            <line x1="400" y1="42" x2="400" y2="418" stroke="rgba(56,232,255,0.35)" strokeWidth="1" />
-
-            {/* Highlighted local Region Box with interior warp pins */}
-            <rect
-              x="345"
-              y="88"
-              width="175"
-              height="122"
-              rx="3"
-              fill="rgba(255, 183, 3, 0.12)"
-              stroke="#ffb703"
-              strokeWidth="2.2"
-              strokeDasharray="7 4"
-            />
-            {[
-              [380, 118], [432, 118], [485, 118],
-              [380, 149], [438, 145], [485, 149],
-              [380, 180], [432, 180], [485, 180]
-            ].map(([cx, cy], idx) => (
-              <circle
-                key={idx}
-                cx={cx}
-                cy={cy}
-                r={idx === 4 ? 5.5 : 4.2}
-                fill={idx === 4 ? '#ffffff' : '#ffb703'}
-                stroke="#111417"
-                strokeWidth="1.6"
-              />
-            ))}
-            <line x1="432" y1="149" x2="438" y2="145" stroke="#ff5a5f" strokeWidth="2" />
-            <rect x="352" y="64" width="160" height="20" rx="10" fill="#101720" stroke="#ffb703" strokeWidth="1" />
-            <text x="432" y="78" textAnchor="middle" fill="#ffb703" fontSize="10.5" fontFamily="monospace">
-              Region Box · Esc to exit
-            </text>
-          </svg>
-        )}
-
-        {stage === 'polities' && (
-          <div className="ta-pipeline-polities">
-            {DEMO_POLITIES.map((p) => (
-              <div key={p.code} className="ta-polity-chip">
-                <span className="ta-polity-dot" style={{ background: p.color }} />
-                <div>
-                  <strong>{p.name}</strong>
-                  <span>{p.code} · {p.area}</span>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      <div className="ta-pipeline-foot">
-        <span className="ta-telemetry">{active.telemetry}</span>
-        <SiteLink to="/app?example=years-of-rice-and-salt" className="btn">
-          Try live →
-        </SiteLink>
-      </div>
-    </div>
-  );
-}
 
 export default function Home({ path }) {
   return (
@@ -179,7 +50,7 @@ export default function Home({ path }) {
           </div>
         </div>
 
-        <InteractivePipelineShowcase />
+        <PipelineDemo />
       </section>
 
       <section className="site-shell ta-band" aria-label="Supported projections and map types">
