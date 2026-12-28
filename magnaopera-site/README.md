@@ -8,6 +8,6 @@ Preview it locally:
 npx serve magnaopera-site/public
 ```
 
-Deploy it from this folder with `npx wrangler deploy`. It deploys as its own Worker (`magna-opera`) and claims the `magnaopera.cc` domain, so check what that domain serves first.
+Deploy it from this folder with `npx wrangler deploy`. It deploys as its own Worker (`magna-opera`) and serves `magnaopera.cc` and `www.magnaopera.cc`. Pushing to GitHub does not deploy it.
 
 Colors, fonts and the logo are copies from `agent-system/design/magna-opera/2026-10-01/`.

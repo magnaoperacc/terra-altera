@@ -4,5 +4,8 @@
   "name": "magna-opera",
   "compatibility_date": "2026-12-01",
   "assets": { "directory": "./public" },
-  "routes": [{ "pattern": "magnaopera.cc", "custom_domain": true }]
+  "routes": [
+    { "pattern": "magnaopera.cc", "custom_domain": true },
+    { "pattern": "www.magnaopera.cc", "custom_domain": true }
+  ]
 }
