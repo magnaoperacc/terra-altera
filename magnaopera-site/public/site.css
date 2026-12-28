@@ -15,14 +15,16 @@ a { color: var(--mo-link-text); text-underline-offset: .2em; }
 .top { position: relative; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 24px; padding-block: 14px; }
 .brand { display: flex; align-items: center; gap: 10px; min-height: 44px; color: var(--mo-text); font-size: 1.125rem; font-weight: 700; letter-spacing: -.02em; text-decoration: none; }
 nav { display: flex; gap: 24px; }
-nav a { display: flex; align-items: center; min-height: 44px; color: var(--mo-text); font-weight: 500; text-decoration: none; }
-nav a[aria-current] { text-decoration: underline; text-decoration-color: var(--mo-accent); text-decoration-thickness: 2px; text-underline-offset: 8px; }
+nav a { display: flex; align-items: center; min-height: 44px; color: var(--mo-text); font-weight: 500; text-decoration: none; background: linear-gradient(var(--mo-accent), var(--mo-accent)) 0 calc(100% - 5px) / 0 2px no-repeat; transition: color 240ms, background-size 240ms cubic-bezier(.2, 0, 0, 1); }
+nav a:hover, nav a:focus-visible, nav a[aria-current] { background-size: 100% 2px; }
 nav a:hover { color: var(--mo-link-text); }
 
 #theme { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--mo-border-strong); border-radius: var(--mo-radius-md); background: transparent; color: var(--mo-text); cursor: pointer; }
 #theme[hidden] { display: none; }
 #theme:hover { background: var(--mo-surface); }
-#theme svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#theme svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: rotate 420ms cubic-bezier(.2, 0, 0, 1); }
+#theme:hover .sun { rotate: 45deg; }
+#theme:hover .moon { rotate: -20deg; }
 #theme .sun, #theme.dark .moon { display: none; }
 #theme.dark .sun { display: block; }
 
@@ -37,15 +39,23 @@ h1 { font-size: clamp(2.75rem, 6.2vw, 5.5rem); line-height: 1; letter-spacing: -
 .quiet:hover { background: var(--mo-surface); }
 .text { display: inline-flex; align-items: center; min-height: 44px; font-weight: 500; }
 
-/* The mark rises over the globe's horizon. */
-.sunrise { position: relative; align-self: stretch; min-height: clamp(420px, 50vw, 660px); }
-.mark { position: absolute; left: 50%; top: 2%; width: min(74%, 440px); translate: -50% 0; }
-.sunrise .globe { position: absolute; left: 50%; top: clamp(270px, 29vw, 400px); width: 150%; max-width: none; translate: -50% 0; pointer-events: none; }
-.rays { transform-box: view-box; transform-origin: 256px 256px; transition: transform 420ms cubic-bezier(.2, 0, 0, 1); }
-.rays path { transform-box: view-box; transform-origin: var(--ray-origin); transition: transform 420ms cubic-bezier(.2, 0, 0, 1); }
-.mark:hover .rays { transform: rotate(-11.25deg); }
-.mark:hover .rays path:nth-child(odd) { transform: rotate(var(--ray-direction)) scaleY(1.2) rotate(calc(-1 * var(--ray-direction))); }
-.mark:hover .rays path:nth-child(even) { transform: rotate(var(--ray-direction)) scaleY(.82) rotate(calc(-1 * var(--ray-direction))); }
+/* The mark rises over the globe's horizon. The globe is placed from the mark's
+   own size, so the rays clear it at every width, stretched or not. */
+.sunrise { --mark: min(74cqw, 440px); position: relative; align-self: stretch; min-height: clamp(420px, 50vw, 660px); container-type: inline-size; }
+.mark { position: absolute; left: 50%; top: 2%; width: var(--mark); translate: -50% 0; }
+.sunrise .globe { position: absolute; left: 50%; top: calc(2% + .95 * var(--mark)); width: 150%; max-width: none; translate: -50% 0; pointer-events: none; }
+
+/* The header logo is a <use> copy of the mark. Selectors can't reach inside it
+   but inherited properties can, so these are what hover changes and animates. */
+@property --rays-turn { syntax: "<angle>"; inherits: true; initial-value: 0deg; }
+@property --ray-odd { syntax: "<number>"; inherits: true; initial-value: 1; }
+@property --ray-even { syntax: "<number>"; inherits: true; initial-value: 1; }
+.mark, .brand svg { transition: 420ms cubic-bezier(.2, 0, 0, 1); transition-property: --rays-turn, --ray-odd, --ray-even; }
+.mark:hover, .brand:hover svg, .brand:focus-visible svg { --rays-turn: -11.25deg; --ray-odd: 1.2; --ray-even: .82; }
+.brand:hover svg, .brand:focus-visible svg { --rays-turn: -45deg; }
+.rays { transform-box: view-box; transform-origin: 256px 256px; transform: rotate(var(--rays-turn)); }
+.rays path { --ray-length: var(--ray-odd); transform-box: view-box; transform-origin: var(--ray-origin); transform: rotate(var(--ray-direction)) scaleY(var(--ray-length)) rotate(calc(-1 * var(--ray-direction))); }
+.rays path:nth-child(even) { --ray-length: var(--ray-even); }
 
 h2 { font-size: clamp(2rem, 4vw, 3.25rem); line-height: 1.05; }
 .big { font-size: clamp(1.25rem, 2.1vw, 1.625rem); font-weight: 500; line-height: 1.3; letter-spacing: -.02em; }
@@ -149,9 +159,7 @@ footer p { margin-top: 24px; color: #dce8ff; }
 @media (max-width: 640px) {
   .hero { grid-template-columns: minmax(0, 1fr); }
   .intro { padding-block: 32px 16px; }
-  .sunrise { min-height: 380px; }
-  .mark { width: 270px; }
-  .sunrise .globe { top: 245px; }
+  .sunrise { --mark: 270px; min-height: 400px; }
   nav { gap: 20px; width: 100%; }
   .seg { margin-left: 0; }
   .controls label, .controls select { width: 100%; max-width: none; }
@@ -162,5 +170,5 @@ footer p { margin-top: 24px; color: #dce8ff; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  .rays, .rays path { transition: none; }
+  .mark, .brand svg, nav a, #theme svg { transition: none; }
 }
