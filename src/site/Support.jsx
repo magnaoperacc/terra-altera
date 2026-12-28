@@ -324,6 +324,9 @@ CHN,14687744000000,17820460000000,17881782000000`}</pre>
               <dt>A shared link will not open.</dt>
               <dd>Check that the whole link was copied. A shared map is deleted after at least a year without being opened, and links made before December 2026 no longer work. Ask the sender for a new one.</dd>
 
+              <dt>The app will not make a share link.</dt>
+              <dd>Check your connection. If the app says the map is too large, send a JSON project instead. If it says too many links were made, wait a minute and try again. If it says no more links can be saved today, try again tomorrow or send a JSON project.</dd>
+
               <dt>My work disappeared.</dt>
               <dd>State is kept in this browser’s local storage for this site. Private windows, cleared site data, and a different browser or device all start empty. Export JSON for anything you want to keep.</dd>
             </dl>

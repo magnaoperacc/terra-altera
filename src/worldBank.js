@@ -1,3 +1,4 @@
+import { csvCell } from './parsers.js';
 import { timelineFrame } from './timeline.js';
 
 export const WB_ADAPTER_VERSION = 'wb-v2-wdi/1';
@@ -187,5 +188,5 @@ export function observationCSV(state) {
       rows.push([key, source.countryIds?.[key] || '', source.code || label, source.unit || '', year, years[year] ?? '', source.notes?.[key]?.[year]?.status || '', source.notes?.[key]?.[year]?.footnote || '', source.retrievedAt || '', source.url || '', source.license || '', source.termsUrl || '']);
     }
   }
-  return rows.map(row => row.map(value => `"${String(value).replaceAll('"', '""')}"`).join(',')).join('\n');
+  return rows.map(row => row.map(csvCell).join(',')).join('\n');
 }
