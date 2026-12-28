@@ -828,16 +828,26 @@ function resolveExactProvinces(doc, provinceRegions, mask) {
   return { byCountry, countryIndex };
 }
 
-/** `countryMP` without `cutPolys`, leaving polygons they cannot touch alone. */
+/**
+ * `countryMP` without `cutPolys`. Both layers share their vertices, so a whole
+ * island on each side matches exactly and drops out without clipping.
+ */
 function subtractPolygons(countryMP, cutPolys) {
-  const cuts = cutPolys.map((poly) => ({ poly, bbox: polygonBbox(poly) }));
-  const out = [];
-  for (const poly of countryMP) {
+  const outline = (poly, bbox) => `${bbox.join()}:${poly.map((ring) => ring.length).join()}`;
+  const cuts = new Map();
+  for (const poly of cutPolys) {
     const bbox = polygonBbox(poly);
-    const near = cuts.filter((c) => bboxesOverlap(bbox, c.bbox)).map((c) => c.poly);
+    cuts.set(outline(poly, bbox), { poly, bbox });
+  }
+  const rest = countryMP
+    .map((poly) => ({ poly, bbox: polygonBbox(poly) }))
+    .filter(({ poly, bbox }) => !cuts.delete(outline(poly, bbox)));
+  const out = [];
+  for (const { poly, bbox } of rest) {
+    const near = [...cuts.values()].filter((c) => bboxesOverlap(bbox, c.bbox)).map((c) => c.poly);
     if (!near.length) { out.push(poly); continue; }
-    const rest = safeClipOp(polygonClipping.difference, [poly], near);
-    if (rest) out.push(...sanitizeMultiPolygon(rest));
+    const left = safeClipOp(polygonClipping.difference, [poly], near);
+    if (left) out.push(...sanitizeMultiPolygon(left));
   }
   return out;
 }

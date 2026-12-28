@@ -13,6 +13,7 @@ A [Magna Opera](https://magnaopera.cc/) project and a fork of [Terra Cognita](ht
    - **Crop & Frame:** Drag corner handles to isolate a map oval or rectangle inside an infographic or poster.
    - **3D Globe Check:** Spin a live orthographic 3D preview with Earth's reference coastlines overlaid to verify polar regions and the ±180° seam before extracting polities.
 3. **Automatic Polity Detection & Interactive Editor** — Samples the aligned/warped map strictly inside Earth's Natural Earth land mask (automatically discarding oceans, legends, and text panels), cleans thin text labels and border strokes via morphological opening while preserving solid black/white states, clusters colors in CIE Lab perceptual space, and auto-names polities by overlapping real-world geography:
+   - **Move whole provinces:** The Provinces tool (`P`) shows Natural Earth admin-1 borders over your map. Choose the receiving polity, then click provinces or drag across several; Shift-click collects them to assign together or make into a new polity. Provinces moved whole keep their real borders in the Studio. About 500 provinces smaller than one grid cell (0.125°, roughly 14 km) cannot be moved on their own.
    - **Fix any mistake directly on the map:** Select, coastline-clipped Paint Brush (adjustable radius), Flood Fill wand, Eyedropper, aligned source-map opacity overlay (0–100%), and dedicated Undo/Redo.
    - **Polity management:** Rename, edit tag/code, recolor, add notes, merge (single or batch), split disconnected territories into individual polities, absorb spurious artifacts into neighbors, or add brand-new polities.
 4. **Full Terra Cognita Studio & Export** — Watertight shared-arc topological vectorization converts your edited polities into seamless GeoJSON MultiPolygons compatible with Terra Cognita's 3D WebGL globe, all 12 2D projections, custom CSV/JSON datasets, choropleths, timelines, area of focus, rivers/lakes, PNG/JPEG/GIF/WebM exports, GeoJSON export, and local project persistence (compact RLE grid storage).
@@ -46,7 +47,13 @@ The single-file offline build is written to `dist-offline/Terra Altera (offline)
 | `src/altera/storage.js` | Image decoding, CC0/PD built-in example maps, and compact RLE serialization for project persistence |
 | `src/altera/clipboard.js` | Reads a pasted map image from paste events or the Clipboard API |
 | `src/altera/AlignmentStage.jsx` | Interactive 2D Pin & Distort, Crop & Frame, and 3D Globe Check UI |
-| `src/altera/PolityEditorStage.jsx` | Interactive canvas editor and polity inspector panel |
+| `src/altera/provinces.js` | Admin-1 province lookup on the label grid and whole-province transfers |
+| `src/altera/editorView.js` | Pan, zoom, and screen-to-map math for the editor (Miller cylindrical) |
+| `src/altera/editorRaster.js` | Label grid to anti-aliased pixels, exact-cell view, and name placement |
+| `src/altera/editorGeometry.js` | Vector land, lakes, and province borders with level of detail |
+| `src/altera/PolityEditorStage.jsx` | Editor state: tools, selection, undo, province transfers |
+| `src/altera/PolityCanvas.jsx` | Editor map drawing and pointer gestures |
+| `src/altera/PolityPanel.jsx` | Selected polity, polity list, and map settings |
 | `src/altera/AlteraWorkflow.jsx` | 3-step guided Terra Altera map importer and editor workspace |
 
 All Terra Cognita core modules and invariants (merged vertex-colored 3D globe geometry, analytic sphere picking, shared-edge densification, Magna Opera `--cu-*`/`--cd-*` token system, and offline single-file bundling) are preserved intact.

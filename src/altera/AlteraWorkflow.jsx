@@ -4,6 +4,7 @@ import { buildEarthLandMask, extractCoastlineSegments } from './landMask.js';
 import { detectMapProjection } from './detectProjection.js';
 import { extractPolitiesFromMap } from './polityExtract.js';
 import { DEFAULT_ALIGNMENT } from './projections.js';
+import { loadProvinces } from './provinces.js';
 import { EXAMPLE_MAPS, loadImageFromFile, loadImageFromUrl } from './storage.js';
 import { vectorizePolityDocument } from './vectorize.js';
 import { consumeRouteParam, getRouteSearch } from '../router.js';
@@ -242,10 +243,15 @@ export function AlteraWorkflow({
     if (!doc) return;
     setBusy('Anchoring coastlines to Natural Earth 10m and building 2D & 3D geometry…');
     requestAnimationFrame(() => {
-      setTimeout(() => {
+      setTimeout(async () => {
         try {
+          // Without the outlines, moved provinces fall back to grid borders.
+          const provinceRegions = doc.exactProvinces?.length
+            ? await loadProvinces().then((p) => p.regions, () => null)
+            : null;
           const regions = vectorizePolityDocument(doc, {
             baseCountries,
+            provinceRegions,
             earthMask: editorMask,
             borderSmoothing: extractOptions.borderSmoothing ?? 'gentle'
           });
@@ -322,8 +328,8 @@ export function AlteraWorkflow({
           <span><kbd>Space</kbd>+drag Pan</span>
           <span><kbd>Esc</kbd> Exit box / Cancel / Select</span>
           <span><kbd>1</kbd>–<kbd>4</kbd> Align modes</span>
-          <span><kbd>V</kbd> <kbd>B</kbd> <kbd>R</kbd> <kbd>L</kbd> <kbd>G</kbd> <kbd>I</kbd> Edit tools</span>
-          <span><kbd>[</kbd> / <kbd>]</kbd> Brush px size</span>
+          <span><kbd>V</kbd> <kbd>P</kbd> <kbd>B</kbd> <kbd>R</kbd> <kbd>L</kbd> <kbd>G</kbd> <kbd>I</kbd> Edit tools</span>
+          <span><kbd>[</kbd> / <kbd>]</kbd> Brush size</span>
         </div>
       )}
 

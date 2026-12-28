@@ -4,9 +4,9 @@ import { viewBounds, worldXToLng, worldYToLat } from './editorView.js';
 // Turns the polity label grid into pixels for the editor map.
 //
 // Smooth mode rounds the grid's staircase into clean borders: around each
-// border the 3 x 3 nearest cells vote with quadratic B-spline weights, and the
-// margin between the top two votes gives an anti-aliased distance to the
-// border. Land labels are carried a few cells out to sea so the caller can clip
+// border the nearest cells vote with B-spline weights, and the margin between
+// the top two votes gives an anti-aliased distance to the border. The 5 x 5
+// kernel hides grid steps best; the 3 x 3 one keeps single painted cells. Land labels are carried a few cells out to sea so the caller can clip
 // the result to a real vector coastline.
 //
 // Pixel mode shows the exact cells, for painting.
@@ -73,6 +73,17 @@ export function refreshRenderGrid(grid, labels, earthMask, coast, window = null)
         || differs(ids[i + down + l]) || differs(ids[i + down + r]) ? 1 : 0;
     }
   }
+  // 1 = a border within one cell, 2 = within two (only the wide kernel cares).
+  for (let y = r0; y <= r1; y++) {
+    const up = y > 0 ? -W : 0, down = y + 1 < H ? W : 0;
+    for (let x = c0, i = y * W + c0; x <= c1; x++, i++) {
+      if (edge[i] || !ids[i]) continue;
+      const l = x > 0 ? -1 : W - 1, r = x + 1 < W ? 1 : 1 - W;
+      if (edge[i + l] === 1 || edge[i + r] === 1 || edge[i + up] === 1 || edge[i + down] === 1
+        || edge[i + up + l] === 1 || edge[i + up + r] === 1
+        || edge[i + down + l] === 1 || edge[i + down + r] === 1) edge[i] = 2;
+    }
+  }
   return grid;
 }
 
@@ -96,18 +107,35 @@ function axisTables(w, h, view, W, H) {
   return { cols, rows };
 }
 
+/** Quadratic (3-wide) or quartic (5-wide) B-spline weights at fraction t of a cell. */
+function splineWeights(out, t, wide) {
+  if (!wide) {
+    out[0] = 0.5 * (1 - t) * (1 - t);
+    out[2] = 0.5 * t * t;
+    out[1] = 1 - out[0] - out[2];
+    return;
+  }
+  const u = 1 - t;
+  out[0] = (u * u * u * u) / 24;
+  out[4] = (t * t * t * t) / 24;
+  out[1] = (1 + 4 * u + 6 * u * u + 4 * u * u * u - 4 * u * u * u * u) / 24;
+  out[3] = (1 + 4 * t + 6 * t * t + 4 * t * t * t - 4 * t * t * t * t) / 24;
+  out[2] = 1 - out[0] - out[1] - out[3] - out[4];
+}
+
 const pack = (r, g, b) => ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0;
 
 /**
  * Paint `grid` into `out` (a w x h Uint32Array over RGBA bytes; sea stays
- * transparent). `selectedOut`, if given, receives a solid mask of `selectedId`.
+ * transparent). `selectedOut`, if given, receives an anti-aliased mask of `selectedId`.
  *
  *   colors:   Map or array of polity id -> [r, g, b]
  *   unmapped: [[r, g, b], [r, g, b]] hatch pair
  *   border:   border half-width in output pixels
+ *   wide:     round borders over 5 cells rather than 3
  *   land:     pass the earth land mask to draw exact cells instead
  */
-export function rasterizeView(out, w, h, view, grid, { colors, unmapped, border = 0.8, land = null, selectedOut = null, selectedId = 0 }) {
+export function rasterizeView(out, w, h, view, grid, { colors, unmapped, border = 0.8, wide = false, land = null, selectedOut = null, selectedId = 0 }) {
   const { W, H, ids, edge } = grid;
   const { cols, rows } = axisTables(w, h, view, W, H);
   const cellPx = (view.k * 2 * Math.PI) / W;
@@ -126,14 +154,17 @@ export function rasterizeView(out, w, h, view, grid, { colors, unmapped, border 
 
   out.fill(0);
   selectedOut?.fill(0);
-  const seen = new Int32Array(9), votes = new Float64Array(9);
-  const wx = new Float64Array(3), wy = new Float64Array(3);
+  const seen = new Int32Array(25), votes = new Float64Array(25);
+  const wx = new Float64Array(5), wy = new Float64Array(5);
+  const reach = wide ? 2 : 1;
+  // How fast the vote margin grows per cell across a straight border.
+  const slope = wide ? 115 / 96 : 1.5;
 
   for (let y = 0; y < h; y++) {
     const fr = rows[y];
     if (Number.isNaN(fr)) continue;
     const row = Math.floor(fr), ty = fr - row;
-    wy[0] = 0.5 * (1 - ty) * (1 - ty); wy[2] = 0.5 * ty * ty; wy[1] = 1 - wy[0] - wy[2];
+    splineWeights(wy, ty, wide);
     for (let x = 0, o = y * w; x < w; x++, o++) {
       const fc = cols[x];
       if (Number.isNaN(fc)) continue;
@@ -153,22 +184,22 @@ export function rasterizeView(out, w, h, view, grid, { colors, unmapped, border 
         continue;
       }
 
-      if (!edge[i]) {
+      if (!edge[i] || edge[i] > reach) {
         out[o] = flat(id, x, y);
         if (selectedOut && id === selectedId) selectedOut[o] = 0xffffffff;
         continue;
       }
 
       const tx = fc - col;
-      wx[0] = 0.5 * (1 - tx) * (1 - tx); wx[2] = 0.5 * tx * tx; wx[1] = 1 - wx[0] - wx[2];
+      splineWeights(wx, tx, wide);
       let kinds = 0;
-      for (let dy = -1; dy <= 1; dy++) {
+      for (let dy = -reach; dy <= reach; dy++) {
         const rr = row + dy;
         if (rr < 0 || rr >= H) continue;
-        for (let dx = -1; dx <= 1; dx++) {
+        for (let dx = -reach; dx <= reach; dx++) {
           const n = ids[rr * W + ((col + dx + W) % W)];
           if (!n) continue;
-          const weight = wx[dx + 1] * wy[dy + 1];
+          const weight = wx[dx + reach] * wy[dy + reach];
           let k = 0;
           while (k < kinds && seen[k] !== n) k++;
           if (k === kinds) { seen[k] = n; votes[k] = 0; kinds++; }
@@ -180,9 +211,11 @@ export function rasterizeView(out, w, h, view, grid, { colors, unmapped, border 
         if (votes[k] > votes[a]) { b = a; a = k; } else if (b < 0 || votes[k] > votes[b]) b = k;
       }
       const top = seen[a];
-      if (selectedOut && top === selectedId) selectedOut[o] = 0xffffffff;
-      // Across a straight border the vote margin grows by 1.5 per cell.
-      const dist = b < 0 ? Infinity : ((votes[a] - votes[b]) / 1.5) * cellPx;
+      const dist = b < 0 ? Infinity : ((votes[a] - votes[b]) / slope) * cellPx;
+      if (selectedOut) {
+        const cover = top === selectedId ? 0.5 + dist : b >= 0 && seen[b] === selectedId ? 0.5 - dist : 0;
+        if (cover > 0) selectedOut[o] = ((Math.min(1, cover) * 255) << 24 | 0xffffff) >>> 0;
+      }
       const ink = Math.min(1, border + 0.5 - dist);
       if (ink <= 0) { out[o] = flat(top, x, y); continue; }
       const p = Math.max(0, top) * 3, q = Math.max(0, seen[b]) * 3;

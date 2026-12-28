@@ -23,21 +23,21 @@
 - Province file fails to load: the tool explains and other tools work (Task 5).
 
 ### Task 1: View math — `src/altera/editorView.js`, `tests/altera-editor.test.mjs`
-- [ ] `defaultView(w,h)`, `lngLatToScreen`, `screenToLngLat`, `zoomViewAt(view,factor,sx,sy,w,h)`, `clampView`; view is `{k,cx,cy}` in Miller world units.
-- [ ] Tests: round trip in wide, tall and square frames; anchor point fixed under zoom; world never leaves the frame.
+- [x] `defaultView(w,h)`, `lngLatToScreen`, `screenToLngLat`, `zoomViewAt(view,factor,sx,sy,w,h)`, `clampView`; view is `{k,cx,cy}` in Miller world units.
+- [x] Tests: round trip in wide, tall and square frames; anchor point fixed under zoom; world never leaves the frame.
 
 ### Task 2: Province index and operations — `src/altera/provinces.js`
-- [ ] `buildProvinceIndex(regions,W,H)`, `assignProvinces(doc,mask,index,ids,targetId)`, `createPolityFromProvinces(...)`.
-- [ ] Tests: split province moves whole; no-op returns the same doc; the new polity owns exactly the chosen cells.
+- [x] `buildProvinceIndex(regions,W,H)`, `assignProvinces(doc,mask,index,ids,targetId)`, `createPolityFromProvinces(...)`.
+- [x] Tests: split province moves whole; no-op returns the same doc; the new polity owns exactly the chosen cells.
 
 ### Task 3: Exact borders — `src/altera/vectorize.js`, `storage.js`, `polityExtract.js`, `App.jsx`
-- [ ] `vectorizePolityDocument(doc,{provinceRegions})` uses real outlines for pure provinces in `doc.exactProvinces`.
-- [ ] Tests: transferred province's area matches Natural Earth; total area conserved; repainted province falls back; save round trip.
+- [x] `vectorizePolityDocument(doc,{provinceRegions})` uses real outlines for pure provinces in `doc.exactProvinces`.
+- [x] Tests: transferred province's area matches Natural Earth; total area conserved; repainted province falls back; save round trip.
 
 ### Task 4: Renderer — `src/altera/editorRaster.js`, `editorGeometry.js`
-- [ ] `buildCoastSource`, `buildRenderGrid`, `rasterizeView`, `computePolityLabels`; vector land, lakes and province meshes with level of detail.
-- [ ] Tests: coastal fill, smooth and pixel modes, label inside its polity.
+- [x] `buildCoastSource`, `buildRenderGrid`, `rasterizeView`, `computePolityLabels`; vector land, lakes and province meshes with level of detail.
+- [x] Tests: coastal fill, smooth and pixel modes, label inside its polity.
 
 ### Task 5: Stage — `PolityCanvas.jsx`, `PolityPanel.jsx`, `EditorIcons.jsx`, `PolityEditorStage.jsx`, `altera.css`
-- [ ] Icon toolbar, Provinces tool, reordered panel, load-failure message.
-- [ ] Drive in a browser: hover, transfer, drag, collect, undo, Studio, light/dark, phone width.
+- [x] Icon toolbar, Provinces tool, reordered panel, load-failure message.
+- [x] Drive in a browser: hover, transfer, drag, collect, undo, Studio, light/dark, phone width.

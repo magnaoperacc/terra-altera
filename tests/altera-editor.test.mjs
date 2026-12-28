@@ -153,9 +153,9 @@ assert.ok(bavaria >= 0 && saxony >= 0, 'fixture provinces exist');
   const home = defaultView(w, h);
   const [ax, ay] = lngLatToScreen(home, w, h, 6, 48.5);
   const view = zoomViewAt(home, 8, ax, ay, w, h);
-  for (const land of [null, mask.land]) {
+  for (const mode of [{}, { wide: true }, { land: mask.land }]) {
     const out = new Uint32Array(w * h), picked = new Uint32Array(w * h);
-    rasterizeView(out, w, h, view, grid, { colors, unmapped, land, selectedOut: picked, selectedId: 1 });
+    rasterizeView(out, w, h, view, grid, { colors, unmapped, ...mode, selectedOut: picked, selectedId: 1 });
     const sample = (buf, lng, lat) => {
       const [x, y] = lngLatToScreen(view, w, h, lng, lat);
       return buf[Math.floor(y) * w + Math.floor(x)];
