@@ -30,6 +30,7 @@ import { sourceCredits, observationCSV } from './worldBank.js';
 import { normalizeDataset } from './datasets.js';
 import { useFeatureFlags, refreshFeatureFlags } from './features.js';
 import { AlteraWorkflow } from './altera/AlteraWorkflow.jsx';
+import { mapImageFromPaste } from './altera/clipboard.js';
 import { decodeAlteraWorldDoc, deserializeAlteraWorld, serializeAlteraWorld } from './altera/storage.js';
 import { exportInteractiveHtmlArtifact } from './altera/htmlArtifact.js';
 import { regionsToGeoJSON } from './altera/vectorize.js';
@@ -441,6 +442,20 @@ export default function App() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [alteraMode, drawing]);
+
+  // Pasting a map image into the studio opens it in the importer, as dropping one
+  // does. While the importer is open it handles its own pastes.
+  useEffect(() => {
+    if (alteraMode || s.viewOnly || panel === 'admin') return undefined;
+    const onPaste = (event) => {
+      const file = mapImageFromPaste(event);
+      if (!file) return;
+      event.preventDefault();
+      openAltera('upload', file);
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, [alteraMode, s.viewOnly, panel, openAltera]);
 
   const regionsByKey = useMemo(() => new Map(regions.map((r) => [r.key, r])), [regions]);
   const selected = s.selection ? regionsByKey.get(s.selection) : null;

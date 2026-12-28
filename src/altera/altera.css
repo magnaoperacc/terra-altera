@@ -179,6 +179,10 @@
   font-family: var(--cu-font-data);
 }
 
+.altera-paste-btn {
+  align-self: center;
+}
+
 .altera-examples-block {
   display: flex;
   flex-direction: column;

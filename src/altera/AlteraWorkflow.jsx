@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { canReadClipboard, mapImageFromPaste, readMapImageFromClipboard } from './clipboard.js';
 import { buildEarthLandMask, extractCoastlineSegments } from './landMask.js';
 import { detectMapProjection } from './detectProjection.js';
 import { extractPolitiesFromMap } from './polityExtract.js';
@@ -59,6 +60,7 @@ export function AlteraWorkflow({
   const [dragActive, setDragActive] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const fileInputRef = useRef(null);
+  const rootRef = useRef(null);
   const consumedExampleRef = useRef(false);
   const consumedFileRef = useRef(null);
 
@@ -99,6 +101,7 @@ export function AlteraWorkflow({
 
   const processLoadedImage = useCallback((loaded) => {
     if (!detectMask) {
+      setBusy('');
       setError('Earth reference geography is still loading — try again in a second.');
       return;
     }
@@ -163,6 +166,32 @@ export function AlteraWorkflow({
     onConsumeInitialFile?.();
     handleFile(initialFile);
   }, [initialFile, detectMask, handleFile, onConsumeInitialFile]);
+
+  // Ctrl/Cmd+V anywhere on the upload step. Later steps hold unsaved work, so a
+  // paste there points back to step 1 rather than replacing the map.
+  useEffect(() => {
+    const onPaste = (event) => {
+      // The importer stays mounted, but hidden, behind the admin panel.
+      if (event.defaultPrevented || rootRef.current?.closest('[hidden]')) return;
+      const file = mapImageFromPaste(event);
+      if (!file) return;
+      event.preventDefault();
+      if (busy) return;
+      if (step === 'upload') handleFile(file);
+      else setError('To replace this map, go back to step 1 (Upload map) and paste again.');
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, [step, busy, handleFile]);
+
+  const handlePasteButton = async () => {
+    setError('');
+    try {
+      await handleFile(await readMapImageFromClipboard());
+    } catch (err) {
+      setError(err.message);
+    }
+  };
 
   const handleExample = useCallback(async (ex) => {
     setError('');
@@ -237,7 +266,7 @@ export function AlteraWorkflow({
   };
 
   return (
-    <section className="altera-workflow" aria-label="Terra Altera Map Importer">
+    <section ref={rootRef} className="altera-workflow" aria-label="Terra Altera Map Importer">
       <div className="altera-workflow-header">
         <div className="altera-stepper" role="navigation" aria-label="Import steps">
           <button
@@ -286,6 +315,7 @@ export function AlteraWorkflow({
 
       {showShortcuts && (
         <div className="altera-shortcuts-bar" role="region" aria-label="Keyboard shortcuts">
+          <span><kbd>Ctrl+V</kbd> Paste map (step 1)</span>
           <span><kbd>Ctrl+Z</kbd> Undo</span>
           <span><kbd>Ctrl+Y</kbd> / <kbd>Ctrl+Shift+Z</kbd> Redo</span>
           <span><kbd>+</kbd> / <kbd>−</kbd> / <kbd>0</kbd> Zoom &amp; reset</span>
@@ -364,7 +394,7 @@ export function AlteraWorkflow({
               onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInputRef.current?.click(); } }}
             >
               <div className="altera-dropzone-icon" aria-hidden="true">🗺</div>
-              <strong>Drop your world map image here, or click to browse</strong>
+              <strong>Drop or paste your world map image here, or click to browse</strong>
               <span className="dim small">
                 Supports PNG, JPEG, WebP, GIF · Rectangular, Robinson-style ovals, re-centred meridians, and infographic insets
               </span>
@@ -383,6 +413,12 @@ export function AlteraWorkflow({
                 }}
               />
             </div>
+
+            {canReadClipboard() && (
+              <button className="btn altera-paste-btn" disabled={!!busy || !detectMask} onClick={handlePasteButton}>
+                Paste map from clipboard
+              </button>
+            )}
 
             <div className="altera-examples-block">
               <div className="altera-examples-head">
