@@ -2,7 +2,7 @@ import { normalizeDerived } from './timeline.js';
 import { normalizePoints } from './points.js';
 import { usedHistory, withoutHistory } from './workspace.js';
 // ---------------------------------------------------------------------------
-// Shareable links: JSON → gzip → base64url → URL hash (#d=...).
+// The form a map takes behind a share link: JSON → gzip → base64url.
 // Uses native CompressionStream/DecompressionStream (no library needed).
 // ---------------------------------------------------------------------------
 
@@ -44,6 +44,17 @@ const forbiddenKeys = new Set(['__proto__', 'constructor', 'prototype']);
 const plainObject = (value) => value !== null && typeof value === 'object'
   && [Object.prototype, null].includes(Object.getPrototypeOf(value));
 
+// Eight times the editor's own 2880 × 1440 grid; a larger claim is not a real world.
+const MAX_WORLD_CELLS = 2880 * 1440 * 8;
+
+/** An imported world allocates its grid from its own stated size, so check it first. */
+function checkWorld(world) {
+  const size = (n) => Number.isInteger(n) && n > 0;
+  if (!plainObject(world) || !size(world.width) || !size(world.height) || world.width * world.height > MAX_WORLD_CELLS
+    || !Array.isArray(world.labelsRLE) || !world.labelsRLE.every((n, i) => Number.isInteger(n) && (i % 2 === 0 || n > 0))
+    || !Array.isArray(world.polities) || !world.polities.every(plainObject)) throw new Error('the imported world is damaged');
+}
+
 /** Remove unsafe keys throughout both imported projects and decoded links. */
 export function sanitizePayload(payload) {
   if (!plainObject(payload)) throw new Error('The project must be an object.');
@@ -80,6 +91,7 @@ export function sanitizePayload(payload) {
     series: Object.fromEntries(Object.entries(plainObject(safe.sources?.series) ? safe.sources.series : {})
       .map(([key, value]) => [key, source(value)]).filter(([, value]) => value))
   };
+  if (safe.alteraWorld) checkWorld(safe.alteraWorld);
   safe.points = normalizePoints(safe.points);
   safe.derived = normalizeDerived(safe.derived);
   safe.data = Object.fromEntries(Object.entries(safe.data || {}).filter(([, entry]) => plainObject(entry))
@@ -154,7 +166,11 @@ export async function encodeState(s, { viewOnly = false, meta = null, interactiv
       : undefined,
     // Also absent on older links, and an unknown key to older readers, so the
     // payload version stays at 1 in both directions.
-    focus: s.focus || undefined
+    focus: s.focus || undefined,
+    // The imported world, whose borders the data belongs to. Explore shows
+    // present-day Earth, so nothing is sent from there.
+    alteraWorld: (s.destination !== 'explore' && s.alteraWorld) || undefined,
+    showAlteraWorld: s.showAlteraWorld === false ? false : undefined
   };
   const bytes = new TextEncoder().encode(JSON.stringify(payload));
   return toBase64Url(await gzip(bytes));
@@ -171,15 +187,7 @@ export async function decodeState(encoded) {
   }
   if (!payload || typeof payload !== 'object') throw new Error('the link does not contain a visualization');
   if (payload.v !== 1) {
-    throw new Error(`this link was made by a newer version of Terra Cognita (format ${payload.v})`);
+    throw new Error(`this link was made by a newer version of Terra Altera (format ${payload.v})`);
   }
   return sanitizePayload(payload);
-}
-
-export async function buildShareUrl(state, options) {
-  const encoded = await encodeState(state, options);
-  const base = new URL(location.href);
-  base.hash = '';
-  base.searchParams.delete('admin');
-  return `${base}#d=${encoded}`;
 }

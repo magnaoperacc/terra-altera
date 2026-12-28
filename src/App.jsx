@@ -2,11 +2,12 @@ import { PixelMapPanel } from './ui/panels/PixelMapPanel.jsx';
 import { exportPixelPNG } from './pixelPng.js';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import MapView, { PROJECTIONS } from './MapView.jsx';
-import { useStore, set, undo, redo, getState, loadDocument, commit, normalizeTimeline, normalizeRotation, setFocus, clearFocus, putSeries, createProject, switchDestination } from './store.js';
+import { useStore, set, undo, redo, getState, loadDocument, viewDocument, leaveView, keepViewedCopy, commit, normalizeTimeline, normalizeRotation, setFocus, clearFocus, putSeries, createProject, switchDestination } from './store.js';
 import { loadRegions, loadRaw, labelPoint, regionCentroid } from './geo.js';
 import { clampIndex, hasTimeline, timelineExtent, timelineFrame, yearAt } from './timeline.js';
 import { codesTemplateCSV, csvToData, csvToTimeline, dataToCSV, isTimelineCSV, timelineTemplateCSV, mergeDataPatch, parseCSV } from './parsers.js';
-import { buildShareUrl, decodeState, sanitizePayload } from './share.js';
+import { sanitizePayload } from './share.js';
+import { createShareLink, loadSavedMap } from './savedMap.js';
 import { getMapPalette } from './palette.js';
 import { dimOutsideFocus, focusFor, focusForBox, focusMembership, isBoxFocus, normalizeFocus, resolveFocus } from './focus.js';
 import { analyzeFields, analyzeFrameFields, buildColorModel, defaultChoropleth } from './choropleth.js';
@@ -35,7 +36,7 @@ import { loadProvinces } from './altera/provinces.js';
 import { decodeAlteraWorldDoc, deserializeAlteraWorld, serializeAlteraWorld } from './altera/storage.js';
 import { exportInteractiveHtmlArtifact } from './altera/htmlArtifact.js';
 import { regionsToGeoJSON } from './altera/vectorize.js';
-import { consumeRouteParam, getRouteSearch } from './router.js';
+import { consumeRouteParam, getRouteSearch, isOffline } from './router.js';
 
 const AdminPortal = lazy(() => import('./ui/panels/AdminPortal.jsx'));
 const GlobeView = lazy(() => import('./GlobeView.jsx'));
@@ -69,7 +70,7 @@ export default function App() {
     if (isLockedArtifact) return null;
     const params = new URLSearchParams(getRouteSearch());
     if (params.get('admin') === '1') return null;
-    if (typeof location !== 'undefined' && /^#d=/.test(location.hash)) return null;
+    if (typeof location !== 'undefined' && /^#[dm]=/.test(location.hash)) return null;
     // Always open cleanly on Step 1 (Upload) when entering /app so a previously
     // cached map never traps the user or blocks startup; saved worlds are offered
     // via a fast Resume / Clear card without running background vectorization.
@@ -92,11 +93,12 @@ export default function App() {
   const [lakes, setLakes] = useState(null);
   const [hover, setHover] = useState(null);
   const [toast, setToast] = useState('');
+  const [linkError, setLinkError] = useState('');
   const [loading, setLoading] = useState(true);
   const [panel, setPanel] = useState(() => {
     if (isLockedArtifact) return null;
     if (typeof location !== 'undefined' && new URLSearchParams(location.search).get('admin') === '1') return 'admin';
-    if (typeof location !== 'undefined' && /^#d=/.test(location.hash)) return null;
+    if (typeof location !== 'undefined' && /^#[dm]=/.test(location.hash)) return null;
     return getState().alteraWorld ? null : (DESTINATION_PANELS[getState().destination] || 'explore');
   });
   useEffect(() => {
@@ -139,7 +141,7 @@ export default function App() {
   const [draggingFile, setDraggingFile] = useState(false);
   const dragDepth = useRef(0);
   const [pendingShare, setPendingShare] = useState(null);
-  const [shareCopyError, setShareCopyError] = useState('');
+  const [sharing, setSharing] = useState(false);
   const [drawing, setDrawing] = useState(false);
   const globeApi = useRef(null);
   const mapApi = useRef(null);
@@ -177,16 +179,23 @@ export default function App() {
     // the load has to be driven by hashchange as well as by first paint.
     let lastHash = '';
     const openFromHash = (announce) => {
-      const match = location.hash.match(/^#d=(.+)$/);
-      if (!match || match[1] === lastHash) return;
-      lastHash = match[1];
-      decodeState(match[1])
+      const match = location.hash.match(/^#([dm])=(.+)$/);
+      if (!match || match[0] === lastHash) return;
+      const opened = lastHash = match[0];
+      setLinkError('');
+      // Links used to carry the whole map after #d=. Say so rather than open nothing.
+      (match[1] === 'm' ? loadSavedMap(match[2]) : Promise.reject(new Error('it is an old type of link that no longer works. Ask the sender for a new one')))
         .then((p) => {
+          // A slow saved map must not replace a link opened after it.
+          if (opened !== lastHash) return;
+          // A view-only map is looked at, not opened as a project, so there is
+          // nothing to replace. Any other link becomes the visitor's to edit.
+          if (!p.viewOnly) leaveView();
           const current = getState();
-          if (Object.keys(current.data).length || hasTimeline(current.timeline) || current.points?.length) setIncomingShare(p);
-          else { applyPayload(p); if (announce && !p.retiredHistory) say('Loaded visualization from share link.'); }
+          if (!p.viewOnly && (Object.keys(current.data).length || hasTimeline(current.timeline) || current.points?.length || current.alteraWorld)) setIncomingShare(p);
+          else { setIncomingShare(null); applyPayload(p); if (announce && !p.retiredHistory) say('Loaded visualization from share link.'); }
         })
-        .catch((e) => say(`Could not open that link — ${e.message}.`));
+        .catch((e) => { if (opened === lastHash) setLinkError(e.message); });
     };
     openFromHash(true);
     const onHash = () => openFromHash(true);
@@ -643,7 +652,7 @@ export default function App() {
    * clears the share payload from the URL so a reload does not re-lock it.
    */
   const makeEditableCopy = () => {
-    set({ viewOnly: false, staticTimeline: false, shareMeta: null, onboarded: true });
+    keepViewedCopy(getState().shareMeta?.title || getState().alteraWorld?.name || 'Shared visualization');
     history.replaceState(null, '', location.pathname + location.search);
     say('Editable copy created — it is yours now, saved in this browser.');
   };
@@ -791,21 +800,21 @@ export default function App() {
   // --- share links -----------------------------------------------------------------
   const copyShareLink = async () => {
     let url;
+    setSharing(true);
     try {
-      setShareCopyError('');
-      if (!(await refreshFeatureFlags()).export_to_url) { say('Export to URL is disabled.'); return; }
-      url = await buildShareUrl(getState(), {
+      if (!(await refreshFeatureFlags()).export_to_url) { say('Share links are disabled.'); return; }
+      url = await createShareLink(getState(), {
         viewOnly: shareOptions.viewOnly,
         meta: shareOptions.viewOnly ? getState().shareMeta : null,
         interactiveTimeline: shareOptions.interactiveTimeline !== false
       });
-      if (url.length > 8000) { setPendingShare(url); return; }
       await navigator.clipboard.writeText(url);
-      say(`${shareOptions.viewOnly ? 'View-only link' : 'Share link'} copied (${(url.length / 1024).toFixed(1)} KB).`);
+      say(`${shareOptions.viewOnly ? 'View-only link' : 'Share link'} copied.`);
     } catch (e) {
-      if (url) { setPendingShare(url); setShareCopyError('Your browser could not copy automatically. Select and copy the link below, or download the project.'); }
-      else say(`Share failed: ${e.message}`);
-    }
+      // Saving can outlast the moment in which a browser allows copying.
+      if (url) setPendingShare(url);
+      else say(`Share failed: ${e.message}.`);
+    } finally { setSharing(false); }
   };
 
   function applyPayload(p) {
@@ -815,7 +824,9 @@ export default function App() {
     const themePreference = ['system', 'light', 'dark'].includes(p.themePreference)
       ? p.themePreference
       : ['light', 'dark'].includes(p.theme) ? p.theme : 'system';
-    loadDocument(
+    // The upload steps would otherwise stay in front of a link opened in this tab.
+    setAlteraMode(null);
+    (p.viewOnly ? viewDocument : loadDocument)(
       {
         destination: destinationFor(p), workspaceScenes: p.workspaceScenes || {}, atlas: p.atlas || null,
         alteraWorld: p.alteraWorld && typeof p.alteraWorld === 'object' ? p.alteraWorld : null,
@@ -1473,8 +1484,9 @@ export default function App() {
             </>}
             {panel === 'export' && <SharePanel
               credits={sourceCredits(s.sources, yearAt(s.timeline, s.frameIndex))}
-              urlExportEnabled={featureFlags.export_to_url}
+              urlExportEnabled={featureFlags.export_to_url && !isOffline}
               onCopyLink={copyShareLink}
+              sharing={sharing}
               onExport={exportImage}
               onCancelExport={cancelExport}
               onExportHTML={exportInteractiveHTML}
@@ -1531,6 +1543,10 @@ export default function App() {
         <button className="btn" onClick={exportJSON}>Export JSON project</button>
         <button className="btn" onClick={() => set({ saveError: false })}>Dismiss</button>
       </div>}
+      {linkError && <WorkPanel title="This map could not be opened" onClose={() => setLinkError('')} className="share-warning">
+        <p role="alert">Could not open that link: {linkError}.</p>
+        <button className="btn" onClick={() => setLinkError('')}>Close</button>
+      </WorkPanel>}
       {incomingShare && <WorkPanel title="Open shared visualization?" onClose={() => setIncomingShare(null)} className="share-warning">
         <p>Your current project will be saved before the shared visualization opens as a new project.</p>
         <button className="btn" onClick={() => {
@@ -1544,14 +1560,12 @@ export default function App() {
         setCSVPreview(null);
         onImportFile({ name, text: async () => text }, mode, true);
       }} />}
-      {featureFlags.export_to_url && pendingShare && <WorkPanel title={shareCopyError ? 'Copy share link' : 'This share link is very long'} onClose={() => setPendingShare(null)} className="share-warning">
-        {pendingShare.length > 8000 && <p>This link has {pendingShare.length.toLocaleString()} characters. Some apps may cut it short.</p>}
-        {shareCopyError && <><p role="status">{shareCopyError}</p><label className="control-label">Share link<textarea readOnly value={pendingShare} onFocus={event => event.target.select()} /></label></>}
-        <button className="btn" onClick={() => { exportJSON(); setPendingShare(null); }}>Download JSON project instead</button>
-        <button className="btn" onClick={async () => {
+      {featureFlags.export_to_url && pendingShare && <WorkPanel title="Your share link is ready" onClose={() => setPendingShare(null)} className="share-warning">
+        <label className="control-label">Share link<input readOnly value={pendingShare} onFocus={event => event.target.select()} /></label>
+        <button className="btn primary" onClick={async () => {
           try { await navigator.clipboard.writeText(pendingShare); setPendingShare(null); say('Share link copied.'); }
-          catch { setShareCopyError('Your browser could not copy automatically. Select and copy the link below, or download the project.'); }
-        }}>{shareCopyError ? 'Try copying again' : 'Copy anyway'}</button>
+          catch { say('Could not copy automatically. Select the link and copy it.'); }
+        }}>Copy link</button>
       </WorkPanel>}
 
       <input ref={importRef} type="file" accept=".json,.csv" hidden
