@@ -609,7 +609,7 @@ export function autoDistortToBorders(image, alignment, earthMask, options = {}) 
     afterScore: bestEval.score,
     beforeIou: beforeEval.iou,
     afterIou: bestEval.iou,
-    improved: bestEval.score > beforeEval.score + 0.002,
+    improved: bestEval.score > beforeEval.score + 0.0005,
     pinCount: bestPins.length,
     elapsedMs
   };
