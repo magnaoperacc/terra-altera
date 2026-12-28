@@ -1,0 +1,8 @@
+{
+  // Static homepage for magnaopera.cc. Separate from the Terra Altera Worker
+  // configured at the repository root; deploy with this folder as the root.
+  "name": "magna-opera",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./public" },
+  "routes": [{ "pattern": "magnaopera.cc", "custom_domain": true }]
+}
