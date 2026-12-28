@@ -31,9 +31,9 @@ export default function About({ path }) {
 
         <h2>How it is built</h2>
         <p>
-          Everything runs in your browser. Maps and data you import stay on your machine, and there is
-          no account. A map is <a href="/support#sharing">saved on the server</a> only when you copy a
-          share link to it. Earth’s coastlines come from{' '}
+          The app runs in your browser, and there is no account. Your work is saved in your browser. A
+          map is also <a href="/support#sharing">saved on our server</a> when you copy a share link to
+          it. Earth’s coastlines come from{' '}
           <a href="https://www.naturalearthdata.com" target="_blank" rel="noreferrer">Natural Earth</a>,
           which is in the public domain.
         </p>

@@ -16,7 +16,7 @@ A [Magna Opera](https://magnaopera.cc/) project and a fork of [Terra Cognita](ht
    - **Move whole provinces:** The Provinces tool (`P`) shows Natural Earth admin-1 borders over your map. Choose the receiving polity, then click provinces or drag across several; Shift-click collects them to assign together or make into a new polity. Provinces moved whole keep their real borders in the Studio. About 500 provinces smaller than one grid cell (0.125°, roughly 14 km) cannot be moved on their own.
    - **Fix any mistake directly on the map:** Select, coastline-clipped Paint Brush (adjustable radius), Flood Fill wand, Eyedropper, aligned source-map opacity overlay (0–100%), and dedicated Undo/Redo.
    - **Polity management:** Rename, edit tag/code, recolor, add notes, merge (single or batch), split disconnected territories into individual polities, absorb spurious artifacts into neighbors, or add brand-new polities.
-4. **Full Terra Cognita Studio & Export** — Watertight shared-arc topological vectorization converts your edited polities into seamless GeoJSON MultiPolygons compatible with Terra Cognita's 3D WebGL globe, all 12 2D projections, custom CSV/JSON datasets, choropleths, timelines, area of focus, rivers/lakes, PNG/JPEG/GIF/WebM exports, GeoJSON export, and local project persistence (compact RLE grid storage).
+4. **Full Terra Cognita Studio & Export** — Watertight shared-arc topological vectorization converts your edited polities into seamless GeoJSON MultiPolygons compatible with Terra Cognita's 3D WebGL globe, all 12 2D projections, custom CSV/JSON datasets, choropleths, timelines, area of focus, rivers/lakes, PNG/JPEG/GIF/WebM exports, GeoJSON export, a read-only interactive HTML file of one map (`src/altera/htmlArtifact.js`), and local project persistence (compact RLE grid storage).
 
 ## Run and verify
 
@@ -42,6 +42,8 @@ npm run verify:offline
 - A view-only map is never written to browser storage, so the visitor's own project survives. `keepViewedCopy` turns it into a project.
 - Links that carried the whole map (`#d=`) were removed. The app only says that they no longer work.
 
+User help is the app's own Support page, `src/site/Support.jsx`. Change it in the same pull request as the behavior it describes, and add a line to the [change log](CHANGELOG.md).
+
 The single-file offline build is written to `dist-offline/Terra Altera (offline).html`.
 
 ## Architecture (`src/altera/`)
@@ -55,6 +57,8 @@ The single-file offline build is written to `dist-offline/Terra Altera (offline)
 | `src/altera/polityExtract.js` | Morphological text/border cleanup, CIE Lab perceptual clustering, cross-water fallback BFS propagation, geographic auto-naming, and live brush/flood-fill/merge/split/absorb ops |
 | `src/altera/vectorize.js` | Watertight shared-arc topological contour tracer with Chaikin smoothing, Douglas-Peucker simplification, hole nesting, and GeoJSON export |
 | `src/altera/storage.js` | Image decoding, CC0/PD built-in example maps, and compact RLE serialization for project persistence |
+| `src/altera/autoDistort.js` | Bends the picture, or one region box, onto Earth's borders automatically |
+| `src/altera/htmlArtifact.js` | Packs one map into a read-only interactive HTML file |
 | `src/altera/clipboard.js` | Reads a pasted map image from paste events or the Clipboard API |
 | `src/altera/AlignmentStage.jsx` | Interactive 2D Pin & Distort, Crop & Frame, and 3D Globe Check UI |
 | `src/altera/provinces.js` | Admin-1 province lookup on the label grid and whole-province transfers |

@@ -33,7 +33,7 @@ const Polities = memo(function Polities({ polities, active }) {
 function Readout({ data, frame, active }) {
   let cells;
   if (frame.stage === 'source') {
-    cells = [['Format', 'PNG image'], ['Size', `${data.width} × ${data.height}`], ['Coastlines', 'Real Earth'], ['Privacy', 'Stays on device']]
+    cells = [['Format', 'PNG image'], ['Size', `${data.width} × ${data.height}`], ['Coastlines', 'Real Earth'], ['Picture', 'Read in your browser']]
       .map(([label, value]) => ({ key: label, title: value, detail: label }));
   } else if (frame.stage === 'warp') {
     cells = data.candidates.map((c) => ({ key: c.label, title: c.label, detail: `${c.overlap}% overlap`, share: c.overlap }));

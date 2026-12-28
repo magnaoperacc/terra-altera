@@ -27,7 +27,7 @@ export function Onboarding({ onDismiss, onExplore, onImport, onExample }) {
         <strong>Welcome to Terra Altera</strong>
         <button className="icon-btn" onClick={onDismiss} title="Dismiss" aria-label="Dismiss">✕</button>
       </div>
-      <p className="dim small">Start anywhere — nothing you do here leaves your browser.</p>
+      <p className="dim small">Start anywhere. Your work is saved in this browser. Copying a share link also saves that map on our server.</p>
       <div className="onboarding-actions">
         <button className="btn" onClick={onExplore}>Just explore the map</button>
         <button className="btn" onClick={onImport}>Import my data</button>
