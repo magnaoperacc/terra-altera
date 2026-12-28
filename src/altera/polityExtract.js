@@ -839,7 +839,7 @@ function getCountryBorderRim(earthMask) {
 
   const { width: W, height: H, countryIndex } = earthMask;
   const total = W * H;
-  const rimDist = Math.max(2, Math.min(8, Math.round(W / 380)));
+  const rimDist = Math.max(2, Math.min(3, Math.round(W / 900)));
   const dist = new Uint8Array(total);
   dist.fill(rimDist + 1);
   const queue = new Int32Array(total);
@@ -1014,7 +1014,7 @@ function snapNaturalEarthBorders(labels, earthMask, propagateOpts = undefined) {
     const domShare = domCnt / tot;
     const dmap = partDeep[p];
     const isNarrowPart = totalDeep[p] < tot * 0.25;
-    const minRealDeep = Math.max(10, Math.round(tot * 0.015));
+    const minRealDeep = Math.max(6, Math.round(tot * 0.0018));
 
     let hasRealSecondary = false;
     for (const [pid, cnt] of pmap.entries()) {
