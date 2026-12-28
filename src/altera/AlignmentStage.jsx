@@ -1302,6 +1302,25 @@ export function AlignmentStage({
             </button>
           </div>
 
+          {earthMask && (
+            <button
+              className="btn primary"
+              disabled={autoDistortBusy}
+              onClick={activeRegion ? () => handleAutoDistortRegion(activeRegion.id) : handleAutoDistortGlobal}
+              title={
+                activeRegion
+                  ? `Automatically distort coastlines inside ${activeRegion.label} to the selected borders`
+                  : 'Automatically distort the imported map onto the selected Earth borders'
+              }
+            >
+              {autoDistortBusy
+                ? 'Auto-distorting…'
+                : activeRegion
+                  ? `Auto-distort ${activeRegion.label}`
+                  : 'Auto-distort to borders'}
+            </button>
+          )}
+
           <label className="altera-inline-slider">
             <span>Opacity</span>
             <input type="range" min={0.15} max={1} step={0.05} value={mapOpacity}
@@ -1357,15 +1376,15 @@ export function AlignmentStage({
         </div>
 
         <p className="dim small altera-canvas-hint">
-          {activeRegion
+          {autoDistortStatus || (activeRegion
             ? 'Distorting strictly inside the selected region box (outside borders stay untouched). Scroll to zoom, Space+drag to pan, Delete to remove a pin, Esc to exit box.'
             : mode === 'region'
               ? 'Drag a rectangle over any region (e.g. Europe or East Asia) to zoom in and distort borders strictly inside that box. Press Esc to exit.'
               : mode === 'distort'
-                ? 'Cyan lines show Earth coastlines. Click to drop a rubber-sheet pin and drag borders into place. Scroll to zoom, Space+drag to pan, Ctrl+Z / Ctrl+Y undo/redo.'
+                ? 'Cyan lines show Earth coastlines. Click Auto-distort to borders or click the map to drop rubber-sheet pins. Scroll to zoom, Space+drag to pan, Ctrl+Z / Ctrl+Y undo/redo.'
                 : mode === 'crop'
                   ? 'Drag the yellow corner handles or frame interior to isolate the global map inside a larger image. Scroll to zoom, Space+drag to pan.'
-                  : 'Drag to spin the 3D globe preview and scroll or press +/− to zoom in on coastlines and seams.'}
+                  : 'Drag to spin the 3D globe preview and scroll or press +/− to zoom in on coastlines and seams.')}
         </p>
       </div>
 

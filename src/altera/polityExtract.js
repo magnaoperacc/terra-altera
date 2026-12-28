@@ -835,7 +835,7 @@ function getCountryBorderRim(earthMask) {
 
   const { width: W, height: H, countryIndex } = earthMask;
   const total = W * H;
-  const rimDist = Math.max(2, Math.min(6, Math.round(W / 560)));
+  const rimDist = Math.max(2, Math.min(8, Math.round(W / 380)));
   const dist = new Uint8Array(total);
   dist.fill(rimDist + 1);
   const queue = new Int32Array(total);
@@ -1022,14 +1022,15 @@ function snapNaturalEarthBorders(labels, earthMask, propagateOpts = undefined) {
       }
     }
 
-    if (domShare >= 0.80 && !hasRealSecondary) {
+    if (domShare >= 0.76 && !hasRealSecondary) {
       snapWholeTo[p] = domPid;
     } else if (!isNarrowPart) {
-      // Split country part: remove tiny rim-only spillover from unrelated neighbors.
+      // Split country part: remove rim-only spillover (zero deep interior cells)
+      // from unrelated neighbors, including narrow border corridors like Wakhan.
       const noise = new Set();
       for (const [pid, cnt] of pmap.entries()) {
         if (pid === domPid) continue;
-        if ((dmap.get(pid) || 0) === 0 && cnt < Math.max(20, tot * 0.02)) {
+        if ((dmap.get(pid) || 0) === 0 && cnt < Math.max(30, tot * 0.08)) {
           noise.add(pid);
         }
       }
