@@ -9,5 +9,7 @@
     "directory": "./dist",
     // Serve index.html for client-side routes such as /app and /about.
     "not_found_handling": "single-page-application"
-  }
+  },
+  // Cloudflare builds a preview for each pull request and needs this block, even empty.
+  "previews": {}
 }
