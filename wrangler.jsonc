@@ -1,0 +1,13 @@
+{
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  // Static hosting on Cloudflare Workers. Must match the Worker's name in the
+  // dashboard. An explicit config also stops `wrangler deploy` from trying to
+  // auto-configure the project, which fails on Vite 5.
+  "name": "terra-altera",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    // Serve index.html for client-side routes such as /app and /about.
+    "not_found_handling": "single-page-application"
+  }
+}
