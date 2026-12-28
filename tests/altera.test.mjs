@@ -688,4 +688,71 @@ function renderSyntheticMap({ projection, centralMeridian = 0, minLat = -90, max
   assert.ok(regRes.pins.length >= 3, `Expected at least 3 region auto-distort pins, got ${regRes.pins.length}`);
 }
 
-console.log('PASS Terra Altera projection detection, TPS warp, auto-distort, Wakhan Corridor preservation, polity extraction, border separation, polar cutoffs, Natural Earth border tools, smoothing toggle, HTML artifact export, pixel-by-pixel editing, watertight vectorization and 3D globe geometry');
+// 15. Regression test: multi-shade same-hue map (dark navy + medium indigo + bright royal blue)
+//     keeps all 3 shades distinct across borders while unifying overseas/archipelago territories.
+{
+  const srcW = 720, srcH = 360;
+  const rgba = new Uint8ClampedArray(srcW * srcH * 4);
+  const align = { projection: 'equirectangular', centralMeridian: 0, minLat: -90, maxLat: 90, crop: { x: 0, y: 0, w: 1, h: 1 }, rotationDeg: 0, pins: [], regionWarps: [] };
+  const canIdx = extractMask.names.indexOf('Canada');
+  const usaIdx = extractMask.names.indexOf('United States of America');
+  const grlIdx = extractMask.names.indexOf('Greenland');
+  const mexIdx = extractMask.names.indexOf('Mexico');
+  const colIdx = extractMask.names.indexOf('Colombia');
+  const argIdx = extractMask.names.indexOf('Argentina');
+  const zafIdx = extractMask.names.indexOf('South Africa');
+  const vnmIdx = extractMask.names.indexOf('Vietnam');
+  const islIdx = extractMask.names.indexOf('Iceland');
+
+  const darkNavy = new Set([canIdx, usaIdx, grlIdx, colIdx]);
+  const medIndigo = new Set([vnmIdx, islIdx]);
+  const brightBlue = new Set([argIdx, zafIdx]);
+
+  for (let y = 0; y < srcH; y++) {
+    const lat = 90 - ((y + 0.5) / srcH) * 180;
+    const my = Math.min(extractMask.height - 1, Math.floor(((90 - lat) / 180) * extractMask.height));
+    for (let x = 0; x < srcW; x++) {
+      const lng = -180 + ((x + 0.5) / srcW) * 360;
+      const mx = Math.min(extractMask.width - 1, Math.floor(((lng + 180) / 360) * extractMask.width));
+      const cIdx = extractMask.countryIndex[my * extractMask.width + mx];
+      const off = (y * srcW + x) * 4;
+      if (cIdx < 0) {
+        rgba[off] = 47; rgba[off + 1] = 159; rgba[off + 2] = 183; rgba[off + 3] = 255;
+      } else if (cIdx === mexIdx) {
+        // Adjacent shades in Mexico separated by a 1px black border (North = dark navy, Mid = indigo, South = bright blue)
+        if (Math.abs(lat - 22) < 0.6 || Math.abs(lat - 18) < 0.6) {
+          rgba[off] = 18; rgba[off + 1] = 18; rgba[off + 2] = 18; rgba[off + 3] = 255;
+        } else if (lat > 22) {
+          rgba[off] = 30; rgba[off + 1] = 43; rgba[off + 2] = 112; rgba[off + 3] = 255;
+        } else if (lat > 18) {
+          rgba[off] = 70; rgba[off + 1] = 87; rgba[off + 2] = 194; rgba[off + 3] = 255;
+        } else {
+          rgba[off] = 48; rgba[off + 1] = 113; rgba[off + 2] = 251; rgba[off + 3] = 255;
+        }
+      } else if (darkNavy.has(cIdx)) {
+        rgba[off] = 30; rgba[off + 1] = 43; rgba[off + 2] = 112; rgba[off + 3] = 255;
+      } else if (medIndigo.has(cIdx)) {
+        rgba[off] = 70; rgba[off + 1] = 87; rgba[off + 2] = 194; rgba[off + 3] = 255;
+      } else if (brightBlue.has(cIdx)) {
+        rgba[off] = 48; rgba[off + 1] = 113; rgba[off + 2] = 251; rgba[off + 3] = 255;
+      } else {
+        rgba[off] = 255; rgba[off + 1] = 255; rgba[off + 2] = 255; rgba[off + 3] = 255;
+      }
+    }
+  }
+
+  const extracted = extractPolitiesFromMap({ rgba, width: srcW, height: srcH }, align, extractMask, {
+    oceanColor: [47, 159, 183],
+    colorTolerance: 18,
+    separateBorderedPolities: true,
+    keepWhiteSeparate: true,
+    snapNaturalBorders: true
+  });
+  const bluePolities = extracted.polities.filter((p) => !/^#[ef][0-9a-f][ef][0-9a-f][ef][0-9a-f]$/i.test(p.color));
+  assert.equal(bluePolities.length, 3, `Expected exactly 3 distinct blue-shade polities, got ${bluePolities.length}: ${bluePolities.map((p) => `${p.color}(${p.name})`).join(', ')}`);
+  const navyPolity = bluePolities.find((p) => p.territories?.includes('Canada'));
+  assert.ok(navyPolity && navyPolity.territories.includes('Greenland') && navyPolity.territories.includes('Colombia'),
+    'Dark navy polity should unify Canada, USA, Greenland, and Colombia without shattering');
+}
+
+console.log('PASS Terra Altera projection detection, TPS warp, auto-distort, Wakhan Corridor preservation, multi-shade clustering, polity extraction, border separation, polar cutoffs, Natural Earth border tools, smoothing toggle, HTML artifact export, pixel-by-pixel editing, watertight vectorization and 3D globe geometry');
