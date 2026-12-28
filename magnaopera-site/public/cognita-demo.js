@@ -15,8 +15,11 @@
     life: { lo: 35, hi: 85, show: v => `${v.toFixed(1)} years`, end: v => `${v} years` },
     gdppc: { lo: 100, hi: 1e5, log: true, show: v => `$${compact.format(v)} per person`, end: v => `$${compact.format(v)}` },
     gdp: { lo: 1e8, hi: 3e13, log: true, show: v => `$${compact.format(v)}`, end: v => `$${compact.format(v)}` },
-    pop: { lo: 1e5, hi: 1.5e9, log: true, show: v => `${compact.format(v)} people`, end: v => compact.format(v) },
+    // Countries differ in size far more than any one of them grows, so coloring by
+    // headcount hides the change. This colors by growth since the first year instead.
+    pop: { title: 'Population growth', growth: true, lo: 1, hi: 8, log: true, show: v => `${compact.format(v)} people`, loText: 'Same as 1960 or less', hiText: '8 times 1960 or more' },
   };
+  const titleOf = m => SCALE[m.key].title || m.title;
   const start = async () => {
     const load = async url => { const r = await fetch(url); if (!r.ok) throw new Error(url); return r.json(); };
     const [world, bank] = await Promise.all([load('/data/countries.json'), load('/data/world-bank.json')]);
@@ -24,10 +27,17 @@
     let view = root.querySelector('[data-view][aria-pressed=true]').dataset.view, measure = bank.measures.find(m => m.key === root.dataset.measure) || bank.measures[0], year = measure.last, picked = null, hovered = null;
     let rotate = [-15, -20], size = 1, W = 0, H = 0, projection, queued = false, timer = 0;
 
-    for (const m of bank.measures) $('measure').add(new Option(m.title, m.key));
+    for (const m of bank.measures) $('measure').add(new Option(titleOf(m), m.key));
     if ($('country')) for (const f of [...land].sort((a, b) => a.properties.name.localeCompare(b.properties.name))) $('country').add(new Option(f.properties.name, f.id));
     $('measure').value = measure.key;
     const valueOf = id => measure.values[id]?.[year - bank.first] ?? null;
+    // What the color stands for: the value itself, or how many times the first year's it is.
+    const levelOf = id => {
+      const v = valueOf(id);
+      if (v === null || !SCALE[measure.key].growth) return v;
+      const base = measure.values[id][0];
+      return base ? v / base : null;
+    };
     const colorOf = v => {
       const s = SCALE[measure.key], g = s.log ? Math.log : Number;
       return ramp((g(v) - g(s.lo)) / (g(s.hi) - g(s.lo)));
@@ -50,7 +60,7 @@
       ctx.beginPath(); path({ type: 'Sphere' }); ctx.fillStyle = get('--mo-surface-subtle'); ctx.fill();
       ctx.lineJoin = 'round';
       for (const f of land) {
-        const v = valueOf(f.id);
+        const v = levelOf(f.id);
         ctx.beginPath(); path(f);
         ctx.fillStyle = v === null ? none : colorOf(v); ctx.fill();
         ctx.lineWidth = .7; ctx.strokeStyle = line; ctx.stroke();
@@ -62,16 +72,20 @@
       }
     };
     const redraw = () => { if (!queued) { queued = true; requestAnimationFrame(draw); } };
+    const grown = id => {
+      const times = SCALE[measure.key].growth && year > bank.first && levelOf(id);
+      return times ? `, ${times.toFixed(1)} times ${bank.first}` : '';
+    };
     const read = () => {
       const id = hovered || picked, f = id && land.find(x => x.id === id), v = id && valueOf(id);
-      $('reading').textContent = !f ? `${measure.title}, ${year}. Choose a country to see its number.`
-        : `${f.properties.name}, ${year}: ${v === null ? 'no data' : SCALE[measure.key].show(v)}`;
+      $('reading').textContent = !f ? `${titleOf(measure)}, ${year}. Choose a country to see its number.`
+        : `${f.properties.name}, ${year}: ${v === null ? 'no data' : SCALE[measure.key].show(v) + grown(id)}`;
     };
     const sync = () => {
       const s = SCALE[measure.key];
       $('year').min = bank.first; $('year').max = measure.last; $('year').value = year;
       $('year-out').textContent = year;
-      $('lo').textContent = `${s.end(s.lo)} or less`; $('hi').textContent = `${s.end(s.hi)} or more`;
+      $('lo').textContent = s.loText || `${s.end(s.lo)} or less`; $('hi').textContent = s.hiText || `${s.end(s.hi)} or more`;
       read(); redraw();
     };
     const stop = () => { clearInterval(timer); timer = 0; $('play').textContent = 'Play'; };
@@ -102,8 +116,11 @@
       hover: xy => { const id = xy && find(xy); if (id !== hovered) { hovered = id; read(); redraw(); } },
     });
     $('measure').addEventListener('change', event => {
+      // Measures end in different years. Someone at the latest year stays at the latest,
+      // so Play starts over instead of stopping one year later.
+      const latest = year >= measure.last;
       measure = bank.measures.find(m => m.key === event.target.value);
-      year = Math.min(year, measure.last); sync();
+      year = latest ? measure.last : Math.min(year, measure.last); sync();
     });
     $('country')?.addEventListener('change', event => {
       const f = land.find(x => x.id === event.target.value);
