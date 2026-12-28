@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- Written by build.mjs. Edit pages/ instead. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -37,8 +38,8 @@
 <header class="top band">
   <a class="brand" href="/"><svg viewBox="0 0 512 512" width="40" height="40" aria-hidden="true"><use href="#mark"/></svg>Magna Opera</a>
   <nav aria-label="Main">
-    <a href="/terra-cognita" aria-current="page">Terra Cognita</a>
-    <a href="/terra-altera">Terra Altera</a>
+    <a href="/projects" aria-current="true">Projects</a>
+    <a href="/blog">Blog</a>
     <a href="/about">About</a>
     <button id="theme" type="button" hidden>
       <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/></svg>
@@ -49,6 +50,7 @@
 
 <main id="main">
 <section class="page-head band">
+<p class="crumbs"><a href="/projects">Projects</a></p>
     <h1><svg class="icon" viewBox="0 0 64 64" width="56" height="56" aria-hidden="true">
   <rect class="bg" width="64" height="64" rx="13"/>
   <circle class="globe" cx="30" cy="29" r="19" stroke-width="4"/>
@@ -100,19 +102,32 @@
         <li>Play a series through the years.</li>
         <li>Compare two measures side by side.</li>
         <li>Export an image, an animation or an interactive map that works offline.</li>
+        <li>Share a short link. Copying one saves that map on our server, and anyone with the link can open it.</li>
+        <li>Ask an AI assistant to make a map for you with the <a href="/terra-cognita/mcp">Terra Cognita MCP</a>.</li>
       </ul>
+    </div>
+  </section>
+
+  <section class="about latest band" aria-labelledby="posts-h">
+    <h2 id="posts-h">Posts</h2>
+    <div>
+<ul class="posts">
+  <li><h3><a href="/terra-cognita/mcp">How to use Terra Cognita MCP</a></h3><p>Connect your AI assistant, ask for a map, and check the result.</p><p class="meta"><time datetime="2026-12-28">December 28, 2026</time></p></li>
+  <li><h3><a href="/terra-cognita/how-it-works">How Terra Cognita works</a></h3><p>Make your first map, step by step, and learn what happens to your data.</p><p class="meta"><time datetime="2026-12-28">December 28, 2026</time></p></li>
+</ul>
+      <p class="actions"><a class="button quiet" href="/terra-cognita/changelog">See the change log</a> <a class="text" href="https://terracognita.magnaopera.cc/support">Read the user guide</a></p>
     </div>
   </section>
 </main>
 
 <footer class="band">
-  <h2>Find me elsewhere</h2>
+  <h2>Great Works is my MO.</h2>
   <ul>
-    <li><a href="https://www.linkedin.com/in/calvin-carpenter-19b660231/" rel="me">LinkedIn</a></li>
     <li><a href="https://github.com/magnaoperacc" rel="me">GitHub</a></li>
     <li><a href="https://x.com/magnaoperacc" rel="me">X</a></li>
+    <li><a href="https://www.linkedin.com/in/calvin-carpenter-19b660231/" rel="me">LinkedIn</a></li>
   </ul>
-  <p>Magna Opera, by Calvin Carpenter</p>
+  <p>Magna Opera, by Calvin Carpenter. <a href="/changelog">Site change log</a></p>
 </footer>
 <script src="/theme.js"></script>
 <script src="/vendor/d3-array.min.js"></script>

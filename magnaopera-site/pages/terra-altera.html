@@ -1,0 +1,73 @@
+<!--
+title: Terra Altera, by Magna Opera
+description: Turn a picture of an alternate history map into a world you can spin. Try a live demo.
+image: terra-altera
+scripts: globe-input.js altera-demo.js
+-->
+<section class="page-head band">
+{{crumbs}}
+    <h1><svg class="icon" viewBox="0 0 64 64" width="56" height="56" aria-hidden="true">
+  <rect class="bg" width="64" height="64" rx="13"/>
+  <circle class="globe" cx="30" cy="29" r="19" stroke-width="4"/>
+  <path class="globe" d="M11 29h38M30 10c7 6 10 12 10 19S37 42 30 48M30 10c-7 6-10 12-10 19s3 13 10 19" stroke-width="2.5" stroke-linecap="round"/>
+  <g transform="translate(33 28.5) rotate(-40)">
+    <path class="nib" d="M0 0C2 7 9.5 11 9.5 18L6 26.5H-6L-9.5 18C-9.5 11-2 7 0 0ZM-6 27.5H6V34H-6Z" stroke-width="2" stroke-linejoin="round"/>
+    <circle class="hole" cy="16.5" r="2.75"/>
+  </g>
+  <circle class="point" cx="48.25" cy="14.75" r="3.25"/>
+  <circle class="point" cx="11.75" cy="43.25" r="3.25"/>
+</svg>Terra Altera</h1>
+    <p class="big">Turn a picture of an alternate history map into a world you can spin.</p>
+    <p class="actions">
+      <a class="button" href="https://terraaltera.magnaopera.cc/">Open Terra Altera</a>
+      <a class="text" href="https://github.com/magnaoperacc/terra-altera">Source on GitHub</a>
+    </p>
+  </section>
+
+  <section class="demo-band band" aria-labelledby="demo-h">
+    <h2 id="demo-h">Try it here</h2>
+    <p>Start with the original picture, then see it as a flat map and a globe. Choose a territory and give it a new color.</p>
+    <div class="demo" data-demo="altera">
+      <div class="controls">
+        <label>Map <select data-part="world"></select></label>
+        <div class="seg" role="group" aria-label="View">
+          <button type="button" data-view="picture" aria-pressed="false">Picture</button>
+          <button type="button" data-view="flat" aria-pressed="false">Flat map</button>
+          <button type="button" data-view="globe" aria-pressed="true">Globe</button>
+        </div>
+      </div>
+      <div class="stage"><canvas data-part="map" tabindex="0" role="img" aria-label="Interactive alternate history map. Use the arrow keys to turn the globe."></canvas><img data-part="picture" alt="" hidden><p class="status" data-part="status" role="status">Loading the map</p></div>
+      <div class="territories" data-part="territories" role="group" aria-label="Territories"></div>
+      <div class="readout">
+        <p data-part="reading" aria-live="polite"></p>
+        <label class="recolor">Color <input type="color" data-part="color"></label>
+        <button type="button" data-part="reset">Reset colors</button>
+      </div>
+    </div>
+    <p class="credit">Terra Altera detected the projections and separated these territories itself. The names come from the first map’s legend and the second map’s novel. Source maps: The Years of Rice and Salt by Hibernian and Lord of the World by Tpe.g5.stan, Wikimedia Commons, CC0.</p>
+    <noscript><p>The demo needs JavaScript. The app link above works the same way.</p></noscript>
+  </section>
+
+  <section class="about band" aria-labelledby="more-h">
+    <h2 id="more-h">What the full app does</h2>
+    <div>
+      <p class="big">Upload your own flat world map and get back borders you can edit.</p>
+      <ul class="plain">
+        <li>Works out which of 12 projections the picture was drawn in.</li>
+        <li>Lines it up with Earth’s real coastlines.</li>
+        <li>Separates the colors into territories, and lets you fix the borders by hand.</li>
+        <li>Lets you move whole provinces from one country to another.</li>
+        <li>Shows the result in 2D or 3D.</li>
+        <li>Shares a world with a short link. Copying one saves that map on our server, and anyone with the link can open it.</li>
+      </ul>
+      <p>It grew out of <a href="/terra-cognita">Terra Cognita</a>.</p>
+    </div>
+  </section>
+
+  <section class="about latest band" aria-labelledby="posts-h">
+    <h2 id="posts-h">Posts</h2>
+    <div>
+{{posts terra-altera 3}}
+      <p class="actions"><a class="button quiet" href="/terra-altera/changelog">See the change log</a> <a class="text" href="https://terraaltera.magnaopera.cc/support">Read the user guide</a></p>
+    </div>
+  </section>
