@@ -12,6 +12,7 @@ import {
   warpImageToEquirectangular
 } from '../src/altera/warp.js';
 import { detectMapProjection } from '../src/altera/detectProjection.js';
+import { autoDistortRegionBox, autoDistortToBorders } from '../src/altera/autoDistort.js';
 import {
   absorbPolity,
   assignNaturalEarthCountry,
@@ -558,4 +559,133 @@ function renderSyntheticMap({ projection, centralMeridian = 0, minLat = -90, max
   assert.ok(html.includes('data-altera-artifact="1"'));
 }
 
-console.log('PASS Terra Altera projection detection, TPS warp, polity extraction, border separation, polar cutoffs, Natural Earth border tools, smoothing toggle, HTML artifact export, pixel-by-pixel editing, watertight vectorization and 3D globe geometry');
+// 13. Regression test: Afghanistan Wakhan Corridor stays a single part in 2880×1440 mask & never clips during border snapping.
+{
+  const hiMask = buildEarthLandMask(countries, 2880, 1440);
+  const afgIdx = hiMask.names.indexOf('Afghanistan');
+  const rusIdx = hiMask.names.indexOf('Russia');
+  assert.ok(afgIdx >= 0 && rusIdx >= 0);
+
+  const afgParts = new Set();
+  const rusParts = new Set();
+  for (let i = 0; i < hiMask.countryIndex.length; i++) {
+    if (hiMask.countryIndex[i] === afgIdx) afgParts.add(hiMask.partIndex[i]);
+    if (hiMask.countryIndex[i] === rusIdx) rusParts.add(hiMask.partIndex[i]);
+  }
+  assert.equal(afgParts.size, 1, `Afghanistan (including Wakhan Corridor) must be 1 polygon part at 2880×1440, got ${afgParts.size}`);
+  assert.ok(rusParts.size > 1, 'Russia mainland and exclaves/islands must remain separate polygon parts');
+
+  // Synthesize an equirectangular map where Afghanistan is white, neighbors are purple/red,
+  // and the narrow Wakhan Corridor (>71.7°E) is intentionally overpainted by purple border bleed.
+  const srcW = 720, srcH = 360;
+  const rgba = new Uint8ClampedArray(srcW * srcH * 4);
+  const align = { projection: 'equirectangular', centralMeridian: 0, minLat: -90, maxLat: 90, crop: { x: 0, y: 0, w: 1, h: 1 }, rotationDeg: 0, pins: [], regionWarps: [] };
+  for (let y = 0; y < srcH; y++) {
+    const lat = 90 - ((y + 0.5) / srcH) * 180;
+    const my = Math.min(hiMask.height - 1, Math.floor(((90 - lat) / 180) * hiMask.height));
+    for (let x = 0; x < srcW; x++) {
+      const lng = -180 + ((x + 0.5) / srcW) * 360;
+      const mx = Math.min(hiMask.width - 1, Math.floor(((lng + 180) / 360) * hiMask.width));
+      const cIdx = hiMask.countryIndex[my * hiMask.width + mx];
+      const off = (y * srcW + x) * 4;
+      if (cIdx < 0) {
+        rgba[off] = 180; rgba[off + 1] = 215; rgba[off + 2] = 240; rgba[off + 3] = 255;
+      } else if (cIdx === afgIdx && lng < 71.7) {
+        rgba[off] = 250; rgba[off + 1] = 250; rgba[off + 2] = 250; rgba[off + 3] = 255;
+      } else if (lat > 36.8) {
+        rgba[off] = 140; rgba[off + 1] = 10; rgba[off + 2] = 80; rgba[off + 3] = 255;
+      } else {
+        rgba[off] = 185; rgba[off + 1] = 15; rgba[off + 2] = 15; rgba[off + 3] = 255;
+      }
+    }
+  }
+  const extracted = extractPolitiesFromMap({ rgba, width: srcW, height: srcH }, align, hiMask, {
+    oceanColor: [180, 215, 240],
+    snapNaturalBorders: true,
+    cleanTextAndBorders: false
+  });
+  const afgPolity = extracted.polities.find((p) => p.territories?.includes('Afghanistan'));
+  assert.ok(afgPolity, 'Afghanistan polity should be extracted');
+  // Every cell of Afghanistan (including Wakhan Corridor east of 72.5°E) must belong to afgPolity!
+  let wakhanCells = 0;
+  let wakhanMatched = 0;
+  for (let y = 0; y < hiMask.height; y++) {
+    const rowOff = y * hiMask.width;
+    for (let x = 0; x < hiMask.width; x++) {
+      const i = rowOff + x;
+      if (hiMask.countryIndex[i] !== afgIdx) continue;
+      const lng = -180 + ((x + 0.5) / hiMask.width) * 360;
+      if (lng > 72.5) {
+        wakhanCells++;
+        if (extracted.labels[i] === afgPolity.id) wakhanMatched++;
+      }
+    }
+  }
+  assert.ok(wakhanCells > 20, `Expected >20 Wakhan Corridor cells at 2880×1440, got ${wakhanCells}`);
+  assert.equal(wakhanMatched, wakhanCells, `All ${wakhanCells} Wakhan Corridor cells must stay assigned to Afghanistan (got ${wakhanMatched})`);
+}
+
+// 14. Auto-distort to selected borders (global + Region Box) improves alignment on warped maps.
+{
+  const srcW = 720, srcH = 380;
+  const rgba = new Uint8ClampedArray(srcW * srcH * 4);
+  const trueProj = buildImageProjection({
+    projection: 'robinson',
+    centralMeridian: 0,
+    minLat: -60,
+    maxLat: 82,
+    crop: { x: 0.02, y: 0.03, w: 0.96, h: 0.94 },
+    rotationDeg: 0
+  });
+  for (let y = 0; y < srcH; y++) {
+    const v = (y + 0.5) / srcH;
+    for (let x = 0; x < srcW; x++) {
+      const u = (x + 0.5) / srcW;
+      const du = 0.020 * Math.sin(v * Math.PI * 2) + 0.014 * Math.cos(u * Math.PI * 2);
+      const dv = 0.016 * Math.sin(u * Math.PI * 2);
+      const ll = trueProj.imageUVToLngLat(u - du, v - dv);
+      const off = (y * srcW + x) * 4;
+      let isLand = false;
+      if (ll) {
+        const col = Math.max(0, Math.min(extractMask.width - 1, Math.floor(((ll[0] + 180) / 360) * extractMask.width)));
+        const row = Math.max(0, Math.min(extractMask.height - 1, Math.floor(((90 - ll[1]) / 180) * extractMask.height)));
+        isLand = extractMask.land[row * extractMask.width + col] === 1;
+      }
+      if (isLand) {
+        rgba[off] = 190; rgba[off + 1] = 120; rgba[off + 2] = 70; rgba[off + 3] = 255;
+      } else {
+        rgba[off] = 180; rgba[off + 1] = 215; rgba[off + 2] = 240; rgba[off + 3] = 255;
+      }
+    }
+  }
+  const warpedImg = { rgba, width: srcW, height: srcH };
+  const baseAlign = {
+    projection: 'winkel3',
+    centralMeridian: 0,
+    minLat: -60,
+    maxLat: 82,
+    crop: { x: 0.02, y: 0.03, w: 0.96, h: 0.94 },
+    rotationDeg: 0,
+    pins: [],
+    regionWarps: [],
+    warpStiffness: 0.0005
+  };
+
+  const globalRes = autoDistortToBorders(warpedImg, baseAlign, extractMask, { oceanColor: [180, 215, 240] });
+  assert.ok(globalRes.improved, 'Global auto-distort should improve alignment on a nonlinearly warped cross-projection map');
+  assert.ok(globalRes.afterScore > globalRes.beforeScore + 0.15, `Expected >15% fit gain, got ${globalRes.beforeScore.toFixed(3)} -> ${globalRes.afterScore.toFixed(3)}`);
+  assert.ok(globalRes.afterScore >= 0.88, `Expected >= 88% post-warp fit, got ${globalRes.afterScore.toFixed(3)}`);
+  assert.ok(globalRes.pins.length >= 6, `Expected at least 6 auto-distort TPS pins, got ${globalRes.pins.length}`);
+
+  const regAlign = {
+    ...baseAlign,
+    projection: 'robinson',
+    regionWarps: [{ id: 'reg-eu', label: 'Europe', bounds: { nx0: 0.42, ny0: 0.08, nx1: 0.64, ny1: 0.42 }, pins: [] }]
+  };
+  const regRes = autoDistortRegionBox(warpedImg, regAlign, extractMask, 'reg-eu', { oceanColor: [180, 215, 240] });
+  assert.ok(regRes.improved, 'Region Box auto-distort should improve local alignment');
+  assert.ok(regRes.afterScore > regRes.beforeScore + 0.08, `Expected >8% local fit gain, got ${regRes.beforeScore.toFixed(3)} -> ${regRes.afterScore.toFixed(3)}`);
+  assert.ok(regRes.pins.length >= 3, `Expected at least 3 region auto-distort pins, got ${regRes.pins.length}`);
+}
+
+console.log('PASS Terra Altera projection detection, TPS warp, auto-distort, Wakhan Corridor preservation, polity extraction, border separation, polar cutoffs, Natural Earth border tools, smoothing toggle, HTML artifact export, pixel-by-pixel editing, watertight vectorization and 3D globe geometry');

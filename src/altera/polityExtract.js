@@ -899,6 +899,9 @@ function getCountryBorderRim(earthMask) {
 const maskCountryPartsCache = new WeakMap();
 
 function getCountryParts(earthMask) {
+  if (earthMask?.partIndex && earthMask.numParts > 0) {
+    return { partIndex: earthMask.partIndex, numParts: earthMask.numParts };
+  }
   const cached = maskCountryPartsCache.get(earthMask);
   if (cached) return cached;
 
@@ -930,8 +933,18 @@ function getCountryParts(earthMask) {
       };
       visit(y * W + xl);
       visit(y * W + xr);
-      if (y > 0) visit(cur - W);
-      if (y + 1 < H) visit(cur + W);
+      if (y > 0) {
+        const up = (y - 1) * W;
+        visit(up + x);
+        visit(up + xl);
+        visit(up + xr);
+      }
+      if (y + 1 < H) {
+        const dn = (y + 1) * W;
+        visit(dn + x);
+        visit(dn + xl);
+        visit(dn + xr);
+      }
     }
   }
 

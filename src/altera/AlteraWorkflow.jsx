@@ -416,6 +416,7 @@ export function AlteraWorkflow({
             onChangeAlignment={setAlignment}
             detection={detection}
             coastlines={coastlines}
+            earthMask={extractMask || detectMask}
             onBack={() => setStep('upload')}
             onProceed={() => runPolityDetection(extractOptions)}
           />
