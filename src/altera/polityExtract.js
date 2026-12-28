@@ -1367,7 +1367,7 @@ export function extractPolitiesFromMap(image, alignment, earthMask, options = {}
   const { rgba, width: srcW, height: srcH } = image;
   const colorTolerance = Math.max(6, Math.min(48, Number(options.colorTolerance ?? 18) || 18));
   const minAreaPct = Math.max(0.005, Math.min(3, Number(options.minAreaPct ?? 0.02) || 0.02));
-  const maxPolities = Math.max(2, Math.min(240, Number(options.maxPolities ?? 140) || 140));
+  const maxPolities = Math.max(2, Math.min(280, Number(options.maxPolities ?? 240) || 240));
   const splitDisconnected = !!options.splitDisconnected;
   const keepWhiteSeparate = options.keepWhiteSeparate !== false;
   const separateBorderedPolities = options.separateBorderedPolities !== false;
@@ -1495,6 +1495,15 @@ export function extractPolitiesFromMap(image, alignment, earthMask, options = {}
   const tolSq = colorTolerance * colorTolerance;
   const minEarthCells = Math.max(4, Math.round((totalLandCells * minAreaPct) / 100));
   const minWhiteCells = Math.max(minEarthCells, Math.round((totalLandCells * Math.max(minAreaPct * 0.6, 0.012)) / 100));
+  const minCountrySeedCells = Math.max(4, Math.round(totalLandCells * 0.000008));
+  const nRefCountries = earthMask.names?.length || 0;
+  const countryTotalCells = new Int32Array(nRefCountries);
+  if (nRefCountries > 0) {
+    for (let i = 0; i < earthTotal; i++) {
+      const c = countryIndex[i];
+      if (c >= 0 && c < nRefCountries) countryTotalCells[c]++;
+    }
+  }
 
   // Build same-color drawn-border groups (connected components of regions that
   // share a TRUE drawn land border on the SAME Earth landmass AND have nearly
@@ -1620,19 +1629,22 @@ export function extractPolitiesFromMap(image, alignment, earthMask, options = {}
       }
       if (archipelagoMatch) {
         archipelagoMatch.earthCells += reg.earthCells;
+        archipelagoMatch.domCountryCells = (archipelagoMatch.domCountryCells || 0) + Math.round(reg.earthCells * reg.domShare);
         archipelagoMatch.maxInteriorFrac = Math.max(archipelagoMatch.maxInteriorFrac, reg.interiorFrac ?? 0);
         archipelagoMatch.members.push(reg.id);
         archipelagoMatch.landComps.add(reg.domLandComp);
         continue;
       }
       const floor = reg.isNeutralWhite ? minWhiteCells : minEarthCells;
-      if (reg.earthCells < floor) continue;
+      const isCountrySeed = reg.domCountry >= 0 && reg.domShare >= 0.55 && reg.earthCells >= minCountrySeedCells;
+      if (reg.earthCells < floor && !isCountrySeed) continue;
       clusters.push({
         r: reg.r, g: reg.g, b: reg.b, lab: reg.lab,
         earthCells: reg.earthCells, isNeutralWhite: reg.isNeutralWhite,
         maxInteriorFrac: reg.interiorFrac ?? 1,
         keepSeparateByBorder, borderGroup,
         domCountry: reg.domCountry,
+        domCountryCells: reg.domCountry >= 0 ? Math.round(reg.earthCells * reg.domShare) : 0,
         landComps: new Set(reg.domLandComp > 0 ? [reg.domLandComp] : []),
         members: [reg.id]
       });
@@ -1752,8 +1764,16 @@ export function extractPolitiesFromMap(image, alignment, earthMask, options = {}
     clusters.push(...merged);
   }
 
+  const isRealCountryCluster = (c) => {
+    if (c.domCountry < 0 || c.domCountry >= nRefCountries) return false;
+    const refTot = countryTotalCells[c.domCountry];
+    if (refTot <= 0 || c.earthCells < minCountrySeedCells) return false;
+    const domCells = c.domCountryCells || 0;
+    return domCells >= c.earthCells * 0.55 && domCells >= refTot * 0.40;
+  };
+
   clusters.sort((a, b) => b.earthCells - a.earthCells);
-  let kept = clusters.filter((c) => c.earthCells >= minEarthCells).slice(0, maxPolities);
+  let kept = clusters.filter((c) => c.earthCells >= minEarthCells || isRealCountryCluster(c)).slice(0, maxPolities);
   if (!kept.length && clusters.length) kept = [clusters[0]];
 
   for (let k = 0; k < kept.length; k++) {
