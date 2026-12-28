@@ -792,6 +792,57 @@ function buildLocalSplitDomains(
 }
 
 /**
+ * Work out which of `doc.exactProvinces` still belong wholly to one polity.
+ * Those are drawn from their real admin-1 outlines; the rest (repainted since)
+ * fall back to grid tracing. Their cells are blanked from the returned country
+ * index so the remainder of each country is partitioned without them.
+ */
+function resolveExactProvinces(doc, provinceRegions, mask) {
+  const wanted = new Set(doc.exactProvinces || []);
+  if (!wanted.size || !provinceRegions?.length) return null;
+  const cells = buildEarthLandMask(provinceRegions, doc.width, doc.height).countryIndex;
+  const entries = new Map();
+  provinceRegions.forEach((region, id) => {
+    if (wanted.has(region.key)) entries.set(id, { pid: 0, mixed: false, countries: new Map() });
+  });
+  for (let i = 0; i < cells.length; i++) {
+    const entry = entries.get(cells[i]);
+    if (!entry) continue;
+    const pid = doc.labels[i];
+    if (!entry.pid) entry.pid = pid;
+    if (pid <= 0 || pid !== entry.pid) entry.mixed = true;
+    const c = mask.countryIndex[i];
+    if (c >= 0) entry.countries.set(c, (entry.countries.get(c) || 0) + 1);
+  }
+
+  const byCountry = new Map();
+  for (const [id, entry] of entries) {
+    if (entry.mixed || !entry.pid || !entry.countries.size) { entries.delete(id); continue; }
+    const cIdx = [...entry.countries].sort((a, b) => b[1] - a[1])[0][0];
+    if (!byCountry.has(cIdx)) byCountry.set(cIdx, []);
+    byCountry.get(cIdx).push({ pid: entry.pid, polys: geometryToMultiPolygon(provinceRegions[id].feature.geometry) });
+  }
+  if (!entries.size) return null;
+  const countryIndex = new Int16Array(mask.countryIndex);
+  for (let i = 0; i < cells.length; i++) if (entries.has(cells[i])) countryIndex[i] = -1;
+  return { byCountry, countryIndex };
+}
+
+/** `countryMP` without `cutPolys`, leaving polygons they cannot touch alone. */
+function subtractPolygons(countryMP, cutPolys) {
+  const cuts = cutPolys.map((poly) => ({ poly, bbox: polygonBbox(poly) }));
+  const out = [];
+  for (const poly of countryMP) {
+    const bbox = polygonBbox(poly);
+    const near = cuts.filter((c) => bboxesOverlap(bbox, c.bbox)).map((c) => c.poly);
+    if (!near.length) { out.push(poly); continue; }
+    const rest = safeClipOp(polygonClipping.difference, [poly], near);
+    if (rest) out.push(...sanitizeMultiPolygon(rest));
+  }
+  return out;
+}
+
+/**
  * Vectorize a `PolityDocument` against Terra Cognita's Natural Earth 10m
  * `baseCountries` so EVERY land-ocean coastline and matching natural border
  * comes verbatim from Natural Earth 10m, while custom/split inland borders are
@@ -807,7 +858,9 @@ function vectorizeWithNaturalEarth(doc, baseCountries, earthMask, options) {
   const countryPolities = Array.from({ length: nCountries }, () => new Map());
   const countryLandCells = new Int32Array(nCountries);
   const countryUnassigned = new Int32Array(nCountries);
-  const { countryIndex, land } = mask;
+  const exact = resolveExactProvinces(doc, options.provinceRegions, mask);
+  const { land } = mask;
+  const countryIndex = exact ? exact.countryIndex : mask.countryIndex;
   const total = W * H;
 
   for (let i = 0; i < total; i++) {
@@ -834,9 +887,29 @@ function vectorizeWithNaturalEarth(doc, baseCountries, earthMask, options) {
   const splitCountries = [];
 
   for (let cIdx = 0; cIdx < nCountries; cIdx++) {
-    const cMP = geometryToMultiPolygon(baseCountries[cIdx].feature?.geometry);
+    let cMP = geometryToMultiPolygon(baseCountries[cIdx].feature?.geometry);
     if (!cMP.length) continue;
     const cmap = countryPolities[cIdx];
+
+    const moved = exact?.byCountry.get(cIdx);
+    if (moved) {
+      for (const { pid, polys } of moved) {
+        for (const poly of polys) polityPieces.get(pid)?.push({ poly, countryIdx: -1 });
+      }
+      cMP = subtractPolygons(cMP, moved.flatMap((m) => m.polys));
+      if (!countryLandCells[cIdx]) {
+        // Every cell moved: what is left are provinces too small for the grid,
+        // which follow whichever polity surrounds them.
+        for (const poly of cMP) {
+          const [lng, lat] = poly[0][0];
+          const col = Math.max(0, Math.min(W - 1, Math.floor(((lng + 180) / 360) * W)));
+          const row = Math.max(0, Math.min(H - 1, Math.floor(((90 - lat) / 180) * H)));
+          polityPieces.get(extLabels[row * W + col])?.push({ poly, countryIdx: cIdx });
+        }
+        continue;
+      }
+      if (!cMP.length) continue;
+    }
 
     if (cmap.size === 0) {
       // If this country HAS real land cells on the grid and ALL of them were
@@ -1040,6 +1113,8 @@ export function resolveSmoothingParams(options = {}, H = 1440) {
 /**
  * Vectorize a `PolityDocument` into Terra Cognita-compatible `regions`:
  *   [{ key, name, iso, admin, alteraId, alteraColor, areaKm2, notes, feature }]
+ *
+ * Pass `options.provinceRegions` too when the doc lists `exactProvinces`.
  *
  * Pass `options.baseCountries` (and optional `options.earthMask`) to anchor all
  * coastlines and matching natural borders verbatim to Natural Earth 10m!

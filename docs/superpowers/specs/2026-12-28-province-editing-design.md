@@ -14,7 +14,7 @@ polities, and make the Edit polities stage look finished.
 - A province split by an imported border moves whole.
 - Province borders can stay visible while other tools are active.
 - Map fills the frame at device resolution with vector coastlines, clean
-  borders, a clear selection outline, and polity names. Raw cells appear only
+  borders (drawn in Miller, so it fills the frame), a clear selection outline, and polity names. Raw cells appear only
   at painting zoom. The pointer always maps to the cell under it.
 - Side panel: selected polity and list first; detection, polar fill, Natural
   Earth borders and smoothing folded below. Icon toolbar. `--cu-*` tokens,
@@ -23,7 +23,8 @@ polities, and make the Edit polities stage look finished.
 
 ## Non-goals
 - Provinces smaller than one 0.125° cell (about 500) cannot be moved alone.
-- No change to the saved-world format.
+- The saved world stays a label grid. It gains one optional list, the provinces
+  moved whole, so reopening keeps their real borders; old saves are unaffected.
 
 ## Approaches
 1. **Chosen: keep the label grid, draw real geometry over it.** Brush, lasso

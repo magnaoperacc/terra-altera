@@ -1863,7 +1863,8 @@ export function clonePolityDoc(doc) {
     labels: new Int16Array(doc.labels),
     polities: doc.polities.map((p) => ({ ...p, territories: [...(p.territories || [])] })),
     nextId: doc.nextId,
-    coverage: doc.coverage ? { ...doc.coverage } : undefined
+    coverage: doc.coverage ? { ...doc.coverage } : undefined,
+    exactProvinces: doc.exactProvinces
   };
 }
 

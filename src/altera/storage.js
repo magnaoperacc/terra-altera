@@ -139,6 +139,8 @@ export function serializeAlteraWorld(world) {
     width: world.doc.width,
     height: world.doc.height,
     nextId: world.doc.nextId,
+    // Provinces moved whole, so reopening keeps their real outlines.
+    ...(world.doc.exactProvinces?.length ? { exactProvinces: [...world.doc.exactProvinces] } : {}),
     polities: world.doc.polities.map((p) => ({
       id: p.id,
       key: p.key,
@@ -170,7 +172,8 @@ export function decodeAlteraWorldDoc(raw) {
     height: raw.height,
     labels,
     polities: raw.polities.map((p) => ({ ...p })),
-    nextId: raw.nextId || (Math.max(0, ...raw.polities.map((p) => p.id || 0)) + 1)
+    nextId: raw.nextId || (Math.max(0, ...raw.polities.map((p) => p.id || 0)) + 1),
+    ...(Array.isArray(raw.exactProvinces) ? { exactProvinces: [...raw.exactProvinces] } : {})
   };
   return {
     name: raw.name || 'Alternate Earth',
@@ -183,7 +186,7 @@ export function decodeAlteraWorldDoc(raw) {
 const deserializeCache = new WeakMap();
 
 /** Restore an editable PolityDocument + vectorized Terra Cognita regions from serialized state. */
-export function deserializeAlteraWorld(raw, baseCountries = null) {
+export function deserializeAlteraWorld(raw, baseCountries = null, provinceRegions = null) {
   if (!raw || !raw.width || !raw.height || !Array.isArray(raw.labelsRLE) || !Array.isArray(raw.polities)) {
     return null;
   }
@@ -195,7 +198,7 @@ export function deserializeAlteraWorld(raw, baseCountries = null) {
 
   const decoded = decodeAlteraWorldDoc(raw);
   if (!decoded) return null;
-  const regions = vectorizePolityDocument(decoded.doc, cacheKey ? { baseCountries: cacheKey } : {});
+  const regions = vectorizePolityDocument(decoded.doc, cacheKey ? { baseCountries: cacheKey, provinceRegions } : {});
   const result = { ...decoded, regions };
 
   if (!byCountries) {

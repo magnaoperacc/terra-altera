@@ -31,6 +31,7 @@ import { normalizeDataset } from './datasets.js';
 import { useFeatureFlags, refreshFeatureFlags } from './features.js';
 import { AlteraWorkflow } from './altera/AlteraWorkflow.jsx';
 import { mapImageFromPaste } from './altera/clipboard.js';
+import { loadProvinces } from './altera/provinces.js';
 import { decodeAlteraWorldDoc, deserializeAlteraWorld, serializeAlteraWorld } from './altera/storage.js';
 import { exportInteractiveHtmlArtifact } from './altera/htmlArtifact.js';
 import { regionsToGeoJSON } from './altera/vectorize.js';
@@ -288,17 +289,30 @@ export default function App() {
     return decodeAlteraWorldDoc(s.alteraWorld);
   }, [isLockedArtifact, alteraMode, s.alteraWorld]);
 
+  // A world with provinces moved whole needs their outlines before it can be
+  // rebuilt. If they cannot load, null-safe [] falls back to grid borders.
+  const needsProvinceOutlines = !!s.alteraWorld?.exactProvinces?.length;
+  const [provinceOutlines, setProvinceOutlines] = useState(null);
+  useEffect(() => {
+    if (!needsProvinceOutlines || provinceOutlines) return undefined;
+    let live = true;
+    loadProvinces()
+      .then(({ regions: loaded }) => { if (live) setProvinceOutlines(loaded); })
+      .catch(() => { if (live) setProvinceOutlines([]); });
+    return () => { live = false; };
+  }, [needsProvinceOutlines, provinceOutlines]);
+
   // Only vectorize saved worlds when actually entering the Studio (never while on Upload/Edit!).
   const activeAlteraWorld = useMemo(() => {
     if (artifactWorld) return artifactWorld;
     if (!s.alteraWorld || alteraMode || s.destination === 'explore') return null;
     const cached = alteraWorldCacheRef.current.get(s.alteraWorld);
     if (cached) return cached;
-    if (!baseCountries.length) return null;
-    const restored = deserializeAlteraWorld(s.alteraWorld, baseCountries);
+    if (!baseCountries.length || (needsProvinceOutlines && !provinceOutlines)) return null;
+    const restored = deserializeAlteraWorld(s.alteraWorld, baseCountries, provinceOutlines);
     if (restored) alteraWorldCacheRef.current.set(s.alteraWorld, restored);
     return restored;
-  }, [artifactWorld, s.alteraWorld, alteraMode, s.destination, baseCountries]);
+  }, [artifactWorld, s.alteraWorld, alteraMode, s.destination, baseCountries, needsProvinceOutlines, provinceOutlines]);
   const usingAlteraWorld = !!(activeAlteraWorld && s.showAlteraWorld !== false && s.destination !== 'explore');
   const regions = usingAlteraWorld ? activeAlteraWorld.regions : geoRegions;
 
