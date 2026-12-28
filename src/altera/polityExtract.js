@@ -497,6 +497,7 @@ function segmentSourceRegions(rgba, srcW, srcH, srcOcean, srcBarrier, colorToler
     const r = regions[i];
     const intC = interiorCounts[r.id];
     const interiorFrac = intC / Math.max(1, r.count);
+    r.interiorFrac = interiorFrac;
     // Preserve thin pure-white land corridors (1-2px wide strips like Afghanistan's
     // Wakhan Corridor or narrow white panhandles) while strictly rejecting 1px dark
     // border/coastline anti-aliasing halos (interiorFrac === 0).
@@ -548,11 +549,13 @@ function segmentSourceRegions(rgba, srcW, srcH, srcOcean, srcBarrier, colorToler
   }
 
   // Record pairs of atomic regions that share a TRUE interior land border (not
-  // just narrow-strait coastlines pinching together next to ocean). This keeps
-  // land-bordered neutral white countries (e.g. Sweden vs Norway, Nejd vs Hejaz)
-  // distinct while letting archipelago islands (Baffin/Victoria + Canada,
-  // Svalbard + Norway, Chiloé/Tierra del Fuego + Chile) unify automatically.
-  const nearOcean = dilateBinary(srcOcean, srcW, srcH, 2);
+  // just narrow-strait coastlines or thin coastal isthmuses pinching together
+  // next to ocean). Scaling `nearOceanR` and `minBorderPx` with image resolution
+  // keeps real land-bordered countries (e.g. Sweden vs Norway, Nejd vs Hejaz)
+  // distinct while letting archipelago islands and coastal peninsulas (Baffin,
+  // Victoria, Banks, Vancouver, Nova Scotia + Canada; Svalbard + Norway) unify!
+  const nearOceanR = Math.max(2, Math.min(7, Math.round(srcW / 360)));
+  const nearOcean = dilateBinary(srcOcean, srcW, srcH, nearOceanR);
   const landBorderCounts = new Map();
   for (let y = 0; y < srcH - 1; y++) {
     const rowOff = y * srcW;
@@ -573,9 +576,10 @@ function segmentSourceRegions(rgba, srcW, srcH, srcOcean, srcBarrier, colorToler
       }
     }
   }
+  const minBorderPx = Math.max(3, Math.round(srcW / 180));
   const landBorderPairs = new Set();
   for (const [k, cnt] of landBorderCounts.entries()) {
-    if (cnt >= 3) landBorderPairs.add(k);
+    if (cnt >= minBorderPx) landBorderPairs.add(k);
   }
 
   return { regionMap, regions, validRegion, landBorderPairs };
@@ -1493,7 +1497,31 @@ export function extractPolitiesFromMap(image, alignment, earthMask, options = {}
   const minWhiteCells = Math.max(minEarthCells, Math.round((totalLandCells * Math.max(minAreaPct * 0.6, 0.012)) / 100));
 
   // Build same-color drawn-border groups (connected components of regions that
-  // share a drawn land border AND have matching CIE Lab fill color).
+  // share a TRUE drawn land border on the SAME Earth landmass AND have nearly
+  // identical CIE Lab fill color).
+  // - Exclude pinched ocean-strait contacts across DIFFERENT Earth landmass
+  //   components (e.g. Mainland Canada vs Baffin/Victoria Island vs Greenland)
+  //   so archipelagos never falsely fragment a unified empire.
+  // - Keep borderColorTolSq tight (<= 12 Lab units) so two intentionally
+  //   different shades of the same hue (e.g. medium indigo vs bright royal blue)
+  //   are NEVER falsely linked as same-color bordered countries!
+  const sameLandmassBorderPairs = new Set();
+  for (const pairKey of landBorderPairs) {
+    const sep = pairKey.indexOf(':');
+    const aId = Number(pairKey.slice(0, sep));
+    const bId = Number(pairKey.slice(sep + 1));
+    const regA = earthRegionById.get(aId);
+    const regB = earthRegionById.get(bId);
+    if (!regA || !regB) continue;
+    // Only real polity-sized territories on the SAME Earth landmass can form a
+    // true drawn land border (ignores pinched ocean straits & tiny halo slivers).
+    if (regA.earthCells < minEarthCells || regB.earthCells < minEarthCells) continue;
+    if (regA.domLandComp > 0 && regB.domLandComp > 0 && regA.domLandComp !== regB.domLandComp) {
+      continue;
+    }
+    sameLandmassBorderPairs.add(pairKey);
+  }
+
   const sameColorBorderParent = new Map();
   const findGroup = (id) => {
     let p = sameColorBorderParent.get(id);
@@ -1507,8 +1535,8 @@ export function extractPolitiesFromMap(image, alignment, earthMask, options = {}
   };
   const sameColorBorderGroupSize = new Map();
   if (separateBorderedPolities) {
-    const borderColorTolSq = Math.max(tolSq, 22 * 22);
-    for (const pairKey of landBorderPairs) {
+    const borderColorTolSq = Math.min(tolSq, 12 * 12);
+    for (const pairKey of sameLandmassBorderPairs) {
       const sep = pairKey.indexOf(':');
       const aId = Number(pairKey.slice(0, sep));
       const bId = Number(pairKey.slice(sep + 1));
@@ -1541,7 +1569,7 @@ export function extractPolitiesFromMap(image, alignment, earthMask, options = {}
     for (let i = 0; i < cluster.members.length; i++) {
       const m = cluster.members[i];
       const key = atomicId < m ? `${atomicId}:${m}` : `${m}:${atomicId}`;
-      if (landBorderPairs.has(key)) return true;
+      if (sameLandmassBorderPairs.has(key)) return true;
     }
     return false;
   };
@@ -1562,6 +1590,7 @@ export function extractPolitiesFromMap(image, alignment, earthMask, options = {}
       clusters.push({
         r: reg.r, g: reg.g, b: reg.b, lab: reg.lab,
         earthCells: reg.earthCells, isNeutralWhite: reg.isNeutralWhite,
+        maxInteriorFrac: reg.interiorFrac ?? 1,
         keepSeparateByBorder, borderGroup,
         domCountry: reg.domCountry,
         landComps: new Set(reg.domLandComp > 0 ? [reg.domLandComp] : []),
@@ -1591,6 +1620,7 @@ export function extractPolitiesFromMap(image, alignment, earthMask, options = {}
       }
       if (archipelagoMatch) {
         archipelagoMatch.earthCells += reg.earthCells;
+        archipelagoMatch.maxInteriorFrac = Math.max(archipelagoMatch.maxInteriorFrac, reg.interiorFrac ?? 0);
         archipelagoMatch.members.push(reg.id);
         archipelagoMatch.landComps.add(reg.domLandComp);
         continue;
@@ -1600,6 +1630,7 @@ export function extractPolitiesFromMap(image, alignment, earthMask, options = {}
       clusters.push({
         r: reg.r, g: reg.g, b: reg.b, lab: reg.lab,
         earthCells: reg.earthCells, isNeutralWhite: reg.isNeutralWhite,
+        maxInteriorFrac: reg.interiorFrac ?? 1,
         keepSeparateByBorder, borderGroup,
         domCountry: reg.domCountry,
         landComps: new Set(reg.domLandComp > 0 ? [reg.domLandComp] : []),
@@ -1625,6 +1656,7 @@ export function extractPolitiesFromMap(image, alignment, earthMask, options = {}
       bestCluster.g = (bestCluster.g * bestCluster.earthCells + reg.g * reg.earthCells) / nextCells;
       bestCluster.b = (bestCluster.b * bestCluster.earthCells + reg.b * reg.earthCells) / nextCells;
       bestCluster.earthCells = nextCells;
+      bestCluster.maxInteriorFrac = Math.max(bestCluster.maxInteriorFrac, reg.interiorFrac ?? 0);
       bestCluster.lab = rgbToLab(bestCluster.r, bestCluster.g, bestCluster.b);
       bestCluster.members.push(reg.id);
       if (reg.domLandComp > 0) bestCluster.landComps.add(reg.domLandComp);
@@ -1632,6 +1664,7 @@ export function extractPolitiesFromMap(image, alignment, earthMask, options = {}
       clusters.push({
         r: reg.r, g: reg.g, b: reg.b, lab: reg.lab,
         earthCells: reg.earthCells, isNeutralWhite: reg.isNeutralWhite,
+        maxInteriorFrac: reg.interiorFrac ?? 1,
         keepSeparateByBorder: false, borderGroup: -1,
         domCountry: reg.domCountry,
         landComps: new Set(reg.domLandComp > 0 ? [reg.domLandComp] : []),
@@ -1640,17 +1673,56 @@ export function extractPolitiesFromMap(image, alignment, earthMask, options = {}
     }
   }
 
-  // Merge small border-darkened chromatic island slivers (e.g. narrow Philippines
+  // Consolidate borderless chromatic clusters whose running means drifted within
+  // `colorTolerance` of a larger cluster (without crossing drawn land borders).
+  if (!splitDisconnected && clusters.length > 1) {
+    clusters.sort((a, b) => b.earthCells - a.earthCells);
+    const consolidated = [];
+    for (const c of clusters) {
+      if (!c.isNeutralWhite && !c.keepSeparateByBorder) {
+        let bestParent = null;
+        let bestD = Infinity;
+        for (const p of consolidated) {
+          if (p.isNeutralWhite || p.keepSeparateByBorder) continue;
+          if (separateBorderedPolities && clustersShareLandBorder(c, p)) continue;
+          const d = labDistSq(c.lab, p.lab);
+          if (d <= tolSq && d < bestD) { bestD = d; bestParent = p; }
+        }
+        if (bestParent) {
+          const nextCells = bestParent.earthCells + c.earthCells;
+          bestParent.r = (bestParent.r * bestParent.earthCells + c.r * c.earthCells) / nextCells;
+          bestParent.g = (bestParent.g * bestParent.earthCells + c.g * c.earthCells) / nextCells;
+          bestParent.b = (bestParent.b * bestParent.earthCells + c.b * c.earthCells) / nextCells;
+          bestParent.earthCells = nextCells;
+          bestParent.maxInteriorFrac = Math.max(bestParent.maxInteriorFrac ?? 0, c.maxInteriorFrac ?? 0);
+          bestParent.lab = rgbToLab(bestParent.r, bestParent.g, bestParent.b);
+          bestParent.members.push(...c.members);
+          for (const lc of c.landComps) bestParent.landComps.add(lc);
+          continue;
+        }
+      }
+      consolidated.push(c);
+    }
+    clusters.length = 0;
+    clusters.push(...consolidated);
+  }
+
+  // Merge tiny border-darkened chromatic island slivers (e.g. narrow Philippines
   // or Alaskan panhandle strips darkened slightly by 1px black outlines) into a
   // much larger parent empire with the same hue and brighter/purer chroma,
-  // never crossing drawn same-color land borders.
+  // never swallowing solid distinct-shade polities or crossing drawn land borders.
   if (!splitDisconnected && clusters.length > 1) {
     clusters.sort((a, b) => b.earthCells - a.earthCells);
     const merged = [];
-    const maxIslandCells = totalLandCells * 0.006;
-    const darkenedTolSq = Math.max(tolSq, 30 * 30);
+    const maxIslandCells = totalLandCells * 0.0018;
+    const darkenedTolSq = Math.min(24 * 24, Math.max(tolSq, 20 * 20));
     for (const c of clusters) {
-      if (!c.isNeutralWhite && !c.keepSeparateByBorder && c.earthCells < maxIslandCells) {
+      if (
+        !c.isNeutralWhite
+        && !c.keepSeparateByBorder
+        && c.earthCells < maxIslandCells
+        && (c.maxInteriorFrac ?? 1) < 0.68
+      ) {
         const cChroma = Math.hypot(c.lab[1], c.lab[2]);
         const cHue = Math.atan2(c.lab[2], c.lab[1]);
         let parent = null;
@@ -1692,7 +1764,7 @@ export function extractPolitiesFromMap(image, alignment, earthMask, options = {}
   // Assign any small unclustered chromatic island colony (e.g. Hong Kong, Gibraltar,
   // Okinawa, Malta) to its closest kept chromatic cluster without crossing drawn borders.
   if (!splitDisconnected) {
-    const assignTolSq = (colorTolerance * 1.55) ** 2;
+    const assignTolSq = Math.min(22 * 22, (colorTolerance * 1.25) ** 2);
     for (const reg of earthRegions) {
       if (atomicToPolity[reg.id] !== 0) continue;
       if (shouldKeepWhiteSeparate && reg.isNeutralWhite) continue;
