@@ -17,7 +17,7 @@ function polygonsOf(geometry) {
  * equirectangular grid of dimensions (width × height) covering
  * lng ∈ [-180, 180], lat ∈ [90, -90] (row 0 = north pole).
  */
-function rasterizePolygon(polygon, width, height, target, value) {
+function rasterizePolygon(polygon, width, height, target, value, partTarget = null, partValue = -1) {
   // Compute polygon bounding box in grid coordinates to avoid scanning empty rows.
   let minLat = 90, maxLat = -90, minLng = 180, maxLng = -180;
   const outer = polygon[0];
@@ -63,7 +63,9 @@ function rasterizePolygon(polygon, width, height, target, value) {
       const col0 = Math.max(0, Math.floor(((xs[k] + 180) / 360) * width));
       const col1 = Math.min(width - 1, Math.floor(((xs[k + 1] + 180) / 360) * width));
       for (let col = col0; col <= col1; col++) {
-        target[rowOffset + col] = value;
+        const idx = rowOffset + col;
+        target[idx] = value;
+        if (partTarget) partTarget[idx] = partValue;
       }
     }
   }
@@ -80,6 +82,8 @@ const maskCache = new Map();
  *     width, height,
  *     land: Uint8Array (0 = ocean, 1 = land),
  *     countryIndex: Int16Array (-1 = ocean, 0..N-1 = index in regions),
+ *     partIndex: Int32Array (-1 = ocean, 0..numParts-1 = unique Natural Earth polygon ID),
+ *     numParts: number,
  *     names: string[],
  *     coast: Uint8Array (1 = land cell adjacent to ocean)
  *   }
@@ -92,13 +96,16 @@ export function buildEarthLandMask(regions, width = 720, height = 360) {
   const land = new Uint8Array(total);
   const countryIndex = new Int16Array(total);
   countryIndex.fill(-1);
+  const partIndex = new Int32Array(total);
+  partIndex.fill(-1);
   const names = regions.map((r) => r.name || r.key);
+  let nextPartId = 0;
 
   for (let idx = 0; idx < regions.length; idx++) {
     const geom = regions[idx]?.feature?.geometry;
     const polys = polygonsOf(geom);
     for (let p = 0; p < polys.length; p++) {
-      rasterizePolygon(polys[p], width, height, countryIndex, idx);
+      rasterizePolygon(polys[p], width, height, countryIndex, idx, partIndex, nextPartId++);
     }
   }
 
@@ -122,7 +129,7 @@ export function buildEarthLandMask(regions, width = 720, height = 360) {
     }
   }
 
-  const result = { width, height, land, countryIndex, names, coast };
+  const result = { width, height, land, countryIndex, partIndex, numParts: nextPartId, names, coast };
   if (maskCache.size > 8) maskCache.clear();
   maskCache.set(cacheKey, result);
   return result;

@@ -11,6 +11,10 @@ import {
   createWarpMeshPins,
   warpImageToEquirectangular
 } from './warp.js';
+import {
+  autoDistortRegionBox,
+  autoDistortToBorders
+} from './autoDistort.js';
 import { SearchableSelect } from '../ui/common/SearchableSelect.jsx';
 
 // ---------------------------------------------------------------------------
@@ -378,6 +382,7 @@ export function AlignmentStage({
   onChangeAlignment,
   detection,
   coastlines,
+  earthMask = null,
   onBack,
   onProceed
 }) {
@@ -395,6 +400,8 @@ export function AlignmentStage({
   const [isDragging, setIsDragging] = useState(false);
   const [undoStack, setUndoStack] = useState([]);
   const [redoStack, setRedoStack] = useState([]);
+  const [autoDistortBusy, setAutoDistortBusy] = useState(false);
+  const [autoDistortStatus, setAutoDistortStatus] = useState('');
 
   const dragRef = useRef(null);
   const layoutRef = useRef(null);
@@ -1170,13 +1177,86 @@ export function AlignmentStage({
     commitAlignment({ ...alignment, pins });
     setActiveRegionId(null);
     setSelectedPinId(null);
+    setAutoDistortStatus('');
     setMode('distort');
   };
 
   const clearPins = () => {
     commitAlignment({ ...alignment, pins: [] });
     setSelectedPinId(null);
+    setAutoDistortStatus('');
   };
+
+  const handleAutoDistortGlobal = useCallback(() => {
+    if (!image || !earthMask || autoDistortBusy) return;
+    setAutoDistortBusy(true);
+    setAutoDistortStatus('Auto-distorting map to selected borders…');
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        try {
+          const res = autoDistortToBorders(image, alignment, earthMask, {
+            oceanColor: detection?.best?.oceanColor || null
+          });
+          if (res.improved && res.pins.length >= 3) {
+            commitAlignment({
+              ...alignment,
+              pins: res.pins,
+              warpStiffness: res.warpStiffness
+            });
+            setActiveRegionId(null);
+            setSelectedPinId(null);
+            setMode('distort');
+            setAutoDistortStatus(
+              `Auto-distorted to borders: ${Math.round(res.beforeScore * 100)}% → ${Math.round(res.afterScore * 100)}% fit (${res.pinCount} pins · ${res.elapsedMs} ms)`
+            );
+          } else {
+            setAutoDistortStatus(
+              `Already closely aligned (${Math.round(res.beforeScore * 100)}% fit) — no extra global warp needed.`
+            );
+          }
+        } catch (err) {
+          setAutoDistortStatus(`Auto-distort failed: ${err.message}`);
+        } finally {
+          setAutoDistortBusy(false);
+        }
+      }, 16);
+    });
+  }, [image, earthMask, autoDistortBusy, alignment, detection, commitAlignment]);
+
+  const handleAutoDistortRegion = useCallback((regionId) => {
+    if (!image || !earthMask || !regionId || autoDistortBusy) return;
+    const targetRegion = (alignment.regionWarps || []).find((r) => r.id === regionId);
+    if (!targetRegion) return;
+    setAutoDistortBusy(true);
+    setAutoDistortStatus(`Auto-distorting ${targetRegion.label}…`);
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        try {
+          const res = autoDistortRegionBox(image, alignment, earthMask, regionId, {
+            oceanColor: detection?.best?.oceanColor || null
+          });
+          if (res.improved && res.pins.length > 0) {
+            const nextWarps = (alignment.regionWarps || []).map((rw) => (
+              rw.id === regionId ? { ...rw, pins: res.pins } : rw
+            ));
+            commitAlignment({ ...alignment, regionWarps: nextWarps });
+            setSelectedPinId(null);
+            setAutoDistortStatus(
+              `Auto-distorted ${targetRegion.label}: ${Math.round(res.beforeScore * 100)}% → ${Math.round(res.afterScore * 100)}% fit (${res.pinCount} pins · ${res.elapsedMs} ms)`
+            );
+          } else {
+            setAutoDistortStatus(
+              `${targetRegion.label} is already closely aligned (${Math.round(res.beforeScore * 100)}% fit).`
+            );
+          }
+        } catch (err) {
+          setAutoDistortStatus(`Region auto-distort failed: ${err.message}`);
+        } finally {
+          setAutoDistortBusy(false);
+        }
+      }, 16);
+    });
+  }, [image, earthMask, autoDistortBusy, alignment, detection, commitAlignment]);
 
   const removeRegionWarp = (id) => {
     commitAlignment({ ...alignment, regionWarps: (alignment.regionWarps || []).filter((r) => r.id !== id) });
@@ -1258,8 +1338,20 @@ export function AlignmentStage({
           />
           {activeRegion && (
             <div className="altera-region-banner" role="status">
-              <span><strong>{activeRegion.label}</strong> · Drag gold pins to distort inside box only</span>
-              <button className="btn" onClick={exitRegionBox} title="Exit region box (Esc)">Exit box (Esc)</button>
+              <span><strong>{activeRegion.label}</strong> · Drag gold pins or auto-distort inside box only</span>
+              <div className="altera-btn-row">
+                {earthMask && (
+                  <button
+                    className="btn primary"
+                    disabled={autoDistortBusy}
+                    onClick={() => handleAutoDistortRegion(activeRegion.id)}
+                    title="Automatically warp coastlines inside this box to Earth's selected borders"
+                  >
+                    {autoDistortBusy ? 'Auto-distorting…' : 'Auto-distort box'}
+                  </button>
+                )}
+                <button className="btn" onClick={exitRegionBox} title="Exit region box (Esc)">Exit box (Esc)</button>
+              </div>
             </div>
           )}
         </div>
@@ -1394,14 +1486,37 @@ export function AlignmentStage({
         <div className="panel-section">
           <h3>Distortion &amp; region boxes</h3>
           <p className="dim small">
-            Use <strong>Region Box</strong> (key <code>2</code>) to select an area and warp only inside it, or drop global pins.
+            Auto-distort warps the imported map smoothly onto the selected projection&apos;s Earth borders. You can also fine-tune pins or use <strong>Region Box</strong> (key <code>2</code>).
           </p>
           <div className="altera-btn-row">
+            {earthMask && (
+              <button
+                className="btn primary"
+                disabled={autoDistortBusy}
+                onClick={activeRegion ? () => handleAutoDistortRegion(activeRegion.id) : handleAutoDistortGlobal}
+                title={
+                  activeRegion
+                    ? `Automatically warp coastlines inside ${activeRegion.label} to Earth's borders`
+                    : 'Automatically fit rubber-sheet pins to align the imported map onto the selected Earth borders'
+                }
+              >
+                {autoDistortBusy
+                  ? 'Auto-distorting…'
+                  : activeRegion
+                    ? `Auto-distort ${activeRegion.label}`
+                    : 'Auto-distort to borders'}
+              </button>
+            )}
             <button className="btn" onClick={() => setMode('region')}>＋ Draw region box</button>
             <button className="btn" onClick={dropWarpGrid}>Drop 5×3 mesh</button>
             {selectedPinId && <button className="btn" onClick={removeSelectedPin}>Delete pin</button>}
             {(alignment.pins || []).length > 0 && <button className="btn" onClick={clearPins}>Clear pins</button>}
           </div>
+          {autoDistortStatus && (
+            <div className="dim small" role="status" aria-live="polite" style={{ marginTop: 6 }}>
+              {autoDistortStatus}
+            </div>
+          )}
 
           {(alignment.regionWarps || []).length > 0 && (
             <div className="altera-region-list">
