@@ -755,4 +755,54 @@ function renderSyntheticMap({ projection, centralMeridian = 0, minLat = -90, max
     'Dark navy polity should unify Canada, USA, Greenland, and Colombia without shattering');
 }
 
-console.log('PASS Terra Altera projection detection, TPS warp, auto-distort, Wakhan Corridor preservation, multi-shade clustering, polity extraction, border separation, polar cutoffs, Natural Earth border tools, smoothing toggle, HTML artifact export, pixel-by-pixel editing, watertight vectorization and 3D globe geometry');
+// 16. Regression test: small & archipelago bordered countries (e.g. Denmark north of
+//     Imperial German Schleswig + Zealand + Funen, and Belgium) are preserved instead
+//     of being dropped below minAreaPct and swallowed by neighboring empires.
+{
+  const hiMask = buildEarthLandMask(countries, 2880, 1440);
+  const dnkIdx = hiMask.names.indexOf('Denmark');
+  const deuIdx = hiMask.names.indexOf('Germany');
+  const belIdx = hiMask.names.indexOf('Belgium');
+  const sweIdx = hiMask.names.indexOf('Sweden');
+  assert.ok(dnkIdx >= 0 && deuIdx >= 0 && belIdx >= 0 && sweIdx >= 0);
+
+  const srcW = 720, srcH = 360;
+  const rgba = new Uint8ClampedArray(srcW * srcH * 4);
+  const align = { projection: 'equirectangular', centralMeridian: 0, minLat: -90, maxLat: 90, crop: { x: 0, y: 0, w: 1, h: 1 }, rotationDeg: 0, pins: [], regionWarps: [] };
+  for (let y = 0; y < srcH; y++) {
+    const lat = 90 - ((y + 0.5) / srcH) * 180;
+    const my = Math.min(hiMask.height - 1, Math.floor(((90 - lat) / 180) * hiMask.height));
+    for (let x = 0; x < srcW; x++) {
+      const lng = -180 + ((x + 0.5) / srcW) * 360;
+      const mx = Math.min(hiMask.width - 1, Math.floor(((lng + 180) / 360) * hiMask.width));
+      const cIdx = hiMask.countryIndex[my * hiMask.width + mx];
+      const off = (y * srcW + x) * 4;
+      if (cIdx < 0) {
+        rgba[off] = 47; rgba[off + 1] = 159; rgba[off + 2] = 183; rgba[off + 3] = 255;
+      } else if (cIdx === deuIdx || (cIdx === dnkIdx && lat < 55.4 && lng < 10.0)) {
+        // Imperial Germany (gray) holding Northern Schleswig (southern ~25% of Jutland)
+        rgba[off] = 122; rgba[off + 1] = 122; rgba[off + 2] = 122; rgba[off + 3] = 255;
+      } else if (cIdx === dnkIdx || cIdx === belIdx || cIdx === sweIdx) {
+        rgba[off] = 255; rgba[off + 1] = 255; rgba[off + 2] = 255; rgba[off + 3] = 255;
+      } else {
+        rgba[off] = 220; rgba[off + 1] = 175; rgba[off + 2] = 110; rgba[off + 3] = 255;
+      }
+    }
+  }
+  const extracted = extractPolitiesFromMap({ rgba, width: srcW, height: srcH }, align, hiMask, {
+    oceanColor: [47, 159, 183],
+    minAreaPct: 0.02,
+    keepWhiteSeparate: true,
+    separateBorderedPolities: true,
+    snapNaturalBorders: true,
+    cleanTextAndBorders: false
+  });
+  const dnkPolity = extracted.polities.find((p) => p.name === 'Denmark' || p.territories?.[0] === 'Denmark');
+  const deuPolity = extracted.polities.find((p) => p.territories?.includes('Germany'));
+  const belPolity = extracted.polities.find((p) => p.name === 'Belgium' || p.territories?.[0] === 'Belgium');
+  assert.ok(dnkPolity, 'Denmark (Jutland north of Schleswig + islands) must be extracted as its own polity');
+  assert.ok(deuPolity && dnkPolity.id !== deuPolity.id, 'Denmark must NOT be swallowed by Germany');
+  assert.ok(belPolity && belPolity.id !== deuPolity.id, 'Belgium (< 0.02% global cells) must NOT be dropped and swallowed');
+}
+
+console.log('PASS Terra Altera projection detection, TPS warp, auto-distort, Wakhan Corridor preservation, multi-shade clustering, small/archipelago country preservation, polity extraction, border separation, polar cutoffs, Natural Earth border tools, smoothing toggle, HTML artifact export, pixel-by-pixel editing, watertight vectorization and 3D globe geometry');

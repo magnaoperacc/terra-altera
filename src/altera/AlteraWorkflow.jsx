@@ -23,7 +23,7 @@ import './altera.css';
 const DEFAULT_EXTRACT_OPTIONS = {
   colorTolerance: 18,
   minAreaPct: 0.02,
-  maxPolities: 140,
+  maxPolities: 240,
   cleanTextAndBorders: true,
   excludeOceanColor: true,
   keepWhiteSeparate: true,
