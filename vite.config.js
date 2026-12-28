@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { adminStore } from './server/admin/store.mjs';
 import { adminBackend } from './scripts/admin-dev-plugin.mjs';
+import { securityHeadersPlugin } from './scripts/security-headers.mjs';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { viteSingleFile } from 'vite-plugin-singlefile';
@@ -29,7 +30,7 @@ export default defineConfig(({ mode }) => {
       adminBackend(),
       viewerShellDevPlugin(),
       react(),
-      ...(singleFile ? [viteSingleFile({ removeViteModuleLoader: true })] : [])
+      ...(singleFile ? [viteSingleFile({ removeViteModuleLoader: true })] : [securityHeadersPlugin()])
     ],
     define: {
       __OFFLINE_BUILD__: JSON.stringify(singleFile)

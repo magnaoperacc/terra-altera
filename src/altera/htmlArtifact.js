@@ -89,12 +89,13 @@ export function injectArtifactIntoShell(shellHtml, bootScript, title) {
   let html = String(shellHtml || '');
   const safeTitle = escapeHtml(title || 'Terra Altera Interactive Map');
   if (/<title>[\s\S]*?<\/title>/i.test(html)) {
-    html = html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${safeTitle}</title>`);
+    // Function replacements: `$&` in a title is text, not a pattern.
+    html = html.replace(/<title>[\s\S]*?<\/title>/i, () => `<title>${safeTitle}</title>`);
   }
   if (html.includes('<head>')) {
-    html = html.replace('<head>', `<head>\n${bootScript}`);
+    html = html.replace('<head>', () => `<head>\n${bootScript}`);
   } else if (html.includes('</head>')) {
-    html = html.replace('</head>', `${bootScript}\n</head>`);
+    html = html.replace('</head>', () => `${bootScript}\n</head>`);
   } else {
     html = `${bootScript}\n${html}`;
   }

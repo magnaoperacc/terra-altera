@@ -16,9 +16,23 @@
   },
   // Maps behind share links. The first deployment creates the namespace.
   "kv_namespaces": [{ "binding": "MAPS" }],
-  // Saved maps per address per minute. Namespace ids are shared by the whole
-  // account: Terra Cognita uses 1001 and 1002.
-  "ratelimits": [{ "name": "SHARE_LIMIT", "namespace_id": "1003", "simple": { "limit": 20, "period": 60 } }],
+  // Counts what saving costs, so that nobody can run up a bill: worker/budget.js.
+  "durable_objects": { "bindings": [{ "name": "BUDGET", "class_name": "SaveBudget" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SaveBudget"] }],
+  // The most CPU time one request may be billed for. Real ones need a fraction of it.
+  "limits": { "cpu_ms": 3000 },
+  // Maps saved and maps opened, per address per minute, counted separately in each
+  // Cloudflare location. Namespace ids are shared by the whole account: Terra
+  // Cognita uses 1001, 1002, 1004 and 1005.
+  "ratelimits": [
+    { "name": "SHARE_LIMIT", "namespace_id": "1003", "simple": { "limit": 20, "period": 60 } },
+    { "name": "READ_LIMIT", "namespace_id": "1006", "simple": { "limit": 300, "period": 60 } }
+  ],
+  // Only the custom domain: its firewall rules do not cover a workers.dev address.
+  "workers_dev": false,
+  "routes": [
+    { "pattern": "terraaltera.magnaopera.cc", "custom_domain": true }
+  ],
   // Cloudflare builds a preview for each pull request and needs this block, even empty.
   // Previews get no MAPS binding, so share links cannot be made there.
   "previews": {}

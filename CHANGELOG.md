@@ -21,6 +21,12 @@ The Magna Opera website is in this repository too. It has [its own change log](m
 - The website, welcome card and Support page now say clearly when a map is saved on our server. The welcome card used to say that nothing leaves your browser. That is not true for maps you share.
 - The Support page now covers importing a picture, lining it up, editing, area of focus and the interactive HTML file. It also says correctly what a view-only link locks.
 
+### Security
+
+- Saving maps now has daily limits, for each visitor and for everyone together, and a limit on the total stored. The app tells you when one is reached. Maps already saved still open. To count them, a visitor's address is kept until the next day.
+- The site now sends security headers that block outside scripts and stop other websites from putting the app in a frame.
+- CSV files you download can no longer run formulas from someone else's map when opened in a spreadsheet.
+
 ### Fixed
 
 - Editing tools now act exactly where you point. Before, they could be slightly off.

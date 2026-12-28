@@ -36,7 +36,7 @@ npm run verify:offline
 
 **Copy shareable link** saves the map on the server and copies a short link, `/app#m=<id>`. The saved copy includes the imported world, is never changed, and is kept for at least a year after it was last opened.
 
-- `worker/maps.js` is the whole API: `POST /api/maps` and `GET /api/maps/<id>`, stored in Workers KV (`MAPS`). It accepts only same-origin requests, limits size and rate, and checks that the body unpacks to a map. The file is kept in step with Terra Cognita's copy.
+- `worker/maps.js` is the whole API: `POST /api/maps` and `GET /api/maps/<id>`, stored in Workers KV (`MAPS`). It accepts only same-origin requests, limits size, rate and total (see [Limits on cost and abuse](#limits-on-cost-and-abuse)), and checks that the body unpacks to a map. `maps.js`, `budget.js` and `caller.js` are kept in step with Terra Cognita's copies.
 - `src/savedMap.js` saves and opens maps; `src/share.js` encodes, decodes and validates them.
 - To try it locally, build, then `npx wrangler dev`. `npm run dev` and `npm start` have nowhere to save maps, and pull request previews have no storage.
 - A view-only map is never written to browser storage, so the visitor's own project survives. `keepViewedCopy` turns it into a project.
@@ -45,6 +45,27 @@ npm run verify:offline
 User help is the app's own Support page, `src/site/Support.jsx`. Change it in the same pull request as the behavior it describes, and add a line to the [change log](CHANGELOG.md).
 
 The single-file offline build is written to `dist-offline/Terra Altera (offline).html`.
+
+## Limits on cost and abuse
+
+Saving a map needs no account, and Cloudflare bills for use without a ceiling of its own. These limits set one.
+
+| Limit | Value | Where |
+| --- | --- | --- |
+| Requests to `/api/` and `/mcp` | 100 per address per 10 seconds, on both sites together | Cloudflare dashboard, magnaopera.cc, Security rules. Refused before the Worker runs, so not billed |
+| Maps saved | 20 per address per minute | `wrangler.jsonc` |
+| Maps opened | 300 per address per minute | `wrangler.jsonc` |
+| CPU time | 3 seconds per request | `wrangler.jsonc` |
+| Maps saved each day | 100 maps or 40 MB per address, 3,000 maps or 250 MB for everyone | `worker/budget.js` |
+| Everything saved | 10 GB, about $5 a month | `worker/budget.js` |
+
+- The per-minute limits are approximate and count separately in each Cloudflare location. `SaveBudget`, a Durable Object, is the one exact count. Without its `BUDGET` binding, saving is off.
+- When a daily or total limit is reached, nobody can save until it frees up, but saved maps still open. The Worker logs `Save refused` with the reason. To allow more, raise the number in `worker/budget.js`.
+- Visitors' addresses are kept only for the daily count and deleted the next day. An IPv6 address counts as its whole /64.
+- These limits do not replace a spending limit on the Cloudflare account, which covers all Workers.
+- `workers_dev` is off because the firewall rule covers only the custom domain.
+- `npm run build` writes `dist/_headers` with the content security policy (`scripts/security-headers.mjs`). A new outside script, font or API has to be added there.
+- `SaveBudget` was added by a migration. Cloudflare cannot roll back to a version from before it; revert the code and deploy again instead.
 
 ## Architecture (`src/altera/`)
 
