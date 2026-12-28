@@ -70,21 +70,21 @@
   <section class="demo-band band" aria-labelledby="demo-h">
     <h2 id="demo-h">Try it here</h2>
     <p>Start with the original picture, then see it as a flat map and a globe. Choose a territory and give it a new color.</p>
-    <div class="demo" id="demo">
+    <div class="demo" data-demo="altera">
       <div class="controls">
-        <label>Map <select id="world"></select></label>
+        <label>Map <select data-part="world"></select></label>
         <div class="seg" role="group" aria-label="View">
           <button type="button" data-view="picture" aria-pressed="false">Picture</button>
           <button type="button" data-view="flat" aria-pressed="false">Flat map</button>
           <button type="button" data-view="globe" aria-pressed="true">Globe</button>
         </div>
       </div>
-      <div class="stage"><canvas id="map" tabindex="0" role="img" aria-label="Interactive alternate history map. Use the arrow keys to turn the globe."></canvas><img id="picture" alt="" hidden><p class="status" id="status" role="status">Loading the map</p></div>
-      <div class="territories" id="territories" role="group" aria-label="Territories"></div>
+      <div class="stage"><canvas data-part="map" tabindex="0" role="img" aria-label="Interactive alternate history map. Use the arrow keys to turn the globe."></canvas><img data-part="picture" alt="" hidden><p class="status" data-part="status" role="status">Loading the map</p></div>
+      <div class="territories" data-part="territories" role="group" aria-label="Territories"></div>
       <div class="readout">
-        <p id="reading" aria-live="polite"></p>
-        <label class="recolor">Color <input type="color" id="color"></label>
-        <button type="button" id="reset">Reset colors</button>
+        <p data-part="reading" aria-live="polite"></p>
+        <label class="recolor">Color <input type="color" data-part="color"></label>
+        <button type="button" data-part="reset">Reset colors</button>
       </div>
     </div>
     <p class="credit">Terra Altera detected the projections and separated these territories itself. The names come from the first map’s legend and the second map’s novel. Source maps: The Years of Rice and Salt by Hibernian and Lord of the World by Tpe.g5.stan, Wikimedia Commons, CC0.</p>

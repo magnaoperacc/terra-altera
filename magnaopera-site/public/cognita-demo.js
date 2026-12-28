@@ -1,5 +1,6 @@
 {
-  const $ = id => document.getElementById(id);
+  const root = document.querySelector('[data-demo=cognita]');
+  const $ = part => root.querySelector(`[data-part=${part}]`);
   const canvas = $('map'), ctx = canvas.getContext('2d');
   // Viridis, the ramp Terra Cognita uses for its World Bank maps.
   const STOPS = ['#440154', '#482878', '#3e4989', '#31688e', '#26828e', '#1f9e89', '#35b779', '#6ece58', '#b5de2b', '#fde725']
@@ -20,11 +21,12 @@
     const load = async url => { const r = await fetch(url); if (!r.ok) throw new Error(url); return r.json(); };
     const [world, bank] = await Promise.all([load('/data/countries.json'), load('/data/world-bank.json')]);
     const land = world.features;
-    let view = 'globe', measure = bank.measures[0], year = measure.last, picked = null, hovered = null;
+    let view = root.querySelector('[data-view][aria-pressed=true]').dataset.view, measure = bank.measures.find(m => m.key === root.dataset.measure) || bank.measures[0], year = measure.last, picked = null, hovered = null;
     let rotate = [-15, -20], size = 1, W = 0, H = 0, projection, queued = false, timer = 0;
 
     for (const m of bank.measures) $('measure').add(new Option(m.title, m.key));
-    for (const f of [...land].sort((a, b) => a.properties.name.localeCompare(b.properties.name))) $('country').add(new Option(f.properties.name, f.id));
+    if ($('country')) for (const f of [...land].sort((a, b) => a.properties.name.localeCompare(b.properties.name))) $('country').add(new Option(f.properties.name, f.id));
+    $('measure').value = measure.key;
     const valueOf = id => measure.values[id]?.[year - bank.first] ?? null;
     const colorOf = v => {
       const s = SCALE[measure.key], g = s.log ? Math.log : Number;
@@ -87,7 +89,7 @@
       if (!back || Math.hypot(back[0] - xy[0], back[1] - xy[1]) > 1) return null;
       return land.find(f => d3.geoContains(f, p))?.id ?? null;
     };
-    const pick = id => { picked = id; hovered = null; $('country').value = id || ''; read(); redraw(); };
+    const pick = id => { picked = id; hovered = null; if ($('country')) $('country').value = id || ''; read(); redraw(); };
 
     mapInput(canvas, {
       turn: (dx, dy) => {
@@ -103,7 +105,7 @@
       measure = bank.measures.find(m => m.key === event.target.value);
       year = Math.min(year, measure.last); sync();
     });
-    $('country').addEventListener('change', event => {
+    $('country')?.addEventListener('change', event => {
       const f = land.find(x => x.id === event.target.value);
       if (f) { const [lng, lat] = d3.geoCentroid(f); rotate = [-lng, -lat]; }
       pick(f?.id ?? null);
@@ -116,16 +118,16 @@
       sync();
       timer = setInterval(() => { if (year >= measure.last) stop(); else { year++; sync(); } }, 140);
     });
-    for (const b of document.querySelectorAll('[data-view]')) b.addEventListener('click', () => {
+    for (const b of root.querySelectorAll('[data-view]')) b.addEventListener('click', () => {
       view = b.dataset.view; size = 1;
-      for (const o of document.querySelectorAll('[data-view]')) o.setAttribute('aria-pressed', o === b);
+      for (const o of root.querySelectorAll('[data-view]')) o.setAttribute('aria-pressed', o === b);
       redraw();
     });
     new ResizeObserver(resize).observe(canvas);
     new MutationObserver(redraw).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', redraw);
-    $('status').hidden = true;
+    $('status').hidden = true; root.classList.remove('waiting');
     sync();
   };
-  start().catch(() => { $('status').textContent = 'The demo did not load. Refresh the page to try again.'; });
+  whenNear(root, () => start().catch(() => { $('status').hidden = false; $('status').textContent = 'The demo did not load. Refresh the page to try again.'; }));
 }

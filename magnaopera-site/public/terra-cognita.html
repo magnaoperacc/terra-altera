@@ -67,24 +67,24 @@
   <section class="demo-band band" aria-labelledby="demo-h">
     <h2 id="demo-h">Try it here</h2>
     <p>Drag to turn the globe, pick a measure and play it through the years. Choose any country to see its numbers.</p>
-    <div class="demo" id="demo">
+    <div class="demo" data-demo="cognita">
       <div class="controls">
-        <label>Measure <select id="measure"></select></label>
-        <label>Country <select id="country"><option value="">Choose a country</option></select></label>
+        <label>Measure <select data-part="measure"></select></label>
+        <label>Country <select data-part="country"><option value="">Choose a country</option></select></label>
         <div class="seg" role="group" aria-label="View">
           <button type="button" data-view="globe" aria-pressed="true">Globe</button>
           <button type="button" data-view="flat" aria-pressed="false">Flat map</button>
         </div>
       </div>
-      <div class="stage"><canvas id="map" tabindex="0" role="img" aria-label="Interactive world map. Use the arrow keys to turn it and plus or minus to zoom."></canvas><p class="status" id="status" role="status">Loading the map</p></div>
+      <div class="stage"><canvas data-part="map" tabindex="0" role="img" aria-label="Interactive world map. Use the arrow keys to turn it and plus or minus to zoom."></canvas><p class="status" data-part="status" role="status">Loading the map</p></div>
       <div class="time">
-        <button type="button" id="play">Play</button>
-        <input type="range" id="year" aria-label="Year">
-        <output id="year-out" for="year"></output>
+        <button type="button" data-part="play">Play</button>
+        <input type="range" data-part="year" aria-label="Year">
+        <output data-part="year-out"></output>
       </div>
       <div class="readout">
-        <p id="reading" aria-live="polite"></p>
-        <div class="legend"><span id="lo"></span><i></i><span id="hi"></span><b></b><span>No data</span></div>
+        <p data-part="reading" aria-live="polite"></p>
+        <div class="legend"><span data-part="lo"></span><i></i><span data-part="hi"></span><b></b><span>No data</span></div>
       </div>
     </div>
     <p class="credit">A small demo made for this page, using data from the app. World Bank, World Development Indicators, CC BY 4.0.</p>

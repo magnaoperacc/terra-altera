@@ -1,4 +1,12 @@
-// Shared by both demos: drag, pinch, wheel and keyboard for a canvas.
+// Shared by both demos. Runs once the demo is close to being on screen.
+function whenNear(element, run) {
+  const watch = new IntersectionObserver(([entry]) => {
+    if (entry.isIntersecting) { watch.disconnect(); run(); }
+  }, { rootMargin: '600px' });
+  watch.observe(element);
+}
+
+// Drag, pinch, wheel and keyboard for a canvas.
 function mapInput(canvas, { turn, zoom, tap, hover }) {
   const points = new Map();
   let travel = 0;
