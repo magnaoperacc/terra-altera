@@ -86,6 +86,10 @@ h4 span { font-size: .9375rem; font-weight: 400; letter-spacing: 0; color: var(-
 .resume li::marker { color: var(--mo-accent); }
 .resume div > * + h4 { margin-top: 32px; }
 
+dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 32px; margin: 0; }
+dt { font-size: 1.125rem; font-weight: 600; }
+dd { margin: 4px 0 0; }
+
 footer { display: grid; gap: 24px; padding-block: clamp(48px, 7vw, 88px) 40px; background: var(--field); color: #fff; }
 footer h2 { color: #fff; }
 footer ul { display: flex; flex-wrap: wrap; gap: 8px 40px; padding: 0; list-style: none; }
@@ -103,6 +107,7 @@ footer p { margin-top: 24px; color: #dce8ff; }
   .sunrise .globe { top: 245px; }
   .turn figure:last-child img { width: 78%; margin-inline: auto; }
   nav { gap: 20px; width: 100%; }
+  dl { grid-template-columns: minmax(0, 1fr); }
   #theme { position: absolute; top: 14px; right: max(5vw, 16px); }
 }
 @media (prefers-reduced-motion: reduce) {
