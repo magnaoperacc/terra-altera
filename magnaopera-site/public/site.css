@@ -106,7 +106,7 @@ h4 span { font-size: .9375rem; font-weight: 400; letter-spacing: 0; color: var(-
 .demo :disabled { opacity: .45; cursor: default; }
 .controls, .time, .readout, .territories { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
 .controls label { display: flex; align-items: center; gap: 10px; font-weight: 500; }
-.controls select { max-width: 15rem; }
+.controls select { max-width: 19rem; }
 .seg { display: flex; margin-left: auto; }
 .demo .seg button { border-radius: 0; }
 .demo .seg button + button { border-left: 0; }
