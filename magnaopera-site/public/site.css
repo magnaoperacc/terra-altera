@@ -18,6 +18,13 @@ nav { display: flex; gap: 24px; }
 nav a { display: flex; align-items: center; min-height: 44px; color: var(--mo-text); font-weight: 500; text-decoration: none; }
 nav a:hover { color: var(--mo-link-text); }
 
+#theme { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--mo-border-strong); border-radius: var(--mo-radius-md); background: transparent; color: var(--mo-text); cursor: pointer; }
+#theme[hidden] { display: none; }
+#theme:hover { background: var(--mo-surface); }
+#theme svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#theme .sun, #theme.dark .moon { display: none; }
+#theme.dark .sun { display: block; }
+
 .hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); align-items: center; overflow: hidden; border-bottom: 1px solid var(--mo-border); }
 .intro { display: grid; gap: 24px; padding-block: 48px; }
 h1 { font-size: clamp(2.75rem, 6.2vw, 5.5rem); line-height: 1; letter-spacing: -.045em; }
@@ -32,7 +39,7 @@ h1 { font-size: clamp(2.75rem, 6.2vw, 5.5rem); line-height: 1; letter-spacing: -
 /* The mark rises over the globe's horizon. */
 .sunrise { position: relative; align-self: stretch; min-height: clamp(420px, 50vw, 660px); }
 .mark { position: absolute; left: 50%; top: 2%; width: min(74%, 440px); translate: -50% 0; }
-.globe { position: absolute; left: 50%; top: clamp(270px, 29vw, 400px); width: 150%; max-width: none; translate: -50% 0; pointer-events: none; }
+.sunrise .globe { position: absolute; left: 50%; top: clamp(270px, 29vw, 400px); width: 150%; max-width: none; translate: -50% 0; pointer-events: none; }
 .rays { transform-box: view-box; transform-origin: 256px 256px; transition: transform 420ms cubic-bezier(.2, 0, 0, 1); }
 .rays path { transform-box: view-box; transform-origin: var(--ray-origin); transition: transform 420ms cubic-bezier(.2, 0, 0, 1); }
 .mark:hover .rays { transform: rotate(-11.25deg); }
@@ -51,7 +58,11 @@ h2 { font-size: clamp(2rem, 4vw, 3.25rem); line-height: 1.05; }
 .alt :focus-visible, footer :focus-visible { outline-color: #fff; }
 .lead, .about, .resume article { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 24px 48px; }
 .lead h2 { display: flex; align-items: center; gap: 16px; align-self: start; }
-.lead h2 img { flex: none; }
+.icon { flex: none; }
+.icon .bg, .icon .hole { fill: var(--mo-surface); }
+.icon .point { fill: var(--mo-accent); }
+.icon .globe { fill: none; stroke: var(--mo-accent); }
+.icon .nib, .icon .cursor { fill: var(--mo-logo-monogram); stroke: var(--mo-surface); }
 .lead p:not(.big), .about p:not(.big) { max-width: 40rem; }
 .lead .actions { margin-top: 24px; }
 .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; gap: 32px; margin-top: clamp(32px, 5vw, 64px); }
@@ -89,9 +100,10 @@ footer p { margin-top: 24px; color: #dce8ff; }
   .intro { padding-block: 32px 16px; }
   .sunrise { min-height: 380px; }
   .mark { width: 270px; }
-  .globe { top: 245px; }
+  .sunrise .globe { top: 245px; }
   .turn figure:last-child img { width: 78%; margin-inline: auto; }
-  nav { gap: 20px; }
+  nav { gap: 20px; width: 100%; }
+  #theme { position: absolute; top: 14px; right: max(5vw, 16px); }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
