@@ -32,6 +32,16 @@ npm run build:offline
 npm run verify:offline
 ```
 
+## Share links
+
+**Copy shareable link** saves the map on the server and copies a short link, `/app#m=<id>`. The saved copy includes the imported world, is never changed, and is kept for at least a year after it was last opened.
+
+- `worker/maps.js` is the whole API: `POST /api/maps` and `GET /api/maps/<id>`, stored in Workers KV (`MAPS`). It accepts only same-origin requests, limits size and rate, and checks that the body unpacks to a map. The file is kept in step with Terra Cognita's copy.
+- `src/savedMap.js` saves and opens maps; `src/share.js` encodes, decodes and validates them.
+- To try it locally, build, then `npx wrangler dev`. `npm run dev` and `npm start` have nowhere to save maps, and pull request previews have no storage.
+- A view-only map is never written to browser storage, so the visitor's own project survives. `keepViewedCopy` turns it into a project.
+- Links that carried the whole map (`#d=`) were removed. The app only says that they no longer work.
+
 The single-file offline build is written to `dist-offline/Terra Altera (offline).html`.
 
 ## Architecture (`src/altera/`)

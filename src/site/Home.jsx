@@ -46,7 +46,7 @@ export default function Home({ path }) {
             <span>12 global projections</span>
             <span>Local region-box distortion</span>
             <span>Brush &amp; flood-fill editor</span>
-            <span>100% private in-browser</span>
+            <span>Runs in your browser</span>
           </div>
         </div>
 
@@ -170,7 +170,7 @@ export default function Home({ path }) {
           <div>
             <h2>Ready to bring your timeline to the globe?</h2>
             <p className="dim">
-              Everything runs locally in your browser — no accounts, no uploads, works offline too.
+              Everything runs locally in your browser — no account needed, and works offline too.
             </p>
           </div>
           <div className="home-cta">

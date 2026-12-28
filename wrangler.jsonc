@@ -1,15 +1,25 @@
 {
   "$schema": "https://unpkg.com/wrangler/config-schema.json",
-  // Static hosting on Cloudflare Workers. Must match the Worker's name in the
+  // Static hosting on Cloudflare Workers, plus the maps behind share links. Must match the Worker's name in the
   // dashboard. An explicit config also stops `wrangler deploy` from trying to
   // auto-configure the project, which fails on Vite 5.
   "name": "terra-altera",
   "compatibility_date": "2026-12-01",
+  "main": "worker/index.js",
   "assets": {
     "directory": "./dist",
+    "binding": "ASSETS",
     // Serve index.html for client-side routes such as /app and /about.
-    "not_found_handling": "single-page-application"
+    "not_found_handling": "single-page-application",
+    // Everything else is served as plain files without running (or billing) the Worker.
+    "run_worker_first": ["/api/maps", "/api/maps/*"]
   },
+  // Maps behind share links. The first deployment creates the namespace.
+  "kv_namespaces": [{ "binding": "MAPS" }],
+  // Saved maps per address per minute. Namespace ids are shared by the whole
+  // account: Terra Cognita uses 1001 and 1002.
+  "ratelimits": [{ "name": "SHARE_LIMIT", "namespace_id": "1003", "simple": { "limit": 20, "period": 60 } }],
   // Cloudflare builds a preview for each pull request and needs this block, even empty.
+  // Previews get no MAPS binding, so share links cannot be made there.
   "previews": {}
 }

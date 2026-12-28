@@ -157,9 +157,9 @@ CHN,14687744000000,17820460000000,17881782000000`}</pre>
 
           <Section id="sharing" title="View-only sharing">
             <p>
-              <em>Copy shareable link</em> puts the entire visualization — data, colours, scales,
-              projection, and timeline — inside the URL. Anyone who opens it sees your map
-              restored; nothing is stored on a server.
+              <em>Copy shareable link</em> saves a copy of the map on our server and copies a
+              short link to it. The copy holds your imported world and its data, colours, scales, projection, area
+              of focus, timeline, and current year.
             </p>
             <p>
               Switch on <strong>View only</strong> before copying and the recipient gets an
@@ -169,11 +169,16 @@ CHN,14687744000000,17820460000000,17881782000000`}</pre>
               workspace on their machine.
             </p>
             <p className="callout">
-              View-only is an interface restriction, not encryption. The data is embedded in the
-              link itself, so anyone determined to read it can. Do not use it for information that
-              must stay confidential.
+              Anyone with the link can open the map and read its data, and view-only does not change
+              that: it hides controls, and the recipient can choose <strong>Make an editable
+              copy</strong>. There is no way to delete a shared map early. It is deleted after at
+              least a year without being opened. Do not share anything confidential this way.
             </p>
-            <p>Links can get long. Very large datasets are better shared as an exported CSV or JSON file.</p>
+            <p>
+              Links made before December 2026 carried the whole map in the address. They no longer
+              open, so copy a new link from your project. To send a map without saving it on the
+              server, use a JSON project instead.
+            </p>
           </Section>
 
           <Section id="mobile" title="Mobile use">
@@ -212,7 +217,7 @@ CHN,14687744000000,17820460000000,17881782000000`}</pre>
               <dd>WebGL is unavailable or disabled. The app switches to the 2D map on its own; every feature except the 3D view still works.</dd>
 
               <dt>A shared link will not open.</dt>
-              <dd>Links break if they are truncated by a chat client or email. Send the whole URL, or export the dataset as a file instead.</dd>
+              <dd>Check that the whole link was copied. A shared map is deleted after a year without being opened, and links made before December 2026 no longer work. Ask the sender for a new one.</dd>
 
               <dt>My work disappeared.</dt>
               <dd>State is kept in this browser’s local storage for this site. Private windows, cleared site data, and a different browser or device all start empty. Export JSON for anything you want to keep.</dd>
