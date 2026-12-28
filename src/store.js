@@ -3,7 +3,7 @@ import { normalizePoints } from './points.js';
 import { activeProjectId, newProjectId, readProject, readProjects, removeProject, selectProject, writeProject } from './projects.js';
 import { useSyncExternalStore } from 'react';
 import { DEFAULT_MAP_COLORS } from './palette.js';
-import { focusFor, normalizeFocus } from './focus.js';
+import { focusFor, isBoxFocus, normalizeFocus } from './focus.js';
 import { DESTINATIONS, destinationFor, hasUserContent, sceneSlice, withoutHistory } from './workspace.js';
 import { normalizeDataset } from './datasets.js';
 
@@ -421,6 +421,16 @@ export function setRegionFields(key, fields) {
 
 export function setFocus(region, detail) {
   set({ focus: focusFor(region, detail) });
+}
+
+/**
+ * Close the selected region. In Explore the region's focus was only the trace of
+ * selecting it and leaves too; a drawn area was asked for in its own right, and
+ * stays until it is cleared.
+ */
+export function clearSelection() {
+  const { destination, focus } = state;
+  set({ selection: null, ...(destination === 'explore' && !isBoxFocus(focus) ? { focus: null } : {}) });
 }
 
 export function clearFocus() {
