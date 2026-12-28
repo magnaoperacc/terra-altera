@@ -11,7 +11,7 @@
     "prepare:history": "node scripts/prepare-history.mjs",
     "prepare:geography": "node scripts/prepare-geography.mjs",
     "verify:offline": "node scripts/verify-offline.mjs",
-    "test": "node tests/altera.test.mjs && npm run test:atlas && npm run test:admin && node tests/pixel-map.test.mjs && node tests/choropleth.test.mjs && node tests/timeline.test.mjs && node tests/labels.test.mjs && node tests/focus.test.mjs && node tests/hero.test.mjs && node tests/geography.test.mjs && node tests/globe-geometry.test.mjs && node tests/parsers.test.mjs && node tests/store.test.mjs && node tests/share.test.mjs && node tests/pick.test.mjs && node tests/history.test.mjs && node tests/history-sources.test.mjs",
+    "test": "node tests/altera.test.mjs && node tests/clipboard.test.mjs && npm run test:atlas && npm run test:admin && node tests/pixel-map.test.mjs && node tests/choropleth.test.mjs && node tests/timeline.test.mjs && node tests/labels.test.mjs && node tests/focus.test.mjs && node tests/hero.test.mjs && node tests/geography.test.mjs && node tests/globe-geometry.test.mjs && node tests/parsers.test.mjs && node tests/store.test.mjs && node tests/share.test.mjs && node tests/pick.test.mjs && node tests/history.test.mjs && node tests/history-sources.test.mjs",
     "preview": "vite preview",
     "prepare:hero": "node scripts/prepare-hero-land.mjs",
     "lint": "eslint .",

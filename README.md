@@ -6,7 +6,7 @@ A [Magna Opera](https://magnaopera.cc/) project and a fork of [Terra Cognita](ht
 
 ## Workflow
 
-1. **Upload Map** — Drag and drop a PNG, JPEG, WebP, or GIF world map (or test immediately with the built-in CC0 / Public Domain alternate history examples).
+1. **Upload Map** — Drag and drop, paste (Ctrl/Cmd+V), or browse for a PNG, JPEG, WebP, or GIF world map (or test immediately with the built-in CC0 / Public Domain alternate history examples).
 2. **Projection Detection & Interactive Distortion** — Terra Altera automatically estimates the map's ocean/land silhouette, isolates the map frame (even inside multi-panel infographics), and searches across 12 global projections × 24+ central meridians × latitude ranges with continuous refinement:
    - **Supported projections:** Robinson, Equirectangular, Miller Cylindrical, Mercator, Natural Earth, Winkel Tripel, Equal Earth, Kavrayskiy VII, Mollweide, Eckert IV, Gall-Peters / Equal-Area Cylindrical, and Van der Grinten.
    - **Rubber-sheet distortion (`Pin & Distort`):** Drop individual coastline pins or a 5×3 warp mesh using a 2D Thin-Plate Spline (TPS) warp field with adjustable stiffness so borders and coastlines snap cleanly onto Earth's real geography.
@@ -44,6 +44,7 @@ The single-file offline build is written to `dist-offline/Terra Altera (offline)
 | `src/altera/polityExtract.js` | Morphological text/border cleanup, CIE Lab perceptual clustering, cross-water fallback BFS propagation, geographic auto-naming, and live brush/flood-fill/merge/split/absorb ops |
 | `src/altera/vectorize.js` | Watertight shared-arc topological contour tracer with Chaikin smoothing, Douglas-Peucker simplification, hole nesting, and GeoJSON export |
 | `src/altera/storage.js` | Image decoding, CC0/PD built-in example maps, and compact RLE serialization for project persistence |
+| `src/altera/clipboard.js` | Reads a pasted map image from paste events or the Clipboard API |
 | `src/altera/AlignmentStage.jsx` | Interactive 2D Pin & Distort, Crop & Frame, and 3D Globe Check UI |
 | `src/altera/PolityEditorStage.jsx` | Interactive canvas editor and polity inspector panel |
 | `src/altera/AlteraWorkflow.jsx` | 3-step guided Terra Altera map importer and editor workspace |
