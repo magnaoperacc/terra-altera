@@ -626,6 +626,225 @@
   gap: 6px 10px;
 }
 
+/* --- Step 3: polity editor ------------------------------------------------ */
+
+.altera-edit-layout { gap: 14px; }
+.altera-edit-layout h3 { margin: 0; }
+
+.altera-icon {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex-shrink: 0;
+}
+
+.altera-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.altera-tools,
+.altera-zoom {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--cu-border);
+  border-radius: var(--cu-radius-md, 8px);
+  background: var(--cu-surface);
+}
+
+.altera-tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  min-width: 32px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: var(--cu-radius-sm, 4px);
+  background: transparent;
+  color: var(--cu-text-muted);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background var(--cu-motion-fast) var(--cu-ease-standard), color var(--cu-motion-fast) var(--cu-ease-standard);
+}
+.altera-tool:disabled { opacity: 0.4; cursor: default; }
+.altera-tool.active { background: var(--cu-accent-soft); color: var(--cu-text); }
+.altera-tool:focus-visible { outline: 2px solid var(--cu-accent); outline-offset: -2px; }
+@media (hover: hover) {
+  .altera-tool:hover:not(:disabled, .active) { background: var(--cu-surface-subtle); color: var(--cu-text); }
+}
+
+.altera-layers {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin-left: auto;
+}
+.altera-layers .check { margin: 0; font-size: 0.8rem; }
+.altera-edit-layout :is(.altera-layers, .altera-options, .altera-setting, .altera-polity-row) input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  min-width: 0;
+  min-height: 0;
+}
+@media (pointer: coarse) {
+  .altera-edit-layout :is(.altera-layers, .altera-options, .altera-setting) .check { min-height: 40px; }
+  .altera-edit-layout :is(.altera-layers, .altera-options, .altera-setting, .altera-polity-row) input[type="checkbox"] { width: 22px; height: 22px; }
+}
+
+.altera-options {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  min-height: 34px;
+  font-size: 0.8rem;
+}
+.altera-options .check { margin: 0; }
+.altera-hint { color: var(--cu-text-muted); }
+.altera-target { display: flex; align-items: center; gap: 8px; }
+.altera-target > :last-child { width: 220px; }
+
+.altera-edit-frame { background: var(--cu-surface-subtle); }
+.altera-map { position: absolute; inset: 0; }
+.altera-map canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.altera-map-input { touch-action: none; }
+.altera-map-input.grab { cursor: grab; }
+.altera-map-input.grabbing { cursor: grabbing; }
+.altera-map-input.crosshair { cursor: crosshair; }
+.altera-map-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--cu-text-muted);
+  font-size: 0.85rem;
+}
+.altera-edit-frame .altera-canvas-pill {
+  max-width: calc(100% - 84px);
+  box-shadow: var(--cu-shadow-sm);
+}
+.altera-edit-frame .altera-canvas-pill > * { white-space: nowrap; }
+.altera-edit-frame .altera-canvas-pill strong { overflow: hidden; text-overflow: ellipsis; }
+
+.altera-zoom {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  flex-direction: column;
+  box-shadow: var(--cu-shadow-sm);
+}
+.altera-zoom .altera-tool { padding: 0; }
+.altera-zoom-level { font-family: var(--cu-font-data); font-size: 0.7rem; }
+
+.altera-polity-panel { padding: 0; gap: 0; overflow: hidden; }
+.altera-panel-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px;
+}
+.altera-panel-scroll > * { flex-shrink: 0; }
+.altera-panel-scroll h3 { display: flex; align-items: center; gap: 6px; }
+.altera-polity-panel .altera-actions-footer { margin: 0; padding: 12px 14px; }
+
+.altera-panel-scroll .altera-world-title {
+  width: 100%;
+  padding: 2px 0 6px;
+  border: 0;
+  border-bottom: 1px solid var(--cu-border);
+  border-radius: 0;
+  background: transparent;
+  color: var(--cu-text);
+  font-family: var(--cu-font-display);
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+.altera-panel-scroll .altera-world-title:focus-visible { outline: 0; border-bottom-color: var(--cu-accent); }
+
+.altera-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--cu-radius-sm, 4px);
+  background: var(--cu-accent-soft);
+  font-size: 0.8rem;
+}
+
+.altera-icon-btn { display: inline-flex; align-items: center; gap: 4px; padding-left: 7px; }
+.altera-icon-btn .altera-icon { width: 15px; height: 15px; }
+
+.altera-polity-panel .altera-polity-inputs .color-picker-trigger { width: 36px; height: 32px; }
+.altera-polity-panel .altera-polity-list-section { min-height: 0; }
+.altera-polity-panel .altera-polity-list {
+  max-height: 300px;
+  margin: 0;
+  padding: 0;
+  gap: 1px;
+  list-style: none;
+}
+.altera-polity-panel .altera-polity-row { padding: 0 6px 0 8px; cursor: default; }
+.altera-polity-panel .altera-polity-row.active { background: var(--cu-accent-soft); border-color: transparent; }
+.altera-polity-row > button {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.altera-polity-row > input { opacity: 0.55; accent-color: var(--cu-accent); }
+.altera-polity-row:hover > input, .altera-polity-row > input:checked, .altera-polity-row > input:focus-visible { opacity: 1; }
+
+.altera-settings { border-top: 1px solid var(--cu-border); padding-top: 14px; }
+.altera-setting { border-bottom: 1px solid var(--cu-border); }
+.altera-setting:last-child { border-bottom: 0; }
+.altera-setting summary { padding: 9px 0; font-size: 0.84rem; font-weight: 500; cursor: pointer; }
+.altera-setting[open] { padding-bottom: 12px; }
+.altera-setting p { margin: 0 0 8px; line-height: 1.5; }
+
+@media (max-width: 1240px) {
+  .altera-tools .altera-tool > span { display: none; }
+}
+@media (max-width: 960px) {
+  .altera-edit-layout { grid-template-columns: minmax(0, 1fr); }
+  .altera-edit-frame { height: min(60vh, 78vw); min-height: 0; flex: none; }
+  .altera-polity-panel { overflow: visible; }
+  .altera-panel-scroll { overflow: visible; }
+}
+@media (max-width: 600px) {
+  .altera-layers { margin-left: 0; }
+  .altera-toolbar { gap: 8px; }
+  .altera-tool { min-width: 34px; min-height: 40px; padding: 0; }
+  .altera-coords, .altera-hint[role="status"] { display: none; }
+}
 
 /* Narrow screens: the steps keep one row, and only the current one spells out its name. */
 @media (max-width: 860px) {
