@@ -97,3 +97,13 @@ console.log('PASS clear current data and one-step undo');
   viewDocument(...shared('1980')); keepViewedCopy('Copied');
   assert.notEqual(getProjectId(), world, 'an imported world counts as work');
 }
+{
+  // Letting go of a drawn area used to count as a click on empty map, which closed the selection and the area with it.
+  const { set, getState, clearSelection } = await import('../src/store.js');
+  const region = { kind: 'region', key: 'FRA', detail: 'countries', name: 'France' }, box = { kind: 'box', west: -10, south: 35, east: 30, north: 60, name: 'Europe' };
+  const after = (destination, focus) => { set({ destination, focus, selection: 'FRA' }); clearSelection(); assert.equal(getState().selection, null); return getState().focus; };
+  assert.equal(after('explore', region), null, 'in Explore a region\'s focus leaves with its selection');
+  assert.equal(after('explore', box), box, 'a drawn area stays');
+  assert.equal(after('create', region), region, 'as does any focus in Create');
+  console.log('PASS closing a selection keeps a drawn area of focus');
+}
