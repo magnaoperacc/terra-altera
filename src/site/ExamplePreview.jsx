@@ -10,7 +10,7 @@ import { Tooltip } from '../ui.jsx';
 /**
  * A real, inert instance of the 2D map for the landing page. It reuses the
  * workspace's own MapView and colour model — a separate mock would drift from
- * the product it is advertising — but it never writes to the store, so
+ * the project it is advertising — but it never writes to the store, so
  * hovering it cannot alter the visitor's saved workspace.
  */
 export default function ExamplePreview() {

@@ -1,7 +1,4 @@
 import { SiteLink } from './SiteChrome.jsx';
-import parentLight from '../brand/magna-opera/logo-mark-light.svg';
-import parentDark from '../brand/magna-opera/logo-mark-dark.svg';
-import parentOriginal from '../brand/magna-opera/logo-original.svg';
 import markLight from '../assets/logo-mark-light.svg';
 import markDark from '../assets/logo-mark-dark.svg';
 
@@ -36,6 +33,16 @@ export function BrandMark({ className = '', alt = '' }) {
   );
 }
 
+/** The parent site. Every "Magna Opera" mention in the interface links here. */
+export const MAGNA_OPERA_URL = 'https://magnaopera.cc/';
+
+/** Link to the parent site. Opens a new tab so an open workspace stays put. */
+export function MagnaOperaLink({ className, children }) {
+  return (
+    <a href={MAGNA_OPERA_URL} className={className} target="_blank" rel="noreferrer">{children}</a>
+  );
+}
+
 /** Horizontal lockup: the mark, the wordmark, and the Magna Opera endorsement. */
 export function BrandLockup({ className = '', title = 'Terra Altera' }) {
   return (
@@ -46,7 +53,7 @@ export function BrandLockup({ className = '', title = 'Terra Altera' }) {
       </SiteLink>
       <span className="brand-words">
         <SiteLink to="/" className="brand-word" aria-label="Terra Altera home">{title}</SiteLink>
-        <SiteLink to="/about" className="brand-endorse">A Magna Opera product</SiteLink>
+        <MagnaOperaLink className="brand-endorse">A Magna Opera project</MagnaOperaLink>
       </span>
     </span>
   );
@@ -68,15 +75,9 @@ export function ResponsiveBrand({ className = '' }) {
   );
 }
 
-/** Parent affiliation, linked to the product About page. */
-export function ParentBrand({ original = false }) {
+/** Parent affiliation as text only, linked to the parent site. */
+export function ParentBrand() {
   return (
-    <SiteLink to="/about" className="brand-art parent-brand">
-      {original ? <img src={parentOriginal} alt="" /> : <>
-        <img className="brand-light" src={parentLight} alt="" />
-        <img className="brand-dark" src={parentDark} alt="" />
-      </>}
-      <span>A Magna Opera product</span>
-    </SiteLink>
+    <MagnaOperaLink className="brand-art parent-brand">A Magna Opera project</MagnaOperaLink>
   );
 }

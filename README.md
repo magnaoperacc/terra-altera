@@ -1,6 +1,6 @@
 # Terra Altera
 
-A fork of [Terra Cognita](https://github.com/magnaoperacc/terra-cognita) built specifically for uploading alternate history world maps, reverse-engineering their projection, distorting borders to fit Earth, automatically detecting polities, editing mistakes, and exploring the resulting world on an interactive 3D globe and 12 2D map projections.
+A [Magna Opera](https://magnaopera.cc/) project and a fork of [Terra Cognita](https://github.com/magnaoperacc/terra-cognita) built specifically for uploading alternate history world maps, reverse-engineering their projection, distorting borders to fit Earth, automatically detecting polities, editing mistakes, and exploring the resulting world on an interactive 3D globe and 12 2D map projections.
 
 > **Core rule for uploaded maps:** the image must be a **global map using our existing Earth's geography** (rectangular, Robinson-style oval, re-centred meridian, cropped Antarctica, or embedded inside a larger infographic).
 

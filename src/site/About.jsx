@@ -1,4 +1,4 @@
-import { ParentBrand } from './Brand.jsx';
+import { MagnaOperaLink, ParentBrand } from './Brand.jsx';
 import { SitePage } from './SiteChrome.jsx';
 import { CONTACT_LINKS } from './contact.js';
 
@@ -7,27 +7,32 @@ export default function About({ path }) {
     <SitePage
       path={path}
       title="About Terra Altera"
-      lead="A Terra Cognita fork built for importing, distorting, and editing alternate history world maps."
+      lead="A passion project about geography, alternate history, and worlds that never were."
     >
       <div className="site-shell prose">
-        <ParentBrand original />
+        <ParentBrand />
         <p>
-          Terra Altera is a specialized fork of <strong>Terra Cognita</strong> made for worldbuilders
-          and alternate history cartographers. Upload any global alternate history map that shares our
-          existing Earth’s coastlines, and Terra Altera reverse-engineers its projection, lets you
-          rubber-sheet borders into exact alignment, detects polities automatically, and gives you
-          direct map editing tools before opening the result in Terra Cognita’s interactive 2D and 3D studio.
+          Terra Altera is a spin-off of my passion project,{' '}
+          <a href="https://terracognita.magnaopera.cc/" target="_blank" rel="noreferrer">Terra Cognita</a>.
+          Alternate history maps are usually flat pictures, and I wanted to be able to spin them,
+          edit them, and explore them like the real world—so I started building a way to do it.
+        </p>
+        <p>
+          Terra Altera is for worldbuilders, alternate history fans, and anyone with a map of a
+          world that never was. It combines automatic projection detection, border alignment,
+          territory editing, and interactive 3D and 2D maps in one browser-based workspace.
         </p>
         <p>
           Terra Altera is part of{' '}
-          <span>Magna Opera</span>,
-          where we build focused tools for exploring geography, data, and alternate worlds.
+          <MagnaOperaLink>Magna Opera</MagnaOperaLink>,
+          where I make other focused tools for exploring data and answering interesting
+          questions.
         </p>
 
         <h2>How it is built</h2>
         <p>
           Everything runs in your browser. Maps and data you import stay on your machine — there is
-          no account, no server, and no external upload. Earth reference coastlines come from{' '}
+          no account and no upload. Earth’s coastlines come from{' '}
           <a href="https://www.naturalearthdata.com" target="_blank" rel="noreferrer">Natural Earth</a>,
           which is in the public domain.
         </p>
