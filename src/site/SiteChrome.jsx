@@ -87,7 +87,8 @@ export function SiteFooter() {
           <strong>Terra Altera</strong>
           <p className="dim small">
             Import alternate history world maps onto an interactive 3D globe and 2D projections.
-            Runs in your browser. Maps leave your device only when you share a link.
+            Your work is saved in your browser. A map is saved on our server only when you copy a share
+            link.
           </p>
         </div>
         <nav aria-label="Footer">

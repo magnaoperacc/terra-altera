@@ -170,7 +170,7 @@ export default function Home({ path }) {
           <div>
             <h2>Ready to bring your timeline to the globe?</h2>
             <p className="dim">
-              Everything runs locally in your browser — no account needed, and works offline too.
+              No account needed. Your picture is read in your browser and your work is saved there. A map goes to our server only when you copy a share link.
             </p>
           </div>
           <div className="home-cta">

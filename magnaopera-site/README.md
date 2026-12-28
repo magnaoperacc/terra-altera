@@ -1,15 +1,42 @@
 # Magna Opera site
 
-The static portfolio site for magnaopera.cc. There is no build step.
+The site at magnaopera.cc: the projects, a blog and announcements board, change logs, and an About page.
 
-| Page | File |
+## Change a page
+
+1. Edit the page in `pages/`. Do not edit the HTML in `public/`, because the next build replaces it.
+2. Run `npm run build:site` from the repository root.
+3. Commit both. Cloudflare uploads `public/` as it is and does not run the build. `npm test` fails if you forget.
+
+| What | Where |
 | --- | --- |
-| Home, with the spinning globe and both demos | `public/index.html`, `public/hero-globe.js` |
-| Terra Cognita, with demo | `public/terra-cognita.html`, `public/cognita-demo.js` |
-| Terra Altera, with demo | `public/terra-altera.html`, `public/altera-demo.js` |
-| About and work history | `public/about.html` |
+| Header, footer and page settings | `build.mjs` |
+| Home, Projects, Blog, About and the project pages | `pages/*.html` |
+| Announcements | `pages/blog/` |
+| Posts about a project, shown on its page | `pages/terra-cognita/`, `pages/terra-altera/` |
+| Styles, scripts, pictures and demo data | `public/` |
 
-The header and footer are repeated in each page, so change them in all four.
+## Add a post
+
+Add a file such as `pages/blog/my-news.html`. Its name becomes the address, `/blog/my-news`. Start it with:
+
+```html
+<!--
+title: My news
+description: One sentence, shown in the list of posts.
+image: terra-cognita
+date: 2026-12-28
+order: 1
+-->
+```
+
+`image` is a picture in `public/og/`, without `.png`. `order` decides which comes first among posts with the same date. The build adds the post to the blog, the homepage and the project pages by itself.
+
+## Change logs
+
+- Terra Altera: `CHANGELOG.md` at the repository root.
+- This site: `magnaopera-site/CHANGELOG.md`.
+- Terra Cognita: `CHANGELOG.md` in the Terra Cognita repository. Copy it to `changelogs/terra-cognita.md` when it changes.
 
 Preview it locally:
 

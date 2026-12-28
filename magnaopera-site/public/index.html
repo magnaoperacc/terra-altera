@@ -1,16 +1,17 @@
 <!DOCTYPE html>
+<!-- Written by build.mjs. Edit pages/ instead. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <title>Magna Opera</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Great Works is my MO. Interactive map projects by Calvin Carpenter.">
+<meta name="description" content="Home of Terra Cognita and Terra Altera, two apps for making interactive maps. Try the demos and read the latest news.">
 <meta name="theme-color" content="#f4f2ea" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#111417" media="(prefers-color-scheme: dark)">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Magna Opera">
 <meta property="og:title" content="Magna Opera">
-<meta property="og:description" content="Great Works is my MO. Interactive map projects by Calvin Carpenter.">
+<meta property="og:description" content="Home of Terra Cognita and Terra Altera, two apps for making interactive maps. Try the demos and read the latest news.">
 <meta property="og:url" content="https://magnaopera.cc/">
 <meta property="og:image" content="https://magnaopera.cc/og/home.png">
 <meta property="og:image:width" content="1200">
@@ -34,8 +35,8 @@
 <header class="top band">
   <a class="brand" href="/"><svg viewBox="0 0 512 512" width="40" height="40" aria-hidden="true"><use href="#mark"/></svg>Magna Opera</a>
   <nav aria-label="Main">
-    <a href="/terra-cognita">Terra Cognita</a>
-    <a href="/terra-altera">Terra Altera</a>
+    <a href="/projects">Projects</a>
+    <a href="/blog">Blog</a>
     <a href="/about">About</a>
     <button id="theme" type="button" hidden>
       <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/></svg>
@@ -47,11 +48,11 @@
 <main id="main">
 <section class="hero band">
     <div class="intro">
-      <h1>Great Works is my MO.</h1>
-      <p>I’m Calvin Carpenter. I build interactive maps, and I work as a technical support engineer in Las Vegas.</p>
+      <h1>Put your ideas on the map.</h1>
+      <p>Magna Opera makes apps for exploring the world. Map your own data with Terra Cognita, or bring an alternate history to life with Terra Altera.</p>
       <p class="actions">
-        <a class="button" href="#projects">See the projects</a>
-        <a class="button quiet" href="/about">About me</a>
+        <a class="button" href="#projects">Try the projects</a>
+        <a class="button quiet" href="/blog">Read the news</a>
       </p>
     </div>
     <div class="sunrise">
@@ -61,6 +62,17 @@
     <path d="M178 319Q215 316 256 347Q297 316 334 319" fill="none" stroke="var(--mo-logo-monogram)" stroke-width="13" stroke-linejoin="miter" stroke-linecap="butt" />
   </g></g></svg>
       <img class="globe" src="/img/globe.svg" alt="">
+    </div>
+  </section>
+
+  <section class="news band" aria-labelledby="news-h">
+    <h2 id="news-h">New: Terra Cognita MCP</h2>
+    <div>
+      <p class="big">Ask Claude, or another AI assistant that supports MCP, for a map. You get back a link to an interactive map.</p>
+      <p class="actions">
+        <a class="button" href="/blog/terra-cognita-mcp">Read the announcement</a>
+        <a class="text" href="/terra-cognita/mcp">See how to use it</a>
+      </p>
     </div>
   </section>
 
@@ -142,23 +154,35 @@
     </section>
   </div>
 
-  <section class="about band" aria-labelledby="about-h">
-    <h2 id="about-h">About me</h2>
+  <section class="about latest band" aria-labelledby="latest-h">
+    <h2 id="latest-h">Latest news</h2>
     <div>
-      <p class="big">I investigate tough bugs and build AI workflows for the support team at Wispr AI. Before that, I spent four years at Locus Robotics.</p>
-      <p class="actions"><a class="button quiet" href="/about">See my work history</a></p>
+<ul class="posts">
+  <li><h3><a href="/blog/terra-cognita-mcp">Terra Cognita MCP is here</a></h3><p>Ask an AI assistant for a map and get a link to it.</p><p class="meta"><time datetime="2026-12-28">December 28, 2026</time></p></li>
+  <li><h3><a href="/blog/terra-cognita">Terra Cognita is here</a></h3><p>A free app that puts your data on a world map or a globe.</p><p class="meta"><time datetime="2026-12-28">December 28, 2026</time></p></li>
+  <li><h3><a href="/blog/terra-altera">Terra Altera is here</a></h3><p>A free app that turns a picture of an alternate history map into a world you can spin.</p><p class="meta"><time datetime="2026-12-28">December 28, 2026</time></p></li>
+</ul>
+      <p class="actions"><a class="button quiet" href="/blog">Open the blog</a></p>
+    </div>
+  </section>
+
+  <section class="about band" aria-labelledby="about-h">
+    <h2 id="about-h">About</h2>
+    <div>
+      <p class="big">Magna Opera is where I, Calvin Carpenter, share what I build on my own. By day I’m a technical support engineer at Wispr AI.</p>
+      <p class="actions"><a class="button quiet" href="/about">More about me and my work</a></p>
     </div>
   </section>
 </main>
 
 <footer class="band">
-  <h2>Find me elsewhere</h2>
+  <h2>Great Works is my MO.</h2>
   <ul>
-    <li><a href="https://www.linkedin.com/in/calvin-carpenter-19b660231/" rel="me">LinkedIn</a></li>
     <li><a href="https://github.com/magnaoperacc" rel="me">GitHub</a></li>
     <li><a href="https://x.com/magnaoperacc" rel="me">X</a></li>
+    <li><a href="https://www.linkedin.com/in/calvin-carpenter-19b660231/" rel="me">LinkedIn</a></li>
   </ul>
-  <p>Magna Opera, by Calvin Carpenter</p>
+  <p>Magna Opera, by Calvin Carpenter. <a href="/changelog">Site change log</a></p>
 </footer>
 <script src="/theme.js"></script>
 <script src="/vendor/d3-array.min.js"></script>

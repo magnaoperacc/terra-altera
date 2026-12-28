@@ -1,18 +1,24 @@
+import { useEffect } from 'react';
 import { SitePage, SiteLink } from './SiteChrome.jsx';
 import { CONTACT_LINKS } from './contact.js';
 
 const SECTIONS = [
   ['getting-started', 'Getting started'],
+  ['picture', 'Importing a map picture'],
+  ['aligning', 'Lining the picture up with Earth'],
+  ['editing', 'Editing polities'],
   ['exploring', 'Exploring and selecting regions'],
   ['importing', 'CSV and JSON import'],
   ['colouring', 'Colouring and scales'],
   ['timelines', 'Timelines'],
+  ['focus', 'Area of focus'],
   ['exporting', 'Exporting'],
-  ['sharing', 'View-only sharing'],
+  ['sharing', 'Share links and view-only'],
   ['mobile', 'Mobile use'],
   ['offline', 'Offline use'],
   ['troubleshooting', 'Troubleshooting'],
-  ['feedback', 'Bug reports and feature requests']
+  // There is nowhere to send a report until contact.js lists somewhere.
+  ...(CONTACT_LINKS.length ? [['feedback', 'Bug reports and feature requests']] : [])
 ];
 
 function Section({ id, title, children }) {
@@ -28,6 +34,13 @@ function Section({ id, title, children }) {
 }
 
 export default function Support({ path }) {
+  // The browser looks for #section before React has drawn it, so a link
+  // straight to a section has to be followed once the page exists.
+  useEffect(() => {
+    const id = location.hash.slice(1);
+    if (id) document.getElementById(id)?.scrollIntoView();
+  }, []);
+
   return (
     <SitePage
       path={path}
@@ -47,18 +60,17 @@ export default function Support({ path }) {
         <div className="prose support-body">
           <Section id="getting-started" title="Getting started">
             <p>
-              Open <SiteLink to="/app">Terra Altera</SiteLink> and drop in any global alternate history
-              map image (PNG, JPEG, WebP, or GIF) that uses our existing Earth’s coastlines — or pick
-              one of the built-in CC0/public-domain example maps to test immediately.
+              Open <SiteLink to="/app">Terra Altera</SiteLink> and give it a picture of an alternate
+              history world map. It works out how the map was drawn, lines it up with Earth, and turns
+              each country, or <strong>polity</strong>, into something you can edit. There is nothing to
+              install and no account to create.
             </p>
-            <p>
-              The importer runs in three steps: <strong>1 · Upload map</strong>,{' '}
-              <strong>2 · Projection &amp; distort</strong> (automatic projection, central meridian,
-              latitude crop, and Thin-Plate Spline rubber-sheet pins + 3D globe fit check), and{' '}
-              <strong>3 · Detect &amp; edit polities</strong> (brush, flood-fill, eyedropper, source
-              overlay, rename, recolor, merge, split pieces, and absorb). Once imported, your polities
-              open in the Studio.
-            </p>
+            <p>There are three steps, and then your world opens in the Studio:</p>
+            <ol>
+              <li><strong>Upload map</strong>: <a href="#picture">choose or paste a picture</a>.</li>
+              <li><strong>Projection &amp; distort</strong>: <a href="#aligning">check that it lines up</a> with Earth’s coastlines.</li>
+              <li><strong>Detect &amp; edit polities</strong>: <a href="#editing">fix names, colours, and borders</a>.</li>
+            </ol>
             <p>
               The bar at the top (at the bottom on a phone) moves between <strong>Import Map</strong>,{' '}
               <strong>Edit Polities</strong> once you have a world, <strong>Studio</strong> for your own
@@ -68,10 +80,78 @@ export default function Support({ path }) {
               Press <kbd>Escape</kbd> to close a panel; <em>Open panel</em> brings it back.
             </p>
             <p>
-              Your work is saved in this browser automatically. The project menu beside the search
+              Your picture is read in your browser, and your work is saved there automatically. A copy goes
+              to our server only when you <a href="#sharing">copy a share link</a>. The project menu beside the search
               box names, duplicates, and switches between saved projects. Undo and redo are{' '}
               <kbd>⌘Z</kbd> / <kbd>⇧⌘Z</kbd>.
             </p>
+          </Section>
+
+          <Section id="picture" title="Importing a map picture">
+            <p>
+              Drop a PNG, JPEG, WebP, or GIF on the page, click to browse, or paste it
+              with <kbd>Ctrl+V</kbd> or <kbd>⌘V</kbd>. Some browsers also show a <strong>Paste map from
+              clipboard</strong> button. To try the app without a map of your own, pick one of the examples.
+            </p>
+            <ul>
+              <li>The picture must show the whole world with Earth’s real coastlines. Invented continents will not line up.</li>
+              <li>Flat colours, text labels, a cropped Antarctica, a map centred somewhere other than Greenwich, and a map inside a larger poster can all work.</li>
+              <li>If you already have a world saved in this browser, the first step offers to open it, edit it, or clear it.</li>
+            </ul>
+          </Section>
+
+          <Section id="aligning" title="Lining the picture up with Earth">
+            <p>
+              The app compares the picture with 12 map projections and picks the best match. Earth’s
+              coastlines are drawn on top so you can check. If the match is wrong, choose one of
+              the <strong>Runner-ups</strong> or set the projection yourself.
+            </p>
+            <ul>
+              <li><strong>Auto-distort</strong> bends the picture to fit Earth’s borders for you. It is in the toolbar and the side panel.</li>
+              <li><strong>Pin &amp; Distort</strong> (<kbd>1</kbd>) lets you pull a point on the picture to where it belongs. <strong>Drop 5×3 mesh</strong> adds a grid of them.</li>
+              <li><strong>Region Box</strong> (<kbd>2</kbd>) limits the change to one area. Drag a box, then move its pins or auto-distort inside it. <kbd>Esc</kbd> leaves the box.</li>
+              <li><strong>Crop &amp; Frame</strong> (<kbd>3</kbd>) cuts away a frame, legend, or poster around the map.</li>
+              <li><strong>3D Globe Check</strong> (<kbd>4</kbd>) shows the result on a globe.</li>
+            </ul>
+            <p>Choose <strong>Detect polities</strong> when it lines up.</p>
+          </Section>
+
+          <Section id="editing" title="Editing polities">
+            <p>
+              Click a polity on the map or in the list to select it. Change its name, code, colour, and
+              notes in the side panel. Every tool has a key:
+            </p>
+            <ul>
+              <li><strong>Select</strong> (<kbd>V</kbd>): choose a polity. Drag to pan and scroll to zoom.</li>
+              <li><strong>Provinces</strong> (<kbd>P</kbd>): move whole present-day provinces. Choose a polity under <strong>Assign to</strong>, then click a province or drag across several. Shift-click collects them first, so you can assign them together or make a new polity from them.</li>
+              <li><strong>Brush</strong> (<kbd>B</kbd>): paint land. <kbd>[</kbd> and <kbd>]</kbd> change the size. Painting stays on land.</li>
+              <li><strong>Box</strong> (<kbd>R</kbd>) and <strong>Lasso</strong> (<kbd>L</kbd>): draw around the land to assign.</li>
+              <li><strong>Fill</strong> (<kbd>G</kbd>): give a whole connected area to the chosen polity.</li>
+              <li><strong>Pick</strong> (<kbd>I</kbd>): choose a polity by clicking it, then go back to the last tool.</li>
+            </ul>
+            <p>
+              Provinces moved whole keep their real borders in the Studio. About 500 very small provinces,
+              less than roughly 14 km across, cannot be moved on their own.
+            </p>
+            <p>
+              Hold <kbd>Space</kbd> and drag to pan with any tool, press <kbd>+</kbd>, <kbd>−</kbd>,
+              or <kbd>0</kbd> to zoom, and <kbd>Ctrl+Z</kbd> or <kbd>Ctrl+Y</kbd> (<kbd>⌘</kbd> on a Mac) to undo or
+              redo. The <strong>Original map</strong> slider shows your picture on top so you can compare.
+            </p>
+            <h3>Joining and splitting</h3>
+            <ul>
+              <li><strong>Merge into…</strong> joins the selected polity to another. To join several, tick them in the list and choose <strong>Merge</strong>.</li>
+              <li><strong>Split pieces</strong> makes each separate territory its own polity.</li>
+              <li><strong>Absorb</strong> removes a polity and gives its land to its neighbours. Use it for specks left by text.</li>
+            </ul>
+            <h3>Map settings</h3>
+            <ul>
+              <li><strong>Border smoothing</strong>: gentle, medium, strong, or off.</li>
+              <li><strong>Fill cut-off north &amp; south land</strong>: extends colours to the poles when the picture was cropped.</li>
+              <li><strong>Natural Earth borders</strong>: gives a polity the exact present-day borders of a country.</li>
+              <li><strong>Re-run automatic detection</strong>: change how similar colours are joined and how small a territory can be, then detect again. This replaces the edits you have made.</li>
+            </ul>
+            <p>Choose <strong>Open in Studio</strong> when you are done. <strong>Edit Polities</strong> brings you back.</p>
           </Section>
 
           <Section id="exploring" title="Exploring and selecting regions">
@@ -144,6 +224,14 @@ CHN,14687744000000,17820460000000,17881782000000`}</pre>
             </ul>
           </Section>
 
+          <Section id="focus" title="Area of focus">
+            <p>
+              A focus outlines one area, dims everything around it, and moves the view to fit. It never
+              changes the data. Focus on a region from its panel, or choose <strong>View → Draw an
+              area</strong> and drag on the 2D map. The bar over the map refits, changes, or clears it.
+            </p>
+          </Section>
+
           <Section id="exporting" title="Exporting">
             <p>Open <strong>Export</strong>.</p>
             <ul>
@@ -152,21 +240,31 @@ CHN,14687744000000,17820460000000,17881782000000`}</pre>
               <li>The colour scale and the year stamp are optional. Value labels are drawn exactly as they appear on screen.</li>
               <li>Standard image exports carry the Terra Cognita mark in the top-right corner.</li>
             </ul>
+            <p>
+              <strong>Download standalone interactive HTML</strong> saves the current map as one file that
+              opens in a browser without a connection. Whoever opens it can switch between the globe and
+              the 2D map, search, and look at regions, but cannot edit. Anyone who has the file can read
+              the data in it.
+            </p>
             <p>The same panel downloads the data itself, as a JSON project or a CSV, and an imported world’s borders as GeoJSON. On the 2D map it also offers a <strong>Pixel map</strong>: the whole world in solid colours with crisp edges.</p>
           </Section>
 
-          <Section id="sharing" title="View-only sharing">
+          <Section id="sharing" title="Share links and view-only">
             <p>
               <em>Copy shareable link</em> saves a copy of the map on our server and copies a
               short link to it. The copy holds your imported world and its data, colours, scales, projection, area
-              of focus, timeline, and current year.
+              of focus, timeline, and current year. The original picture is not included.
             </p>
             <p>
-              Switch on <strong>View only</strong> before copying and the recipient gets an
-              exploring-but-not-editing version: they can rotate, search, select regions, run the
-              timeline, and switch views, but data, colours, scales, and appearance are locked.
-              A <em>Make an editable copy</em> button turns it back into a normal, independent
-              workspace on their machine.
+              A link is a copy. Changes you make later do not reach people who already have it, so copy
+              a new link to send them.
+            </p>
+            <p>
+              Switch on <strong>View only</strong> before copying to hide the editing controls. The
+              recipient can explore, search, select regions, and play the timeline, but cannot edit the
+              world, the data, or the colour scale. They can still change the projection, layers, and
+              land, water, and border colours for themselves. <em>Make an editable copy</em> turns the map
+              into a project of their own.
             </p>
             <p className="callout">
               Anyone with the link can open the map and read its data, and view-only does not change
@@ -177,7 +275,7 @@ CHN,14687744000000,17820460000000,17881782000000`}</pre>
             <p>
               Links made before December 2026 carried the whole map in the address. They no longer
               open, so copy a new link from your project. To send a map without saving it on the
-              server, use a JSON project instead.
+              server, use a JSON project or an interactive HTML file instead.
             </p>
           </Section>
 
@@ -192,18 +290,25 @@ CHN,14687744000000,17820460000000,17881782000000`}</pre>
 
           <Section id="offline" title="Offline use">
             <p>
-              Terra Altera can be built as a single self-contained HTML file with the geography,
-              fonts, styles, and code embedded. Opening it makes no network requests at all — it
-              works on a plane, on an air-gapped machine, or from a USB stick.
+              The hosted app needs a connection to load. To look at a map without one,
+              use <strong>Download standalone interactive HTML</strong> under <a href="#exporting">Export</a>. Keep
+              a JSON project too if you want to carry on editing later.
             </p>
             <p>
-              The offline file always opens directly in the workspace; the public pages are part
-              of the hosted site only.
+              Developers with the source code can build the whole workspace as one HTML file that works
+              without a connection, using <code>npm run build:offline</code>. It cannot make or open share
+              links.
             </p>
           </Section>
 
           <Section id="troubleshooting" title="Troubleshooting">
             <dl className="faq">
+              <dt>The coastlines do not match my picture.</dt>
+              <dd>Try a runner-up projection, then crop away any frame or legend. Use <strong>Auto-distort</strong>, and a region box for one stubborn area.</dd>
+
+              <dt>Two countries came out as one, or one came out as several.</dt>
+              <dd>Open <strong>Re-run automatic detection</strong> and change the colour merge sensitivity. You can also use <strong>Split pieces</strong> or <strong>Merge into…</strong> to fix one by hand.</dd>
+
               <dt>My CSV imported but some rows were “not found”.</dt>
               <dd>The first column did not match a code or a name. Download a CSV template from <strong>Data</strong> and compare spellings — it lists every accepted code.</dd>
 
@@ -217,18 +322,18 @@ CHN,14687744000000,17820460000000,17881782000000`}</pre>
               <dd>WebGL is unavailable or disabled. The app switches to the 2D map on its own; every feature except the 3D view still works.</dd>
 
               <dt>A shared link will not open.</dt>
-              <dd>Check that the whole link was copied. A shared map is deleted after a year without being opened, and links made before December 2026 no longer work. Ask the sender for a new one.</dd>
+              <dd>Check that the whole link was copied. A shared map is deleted after at least a year without being opened, and links made before December 2026 no longer work. Ask the sender for a new one.</dd>
 
               <dt>My work disappeared.</dt>
               <dd>State is kept in this browser’s local storage for this site. Private windows, cleared site data, and a different browser or device all start empty. Export JSON for anything you want to keep.</dd>
             </dl>
           </Section>
 
-          <Section id="feedback" title="Bug reports and feature requests">
-            {!!CONTACT_LINKS.length && <p>
+          {!!CONTACT_LINKS.length && <Section id="feedback" title="Bug reports and feature requests">
+            <p>
               Bug reports are welcome, especially with the dataset that triggered them. The
               contact links live on the <SiteLink to="/about">About page</SiteLink>.
-            </p>}
+            </p>
             <p>Useful things to include in a report:</p>
             <ul>
               <li>What you expected and what happened instead.</li>
@@ -236,7 +341,7 @@ CHN,14687744000000,17820460000000,17881782000000`}</pre>
               <li>Browser and device.</li>
               <li>A share link or an exported JSON file that reproduces it.</li>
             </ul>
-          </Section>
+          </Section>}
         </div>
       </div>
     </SitePage>
