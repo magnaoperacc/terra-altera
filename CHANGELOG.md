@@ -2,7 +2,7 @@
 
 What changed in Terra Altera, newest first. Dates are Las Vegas time. Entries before December 28, 2026 were written afterwards from the project's commit history.
 
-The Magna Opera website is in this repository too. It has [its own change log](magnaopera-site/CHANGELOG.md).
+The Magna Opera website has [its own change log](https://magnaopera.cc/changelog).
 
 ## December 28, 2026
 
