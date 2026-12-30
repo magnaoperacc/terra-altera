@@ -22,8 +22,12 @@ import './altera.css';
 //      into Terra Altera's full 2D/3D studio!
 // ---------------------------------------------------------------------------
 
-const DEFAULT_EXTRACT_OPTIONS = {
+export const DEFAULT_EXTRACT_OPTIONS = {
   colorTolerance: 18,
+  hueToleranceDeg: 21,
+  darkBorderLum: 62,
+  borderMaxWidth: 3,
+  borderBarrierRatio: 0.45,
   minAreaPct: 0.02,
   maxPolities: 240,
   cleanTextAndBorders: true,
