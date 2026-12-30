@@ -7,6 +7,7 @@ import { DEFAULT_ALIGNMENT } from './projections.js';
 import { loadProvinces } from './provinces.js';
 import { EXAMPLE_MAPS, loadImageFromFile, loadImageFromUrl } from './storage.js';
 import { vectorizePolityDocument } from './vectorize.js';
+import { packDraft, unpackDraft } from './draft.js';
 import { consumeRouteParam, getRouteSearch } from '../router.js';
 import { AlignmentStage } from './AlignmentStage.jsx';
 import { PolityEditorStage } from './PolityEditorStage.jsx';
@@ -39,12 +40,17 @@ export function AlteraWorkflow({
   baseCountries,
   initialStep = 'upload',
   existingWorld = null,
-  savedWorldSummary = null,
-  onResumeSavedWorld = null,
-  onEditSavedWorld = null,
-  onClearSavedWorld = null,
+  // Work left unfinished earlier, from `packDraft`; `onDraft(draft, name)` receives it as it grows.
+  initialDraft = null,
+  onDraft = null,
+  // Other ways to begin, shown on the first step.
+  starts = null,
   initialFile = null,
   onConsumeInitialFile = null,
+  onOtherFile = null,
+  onReplace = null,
+  // An existing world keeps the name in the bar above; only an import is named here.
+  named = true,
   onComplete,
   onCancel
 }) {
@@ -64,6 +70,7 @@ export function AlteraWorkflow({
   const rootRef = useRef(null);
   const consumedExampleRef = useRef(false);
   const consumedFileRef = useRef(null);
+  const [resuming, setResuming] = useState(!!initialDraft);
 
   // Build reference Earth land masks & coastline vectors lazily so Step 1 Upload
   // paints instantaneously (<20 ms) without rasterizing the 2880×1440 grid up front!
@@ -91,14 +98,14 @@ export function AlteraWorkflow({
 
   // Sync if user opens Edit directly on an existing imported world.
   useEffect(() => {
-    if (initialStep === 'edit' && existingWorld?.doc && !doc) {
+    if (!initialDraft && initialStep === 'edit' && existingWorld?.doc && !doc) {
       setDoc(existingWorld.doc);
       setWorldName(existingWorld.name || 'Alternate Earth');
       if (existingWorld.alignment) setAlignment(existingWorld.alignment);
       if (existingWorld.extractionOptions) setExtractOptions(existingWorld.extractionOptions);
       setStep('edit');
     }
-  }, [initialStep, existingWorld, doc]);
+  }, [initialDraft, initialStep, existingWorld, doc]);
 
   const processLoadedImage = useCallback((loaded) => {
     if (!detectMask) {
@@ -143,8 +150,59 @@ export function AlteraWorkflow({
     });
   }, [detectMask]);
 
+  // --- the draft ---------------------------------------------------------------
+  // Kept from the moment the picture loads, or from the first change to an
+  // existing world, until it is used. Leaving at any point loses nothing.
+  useEffect(() => {
+    if (!initialDraft) return undefined;
+    let live = true;
+    unpackDraft(initialDraft).then((kept) => {
+      if (!live) return;
+      setImage(kept.image); setDetection(kept.detection); setAlignment(kept.alignment || DEFAULT_ALIGNMENT);
+      setExtractOptions(kept.extractOptions || DEFAULT_EXTRACT_OPTIONS); setDoc(kept.doc);
+      setWorldName(kept.worldName || 'Alternate Earth'); setStep(kept.step);
+    }).catch((err) => { if (live) setError(`Could not reopen this draft: ${err.message}`); })
+      .finally(() => { if (live) setResuming(false); });
+    return () => { live = false; };
+  }, [initialDraft]);
+  // Closed before the projection had been detected: pick up from the picture.
+  const redetected = useRef(false);
+  useEffect(() => {
+    if (resuming || redetected.current || !initialDraft || !image || detection || doc || !detectMask) return;
+    redetected.current = true;
+    processLoadedImage(image);
+  }, [resuming, initialDraft, image, detection, doc, detectMask, processLoadedImage]);
+
+  const work = useRef(null);
+  const finished = useRef(false);
+  const pending = useRef(0);
+  const reportDraft = useRef(null);
+  reportDraft.current = () => {
+    clearTimeout(pending.current); pending.current = 0;
+    if (finished.current || !work.current) return;
+    onDraft?.(packDraft(work.current), work.current.worldName.trim());
+  };
+  const untouched = isEditingExisting && doc === existingWorld?.doc && alignment === (existingWorld?.alignment || DEFAULT_ALIGNMENT);
+  const firstWork = useRef(true);
+  useEffect(() => {
+    if (resuming || (!image && !isEditingExisting && !doc) || (untouched && !initialDraft)) { work.current = null; return; }
+    work.current = { mode: initialStep, step, image, detection, alignment, extractOptions, doc, worldName };
+    // Reopening a draft is not a change to it.
+    if (firstWork.current && initialDraft) { firstWork.current = false; return; }
+    clearTimeout(pending.current);
+    pending.current = setTimeout(() => reportDraft.current(), 700);
+  }, [resuming, untouched, isEditingExisting, initialDraft, initialStep, step, image, detection, alignment, extractOptions, doc, worldName]);
+  useEffect(() => {
+    const now = () => { if (pending.current) reportDraft.current(); };
+    const hidden = () => { if (document.visibilityState === 'hidden') now(); };
+    document.addEventListener('visibilitychange', hidden);
+    window.addEventListener('pagehide', now);
+    return () => { document.removeEventListener('visibilitychange', hidden); window.removeEventListener('pagehide', now); now(); };
+  }, []);
+
   const handleFile = useCallback(async (file) => {
     if (!file) return;
+    if (onOtherFile && /\.(json|csv)$/i.test(file.name)) { onOtherFile(file); return; }
     if (!/^image\//i.test(file.type) && !/\.(png|jpe?g|webp|gif|bmp)$/i.test(file.name)) {
       setError('Please upload an image file (PNG, JPEG, WebP, or GIF).');
       return;
@@ -158,7 +216,7 @@ export function AlteraWorkflow({
       setBusy('');
       setError(err.message);
     }
-  }, [processLoadedImage]);
+  }, [processLoadedImage, onOtherFile]);
 
   // Process a map image dropped directly onto the Studio stage once Earth mask is ready.
   useEffect(() => {
@@ -240,7 +298,7 @@ export function AlteraWorkflow({
   }, [image, alignment, extractMask, extractOptions, detection]);
 
   const handleImportIntoStudio = () => {
-    if (!doc) return;
+    if (!doc || finished.current) return;
     setBusy('Anchoring coastlines to Natural Earth 10m and building 2D & 3D geometry…');
     requestAnimationFrame(() => {
       setTimeout(async () => {
@@ -255,7 +313,9 @@ export function AlteraWorkflow({
             earthMask: editorMask,
             borderSmoothing: extractOptions.borderSmoothing ?? 'gentle'
           });
-          onComplete({
+          reportDraft.current(); // Kept in case finishing fails.
+          finished.current = true;
+          await onComplete({
             name: worldName.trim() || 'Alternate Earth',
             alignment,
             extractionOptions: extractOptions,
@@ -263,6 +323,7 @@ export function AlteraWorkflow({
             regions
           });
         } catch (err) {
+          finished.current = false;
           setError(`Could not build world geometry: ${err.message}`);
         } finally {
           setBusy('');
@@ -274,7 +335,8 @@ export function AlteraWorkflow({
   return (
     <section ref={rootRef} className="altera-workflow" aria-label="Terra Altera Map Importer">
       <div className="altera-workflow-header">
-        <div className="altera-stepper" role="navigation" aria-label="Import steps">
+        {/* Changing borders is one screen. Another picture is asked for by name, with a warning. */}
+        {isEditingExisting ? <strong className="altera-editing">Edit borders</strong> : <div className="altera-stepper" role="navigation" aria-label="Import steps">
           <button
             className={`altera-step ${step === 'upload' ? 'active' : image ? 'done' : ''}`}
             onClick={() => setStep('upload')}
@@ -300,7 +362,7 @@ export function AlteraWorkflow({
             <span className="altera-step-num">3</span>
             <span>Detect &amp; edit polities</span>
           </button>
-        </div>
+        </div>}
 
         <div className="altera-header-actions">
           <button
@@ -313,7 +375,7 @@ export function AlteraWorkflow({
           </button>
           {onCancel && (
             <button className="btn" onClick={onCancel}>
-              Back to studio
+              Close
             </button>
           )}
         </div>
@@ -348,40 +410,18 @@ export function AlteraWorkflow({
       )}
 
       <div className="altera-workflow-body">
-        {step === 'upload' && (
+        {resuming && <div className="altera-busy-bar" role="status"><span className="altera-spinner" aria-hidden="true" /><span>Reopening your draft…</span></div>}
+        {!resuming && step === 'upload' && (
           <div className="altera-upload-view">
             <div className="altera-upload-hero">
-              <span className="cu-label">Terra Altera · Map Importer</span>
-              <h1>Import an alternate history world map</h1>
+              <span className="cu-label">{initialStep === 'replace' ? 'Replace map picture' : 'New world'}</span>
+              <h1>{initialStep === 'replace' ? 'Choose the new picture' : 'Start from a picture of a map'}</h1>
               <p className="dim">
                 Upload any <strong>global map using our existing Earth&apos;s geography</strong>. Terra Altera automatically
                 detects its projection, central meridian, and framing — lets you distort borders to fit Earth — and
                 extracts editable polities onto both a 3D globe and 2D projections.
               </p>
             </div>
-
-            {savedWorldSummary && (
-              <div className="altera-saved-banner" role="region" aria-label="Saved alternate history world">
-                <div className="altera-saved-meta">
-                  <span className="cu-label">Saved in this browser</span>
-                  <strong>{savedWorldSummary.name}</strong>
-                  <span className="dim small">
-                    {savedWorldSummary.polityCount} polities{savedWorldSummary.projection ? ` · ${savedWorldSummary.projection}` : ''}
-                  </span>
-                </div>
-                <div className="altera-btn-row">
-                  {onResumeSavedWorld && (
-                    <button className="btn primary" onClick={onResumeSavedWorld}>Open in Studio →</button>
-                  )}
-                  {onEditSavedWorld && (
-                    <button className="btn" onClick={onEditSavedWorld}>Edit polities</button>
-                  )}
-                  {onClearSavedWorld && (
-                    <button className="btn" onClick={onClearSavedWorld} title="Remove the saved world from this browser">Clear</button>
-                  )}
-                </div>
-              </div>
-            )}
 
             <div
               className={`altera-dropzone ${dragActive ? 'dragging' : ''}`}
@@ -419,6 +459,8 @@ export function AlteraWorkflow({
                 }}
               />
             </div>
+
+            {starts}
 
             {canReadClipboard() && (
               <button className="btn altera-paste-btn" disabled={!!busy || !detectMask} onClick={handlePasteButton}>
@@ -475,7 +517,8 @@ export function AlteraWorkflow({
             onChangeExtractOptions={setExtractOptions}
             onReExtract={image ? () => runPolityDetection(extractOptions) : null}
             worldName={worldName}
-            onChangeWorldName={setWorldName}
+            onChangeWorldName={named ? setWorldName : null}
+            onReplace={onReplace}
             onBack={image ? () => setStep('align') : null}
             onImportWorld={handleImportIntoStudio}
           />

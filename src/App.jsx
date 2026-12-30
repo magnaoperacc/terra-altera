@@ -2,19 +2,19 @@ import { PixelMapPanel } from './ui/panels/PixelMapPanel.jsx';
 import { exportPixelPNG } from './pixelPng.js';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import MapView, { PROJECTIONS } from './MapView.jsx';
-import { useStore, set, undo, redo, getState, loadDocument, viewDocument, leaveView, keepViewedCopy, commit, normalizeTimeline, normalizeRotation, setFocus, clearFocus, clearSelection, putSeries, createProject, switchDestination } from './store.js';
+import { useStore, set, undo, redo, getState, commit, normalizeTimeline, setFocus, clearFocus, clearSelection, putSeries } from './store.js';
 import { loadRegions, loadRaw, labelPoint, regionCentroid } from './geo.js';
 import { clampIndex, hasTimeline, timelineExtent, timelineFrame, yearAt } from './timeline.js';
 import { codesTemplateCSV, csvToData, csvToTimeline, dataToCSV, isTimelineCSV, timelineTemplateCSV, mergeDataPatch, parseCSV } from './parsers.js';
 import { sanitizePayload } from './share.js';
-import { createShareLink, loadSavedMap } from './savedMap.js';
+import { createShareLink } from './savedMap.js';
 import { getMapPalette } from './palette.js';
 import { dimOutsideFocus, focusFor, focusForBox, focusMembership, isBoxFocus, normalizeFocus, resolveFocus } from './focus.js';
 import { analyzeFields, analyzeFrameFields, buildColorModel, defaultChoropleth } from './choropleth.js';
 import {
   SearchBox, RegionPanel, Tooltip, TimelinePanel, ThemeSwitch, SharePanel, HistoryButtons, Toast,
   download, downloadBlob, DataPanel, ChoroplethPanel, Legend, AppearancePanel, ValueLabels,
-  WorkPanel, WorkNav, ExplorePanel, Onboarding, FocusBar, FieldSwitch, NumbersPanel
+  WorkPanel, WorkNav, ExplorePanel, FocusBar, FieldSwitch, NumbersPanel
 } from './ui.jsx';
 import { CSVPreview } from './ui/overlays/CSVPreview.jsx';
 import { ResponsiveBrand } from './site/Brand.jsx';
@@ -24,19 +24,21 @@ import { frameLabels, placeLabels } from './labels.js';
 import logoMarkLight from './assets/logo-mark-light.svg';
 import logoMarkDark from './assets/logo-mark-dark.svg';
 
-import { DESTINATION_PANELS, destinationFor } from './workspace.js';
-import { ProjectsMenu } from './ui/common/ProjectsMenu.jsx';
 import { CountryExplorer, ExplorerCountryDetail } from './ui/panels/CountryExplorer.jsx';
 import { sourceCredits, observationCSV } from './worldBank.js';
-import { normalizeDataset } from './datasets.js';
 import { useFeatureFlags, refreshFeatureFlags } from './features.js';
 import { AlteraWorkflow } from './altera/AlteraWorkflow.jsx';
 import { mapImageFromPaste } from './altera/clipboard.js';
 import { loadProvinces } from './altera/provinces.js';
 import { decodeAlteraWorldDoc, deserializeAlteraWorld, serializeAlteraWorld } from './altera/storage.js';
+import { editedWorld, replacedWorld } from './altera/worldPatch.js';
 import { exportInteractiveHtmlArtifact } from './altera/htmlArtifact.js';
 import { regionsToGeoJSON } from './altera/vectorize.js';
-import { consumeRouteParam, getRouteSearch, isOffline } from './router.js';
+import { isOffline } from './router.js';
+import { APP } from './worlds/app.js';
+import { fileSlug, isWholeProject } from './worlds/files.js';
+import { readDraft, removeDraft, writeDraft } from './worlds/library.js';
+import { downloadOpenWorld, SaveNotice, WorldBar } from './worlds/WorldBar.jsx';
 
 const AdminPortal = lazy(() => import('./ui/panels/AdminPortal.jsx'));
 const GlobeView = lazy(() => import('./GlobeView.jsx'));
@@ -44,18 +46,11 @@ const GlobeView = lazy(() => import('./GlobeView.jsx'));
 // Sheets that open over the right of the stage, on either destination.
 const UTILITY_PANELS = ['view', 'export'];
 
-function detectWebGL() {
-  try {
-    let c = document.createElement('canvas');
-    const context = c.getContext('webgl2') || c.getContext('webgl');
-    const supported = !!context;
-    context?.getExtension('WEBGL_lose_context')?.loseContext();
-    c = null;
-    return supported;
-  } catch { return false; }
-}
-
-export default function App() {
+/**
+ * The map screen, for whatever is open in the store: a world, present-day Earth,
+ * or someone else's view-only map. `Workspace` mounts a new one for each.
+ */
+export default function App({ file = null, message = '', onProject, onStartCSV, onPicture, onKeepCopy, onLoadNewer } = {}) {
   const featureFlags = useFeatureFlags();
   const s = useStore((x) => x);
   const [globeMounted, setGlobeMounted] = useState(false);
@@ -66,40 +61,25 @@ export default function App() {
   const [artifactWorld, setArtifactWorld] = useState(null);
   const [geoRegions, setGeoRegions] = useState([]);
   const [baseCountries, setBaseCountries] = useState([]);
-  const [alteraMode, setAlteraMode] = useState(() => {
-    if (isLockedArtifact) return null;
-    const params = new URLSearchParams(getRouteSearch());
-    if (params.get('admin') === '1') return null;
-    if (typeof location !== 'undefined' && /^#[dm]=/.test(location.hash)) return null;
-    // Always open cleanly on Step 1 (Upload) when entering /app so a previously
-    // cached map never traps the user or blocks startup; saved worlds are offered
-    // via a fast Resume / Clear card without running background vectorization.
-    return 'upload';
-  });
-  const [alteraSession, setAlteraSession] = useState(0);
-  const [pendingUploadFile, setPendingUploadFile] = useState(null);
-  const openAltera = useCallback((mode, droppedFile = null) => {
-    if (isLockedArtifact) return;
-    setPendingUploadFile(droppedFile);
-    setAlteraSession((n) => n + 1);
-    setAlteraMode(mode);
-  }, [isLockedArtifact]);
-  useEffect(() => {
-    consumeRouteParam('import');
-  }, []);
+  // The polity editor, over the map: null, 'edit', or 'replace' (another picture).
+  const [alteraMode, setAlteraMode] = useState(null);
+  const [borderDraft, setBorderDraft] = useState(null);
+  const [draftChoice, setDraftChoice] = useState(null);
+  const [replacing, setReplacing] = useState(false);
+  const onEarth = s.destination === 'explore';
+  const defaultPanel = onEarth ? 'explore' : 'data';
   const [loadError, setLoadError] = useState('');
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [rivers, setRivers] = useState(null);
   const [lakes, setLakes] = useState(null);
   const [hover, setHover] = useState(null);
   const [toast, setToast] = useState('');
-  const [linkError, setLinkError] = useState('');
   const [loading, setLoading] = useState(true);
   const [panel, setPanel] = useState(() => {
     if (isLockedArtifact) return null;
     if (typeof location !== 'undefined' && new URLSearchParams(location.search).get('admin') === '1') return 'admin';
-    if (typeof location !== 'undefined' && /^#[dm]=/.test(location.hash)) return null;
-    return getState().alteraWorld ? null : (DESTINATION_PANELS[getState().destination] || 'explore');
+    if (getState().viewOnly || getState().alteraWorld) return null;
+    return defaultPanel;
   });
   useEffect(() => {
     if ((!featureFlags.timeline && panel === 'timeline') || (s.viewOnly && panel === 'admin')) setPanel(null);
@@ -111,15 +91,8 @@ export default function App() {
   const showPanel = (next) => {
     if (getState().viewOnly && ['data', 'style', 'timeline'].includes(next)) next = 'export';
     if (!featureFlags.timeline && next === 'timeline') next = 'data';
-    const destination = next === 'explore' ? 'explore' : ['data', 'style', 'timeline'].includes(next) ? 'create' : null;
-    if (destination && !s.viewOnly) switchDestination(destination);
     setPanel(next);
   };
-  const lastDestination = useRef(s.destination);
-  useEffect(() => {
-    if (lastDestination.current !== s.destination && !s.viewOnly) setPanel(DESTINATION_PANELS[s.destination]);
-    lastDestination.current = s.destination;
-  }, [s.destination, s.viewOnly]);
   const pickPanel = (next) => {
     if (panel === 'data' && jsonDraft.trim() && next !== 'data') setPendingPanel(next);
     else showPanel(next);
@@ -136,7 +109,6 @@ export default function App() {
   });
   const [exampleBusy, setExampleBusy] = useState(false);
   const [shareOptions, setShareOptions] = useState({ viewOnly: false, interactiveTimeline: true });
-  const [incomingShare, setIncomingShare] = useState(null);
   const [csvPreview, setCSVPreview] = useState(null);
   const [draggingFile, setDraggingFile] = useState(false);
   const dragDepth = useRef(0);
@@ -167,42 +139,7 @@ export default function App() {
   }, []);
   useEffect(() => () => clearTimeout(toastTimer.current), []);
 
-  // --- startup: WebGL check + share-link hash ---------------------------------
-  useEffect(() => {
-    const webglOk = detectWebGL();
-    const patch = { webglOk };
-    if (!webglOk) { patch.view = 'map'; }
-    set(patch);
-    if (!webglOk) say('WebGL unavailable — using the 2D map.');
-
-    // Pasting a share link into an already-open tab only changes the hash, so
-    // the load has to be driven by hashchange as well as by first paint.
-    let lastHash = '';
-    const openFromHash = (announce) => {
-      const match = location.hash.match(/^#([dm])=(.+)$/);
-      if (!match || match[0] === lastHash) return;
-      const opened = lastHash = match[0];
-      setLinkError('');
-      // Links used to carry the whole map after #d=. Say so rather than open nothing.
-      (match[1] === 'm' ? loadSavedMap(match[2]) : Promise.reject(new Error('it is an old type of link that no longer works. Ask the sender for a new one')))
-        .then((p) => {
-          // A slow saved map must not replace a link opened after it.
-          if (opened !== lastHash) return;
-          // A view-only map is looked at, not opened as a project, so there is
-          // nothing to replace. Any other link becomes the visitor's to edit.
-          if (!p.viewOnly) leaveView();
-          const current = getState();
-          if (!p.viewOnly && (Object.keys(current.data).length || hasTimeline(current.timeline) || current.points?.length || current.alteraWorld)) setIncomingShare(p);
-          else { setIncomingShare(null); applyPayload(p); if (announce && !p.retiredHistory) say('Loaded visualization from share link.'); }
-        })
-        .catch((e) => { if (opened === lastHash) setLinkError(e.message); });
-    };
-    openFromHash(true);
-    const onHash = () => openFromHash(true);
-    window.addEventListener('hashchange', onHash);
-    return () => window.removeEventListener('hashchange', onHash);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [say]);
+  useEffect(() => { if (message) say(message); }, [message, say]);
 
   // Theme and favicon are applied for every route by `useThemeSync` in Root.
 
@@ -281,15 +218,6 @@ export default function App() {
 
   const alteraWorldCacheRef = useRef(new WeakMap());
 
-  const savedWorldSummary = useMemo(() => {
-    if (isLockedArtifact || !s.alteraWorld || !Array.isArray(s.alteraWorld.polities)) return null;
-    return {
-      name: s.alteraWorld.name || 'Alternate Earth',
-      polityCount: s.alteraWorld.polities.length,
-      projection: s.alteraWorld.alignment?.projection || ''
-    };
-  }, [isLockedArtifact, s.alteraWorld]);
-
   // Fast ~3ms RLE-only decode when editing polities (zero vectorization overhead!).
   const editableAlteraWorld = useMemo(() => {
     if (isLockedArtifact || alteraMode !== 'edit' || !s.alteraWorld) return null;
@@ -325,57 +253,49 @@ export default function App() {
   const usingAlteraWorld = !!(activeAlteraWorld && s.showAlteraWorld !== false && s.destination !== 'explore');
   const regions = usingAlteraWorld ? activeAlteraWorld.regions : geoRegions;
 
-  const clearSavedAlteraWorld = useCallback(() => {
-    commit({ alteraWorld: null, data: {}, focus: null, selection: null });
-    set({ showAlteraWorld: false });
-    say('Cleared saved world from this browser.');
-  }, [say]);
-
-  const handleAlteraComplete = useCallback((world) => {
-    const serialized = serializeAlteraWorld(world);
-    if (serialized && world.regions?.length) {
-      alteraWorldCacheRef.current.set(serialized, world);
-    }
-    const preserveCustom = alteraMode === 'edit';
-    const prevData = preserveCustom ? (getState().data || {}) : {};
-    const nextData = {};
-    for (const p of world.doc.polities) {
-      const existing = prevData[p.key];
-      const customFields = (existing?.fields || []).filter((f) => f.k !== 'Area (km²)' && f.k !== 'Notes');
-      const fields = [
-        { k: 'Area (km²)', v: Number(p.areaKm2 || 0).toLocaleString() },
-        ...(p.notes ? [{ k: 'Notes', v: p.notes }] : []),
-        ...customFields
-      ];
-      nextData[p.key] = { color: p.color, fields };
-    }
-    switchDestination('create');
-    commit({
-      alteraWorld: serialized,
-      data: nextData,
-      focus: null,
-      selection: null
-    });
-    const nextProj = PROJECTIONS[world.alignment?.projection] ? world.alignment.projection : getState().projection;
+  // --- the polity editor ---------------------------------------------------------
+  const worldId = s.world?.id;
+  const draftQueue = useRef(Promise.resolve());
+  const keepDraft = useCallback((draft) => {
+    draftQueue.current = draftQueue.current.then(() => writeDraft(worldId, draft)).catch(() => say('Could not keep these border edits as a draft. Apply them before you leave.'));
+  }, [worldId, say]);
+  const dropDraft = useCallback(() => {
+    draftQueue.current = draftQueue.current.then(() => removeDraft(worldId)).catch(() => {});
+    return draftQueue.current;
+  }, [worldId]);
+  const openBorders = async () => {
+    await draftQueue.current;
+    const draft = worldId ? await readDraft(worldId).catch(() => null) : null;
+    if (draft) { setDraftChoice(draft); return; }
+    setBorderDraft(null); setAlteraMode('edit');
+  };
+  const applyBorders = useCallback(async (world) => {
+    // The world has one name, whatever the picture was called.
+    const named = { ...world, name: getState().world?.name || world.name };
+    const serialized = serializeAlteraWorld(named);
+    if (serialized && world.regions?.length) alteraWorldCacheRef.current.set(serialized, named);
+    const replace = alteraMode === 'replace';
+    commit((replace ? replacedWorld : editedWorld)(getState(), named, serialized));
     set({
-      showAlteraWorld: true,
-      projection: nextProj,
-      onboarded: true,
-      sources: { ...getState().sources, data: { kind: 'altera', name: world.name } }
+      selection: null, playing: false,
+      ...(replace ? { frameIndex: 0, ...(PROJECTIONS[world.alignment?.projection] ? { projection: world.alignment.projection } : {}) } : {})
     });
-    setAlteraMode(null);
-    setPanel(null);
-    say(`Imported "${world.name}" — ${world.regions.length} polities ready in 2D and 3D.`);
-  }, [alteraMode, say]);
+    setAlteraMode(null); setBorderDraft(null); setPanel(null);
+    say(replace ? `Replaced the map — ${world.regions.length} polities. Undo brings the old one back.` : `Borders updated — ${world.regions.length} polities.`);
+    await dropDraft();
+  }, [alteraMode, say, dropDraft]);
+
+  const worldName = () => getState().world?.name || getState().shareMeta?.title || (getState().destination === 'explore' ? 'Present-day Earth' : `Untitled ${APP.noun}`);
+  /** The one name also titles links and pictures. */
+  const shownMeta = () => (getState().world ? { ...getState().shareMeta, title: getState().world.name } : getState().shareMeta);
 
   const exportAlteraGeoJSON = useCallback(() => {
     if (!activeAlteraWorld) return;
     const fc = regionsToGeoJSON(activeAlteraWorld.regions, {
-      title: activeAlteraWorld.name,
+      title: worldName(),
       alignment: activeAlteraWorld.alignment
     });
-    const slug = (activeAlteraWorld.name || 'terra-altera').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'terra-altera';
-    download(`${slug}.geojson`, JSON.stringify(fc, null, 2), 'application/geo+json');
+    download(`${fileSlug(worldName())}.geojson`, JSON.stringify(fc, null, 2), 'application/geo+json');
     say(`Exported ${activeAlteraWorld.regions.length} polities to GeoJSON.`);
   }, [activeAlteraWorld, say]);
 
@@ -388,7 +308,7 @@ export default function App() {
         loadRaw('rivers').catch(() => null),
         loadRaw('lakes').catch(() => null)
       ]);
-      const title = (usingAlteraWorld ? activeAlteraWorld?.name : st.shareMeta?.title) || 'Terra Altera Interactive Map';
+      const title = worldName();
       const blob = await exportInteractiveHtmlArtifact({
         title,
         world: usingAlteraWorld ? activeAlteraWorld : null,
@@ -406,12 +326,11 @@ export default function App() {
           frameIndex: st.frameIndex,
           points: st.points,
           focus: st.focus,
-          shareMeta: st.shareMeta
+          shareMeta: shownMeta()
         },
         hydro: { rivers: riverTopo, lakes: lakeTopo }
       });
-      const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'terra-altera';
-      downloadBlob(`${slug}-interactive.html`, blob);
+      downloadBlob(`${fileSlug(title)}-interactive.html`, blob);
       say(`Exported read-only interactive HTML (${(blob.size / 1048576).toFixed(2)} MB).`);
     } catch (error) {
       say(`HTML export failed: ${error.message}`);
@@ -474,11 +393,11 @@ export default function App() {
       const file = mapImageFromPaste(event);
       if (!file) return;
       event.preventDefault();
-      openAltera('upload', file);
+      onPicture(file);
     };
     window.addEventListener('paste', onPaste);
     return () => window.removeEventListener('paste', onPaste);
-  }, [alteraMode, s.viewOnly, panel, openAltera]);
+  }, [alteraMode, s.viewOnly, panel, onPicture]);
 
   const regionsByKey = useMemo(() => new Map(regions.map((r) => [r.key, r])), [regions]);
   const selected = s.selection ? regionsByKey.get(s.selection) : null;
@@ -637,7 +556,6 @@ export default function App() {
     const rows = regions;
     if (!rows.length) { say('Map data is still loading — try again in a moment.'); return; }
     commit({ data: exampleDataset(rows), choropleth: { ...getState().choropleth, ...EXAMPLE_CHOROPLETH } });
-    set({ onboarded: true });
     say(`Example dataset loaded — land area for ${rows.length} regions.`);
   }, [regions, say]);
 
@@ -647,15 +565,10 @@ export default function App() {
   }, [regions, applyExample]);
 
   /**
-   * View-only is only a lock on this session's controls. Copying drops the lock
-   * and the sharer's metadata so the result is an ordinary local project, and
-   * clears the share payload from the URL so a reload does not re-lock it.
+   * View-only is only a lock on this session's controls. A copy drops it and is
+   * an ordinary world from then on.
    */
-  const makeEditableCopy = () => {
-    keepViewedCopy(getState().shareMeta?.title || getState().alteraWorld?.name || 'Shared visualization');
-    history.replaceState(null, '', location.pathname + location.search);
-    say('Editable copy created — it is yours now, saved in this browser.');
-  };
+  const makeEditableCopy = () => onKeepCopy(getState().shareMeta?.title || getState().alteraWorld?.name || 'Shared map');
 
   // Country selection in Explore is also a temporary camera focus. Keep the
   // previous framing until the selection is dismissed, including switches
@@ -795,7 +708,7 @@ export default function App() {
       if (!(await refreshFeatureFlags()).export_to_url) { say('Share links are disabled.'); return; }
       url = await createShareLink(getState(), {
         viewOnly: shareOptions.viewOnly,
-        meta: shareOptions.viewOnly ? getState().shareMeta : null,
+        meta: shareOptions.viewOnly ? shownMeta() : { title: worldName() },
         interactiveTimeline: shareOptions.interactiveTimeline !== false
       });
       await navigator.clipboard.writeText(url);
@@ -806,61 +719,6 @@ export default function App() {
       else say(`Share failed: ${e.message}.`);
     } finally { setSharing(false); }
   };
-
-  function applyPayload(p) {
-    p = sanitizePayload(p);
-    const detail = normalizeDataset(p.detail);
-    const timeline = normalizeTimeline(p.timeline);
-    const themePreference = ['system', 'light', 'dark'].includes(p.themePreference)
-      ? p.themePreference
-      : ['light', 'dark'].includes(p.theme) ? p.theme : 'system';
-    // The upload steps would otherwise stay in front of a link opened in this tab.
-    setAlteraMode(null);
-    (p.viewOnly ? viewDocument : loadDocument)(
-      {
-        destination: destinationFor(p), workspaceScenes: p.workspaceScenes || {}, atlas: p.atlas || null,
-        alteraWorld: p.alteraWorld && typeof p.alteraWorld === 'object' ? p.alteraWorld : null,
-        showAlteraWorld: p.showAlteraWorld !== false,
-        data: p.data || {}, points: p.points || [], derived: p.derived || [], timeline, sources: p.sources,
-        choropleth: { ...getState().choropleth, ...(p.choropleth || {}) }
-      },
-      {
-        projection: PROJECTIONS[p.projection] ? p.projection : 'naturalEarth',
-        themePreference,
-        theme: themePreference === 'system'
-          ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
-          : themePreference,
-        layers: { rivers: true, lakes: true, graticule: false, ...p.layers },
-        mapColors: { water: null, land: null, border: null, ...(p.mapColors || {}) },
-        detail,
-        view: p.view === 'map' || !getState().webglOk ? 'map' : 'globe',
-        rotationsPerMinute: normalizeRotation(p),
-        viewOnly: !!p.viewOnly,
-        shareMeta: p.meta && typeof p.meta === 'object' ? p.meta : null,
-        // Older payloads carry no focus and decode to none, which is what they
-        // have always shown.
-        focus: normalizeFocus(p.focus),
-        onboarded: true,
-        selection: null,
-        // The sharer's year, clamped to the timeline that actually arrived.
-        // Absent on older links, where it is 0 — their historical behaviour.
-        frameIndex: clampIndex(timeline, Number(p.frameIndex) || 0),
-        // Playback is never inherited: a link that started animating by itself
-        // would ignore the recipient's reduced-motion preference.
-        playing: false,
-        // A view-only link may hand over the year without the controls. It is
-        // a presentation choice, like view-only itself, so it is view state and
-        // is never persisted into the recipient's own project.
-        staticTimeline: !!p.staticTimeline && !!p.viewOnly
-      }
-    );
-    // A shared visualization built on a timeline is a timeline, so open the
-    // dock with it rather than leaving the recipient to find it — unless the
-    // sharer chose to hand over the year without the controls.
-    setPanel(p.viewOnly ? null : DESTINATION_PANELS[destinationFor(p)]);
-    if (p.retiredHistory) say('Historical borders are no longer part of Terra Cognita. Showing present-day geography.');
-    return !!p.retiredHistory;
-  }
 
   // --- import / export ----------------------------------------------------------------
   const missedNote = (missed) =>
@@ -901,7 +759,6 @@ export default function App() {
 
   const onImportFile = async (file, mode = 'auto', confirmed = false) => {
     try {
-      if (getState().destination !== 'create') { switchDestination('create'); setPanel('data'); }
       const importRegions = getState().detail === s.detail ? regions : await loadRegions(getState().detail);
       // Read once into a local, and never keep the File itself: holding the
       // handle keeps the whole picked file alive, and the <input> is reset
@@ -909,7 +766,9 @@ export default function App() {
       const text = await file.text();
       const source = { kind: 'file', name: file.name };
       const isJSON = !file.name.toLowerCase().endsWith('.csv') && text.trimStart().startsWith('{');
-      if (isJSON) { loadJSONString(text, source); return; }
+      if (isJSON) { await loadJSONString(text, source); return; }
+      // Values belong to a world. Earth is only for looking around, so they start one.
+      if (getState().destination === 'explore') { onStartCSV(file); return; }
       if (!confirmed) {
         const rows = parseCSV(text);
         if (rows.length < 2) throw new Error('CSV needs a header row plus at least one data row.');
@@ -969,41 +828,38 @@ export default function App() {
 
   /**
    * Returns true when the text actually loaded, so the panel knows whether to
-   * put its editor away or leave the text there to be corrected.
+   * put its editor away or leave the text there to be corrected. A whole map
+   * opens as a world of its own; bare region values are added to this one.
    */
-  const loadJSONString = (text, source = { kind: 'paste', name: '' }) => {
+  const loadJSONString = async (text, source = { kind: 'paste', name: '' }) => {
     if (!text.trimStart().startsWith('{') && text.includes(',') && text.includes('\n')) {
       onImportFile({ name: 'pasted.csv', text: async () => text }, 'auto'); setJsonDraft(''); return true;
     }
     let j;
-    try { j = JSON.parse(text); } catch (e) { setJsonError(`That is not valid JSON — ${e.message}`); return false; }
+    try { j = JSON.parse(text); } catch (e) { setJsonError(`That is not valid JSON — ${e.message}`); if (source.kind === 'file') say('Could not open that file: it is damaged, or is not a project file.'); return false; }
+    if (isWholeProject(j)) return onProject(text, source.name);
     try {
-      let retiredHistory = false;
-      if (j.v || j.data || j.timeline || j.choropleth) retiredHistory = applyPayload({ v: 1, ...j });
-      else commit({ data: sanitizePayload({ data: j }).data });
-      set({ sources: { ...getState().sources, data: source } });
+      if (getState().destination === 'explore') throw new Error(`open a ${APP.noun} first`);
+      const { data } = sanitizePayload({ data: j });
+      if (!Object.keys(data).length) throw new Error('it holds no region values');
+      commit({ data, sources: { ...getState().sources, data: source } });
       setJsonError('');
       setJsonDraft('');
-      if (!retiredHistory) say('JSON imported.');
+      say('Region values added.');
       return true;
-    } catch (e) { setJsonError(`That JSON could not be loaded — ${e.message}`); return false; }
+    } catch (e) { setJsonError(`That JSON could not be loaded — ${e.message}`); say(`Could not load that file: ${e.message}.`); return false; }
   };
+  // A CSV that was dropped where no world was open starts this one.
+  const startFile = useRef(file);
+  useEffect(() => {
+    if (!startFile.current || !regions.length) return;
+    const waiting = startFile.current;
+    startFile.current = null;
+    onImportFile(waiting, 'auto');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [regions]);
 
-  const exportJSON = () => {
-    const st = getState();
-    const doc = {
-      v: 1, data: st.data, points: st.points, derived: st.derived, timeline: st.timeline, projection: st.projection,
-      choropleth: st.choropleth, theme: st.theme, themePreference: st.themePreference,
-      layers: st.layers, mapColors: st.mapColors,
-      detail: st.detail, view: st.view, rotationsPerMinute: st.rotationsPerMinute,
-      focus: st.focus, meta: st.shareMeta, sources: st.sources, destination: st.destination, atlas: st.atlas,
-      workspaceScenes: st.workspaceScenes, frameIndex: st.frameIndex,
-      alteraWorld: st.alteraWorld, showAlteraWorld: st.showAlteraWorld
-    };
-    download('terra-altera.json', JSON.stringify(doc, null, 2), 'application/json');
-  };
-
-  const exportCSV = () => { const st = getState(); download('terra-altera.csv', hasTimeline(st.timeline) ? observationCSV(st) : dataToCSV(st.data, regions), 'text/csv'); };
+  const exportCSV = () => { const st = getState(); download(`${fileSlug(worldName())}.csv`, hasTimeline(st.timeline) ? observationCSV(st) : dataToCSV(st.data, regions), 'text/csv'); };
 
   // Templates list every code the importer accepts for a dataset, so a user can
   // fill one in without guessing at spellings. The dataset is fetched on demand
@@ -1085,7 +941,7 @@ export default function App() {
       background: getMapPalette(st.theme, st.mapColors).spaceBg,
       chrome: readChrome(),
       legend: exportOptions.legend ? model.legend : null,
-      meta: exportOptions.includeMeta ? st.shareMeta : null,
+      meta: exportOptions.includeMeta ? shownMeta() : null,
       credits: sourceCredits(st.sources, yearAt(st.timeline, frameIndex ?? st.frameIndex)),
       creditReserve: sourceCredits(st.sources, yearAt(st.timeline, frameIndex ?? st.frameIndex)),
       caption: exportOptions.caption && hasTimeline(st.timeline)
@@ -1152,7 +1008,7 @@ export default function App() {
       const blob = await exportPixelPNG(scene, options, { cancelled: () => run.cancelled,
         onProgress: ({done,total}) => setExporting(`Rendering pixel map… ${Math.round(done/total*100)}%`) });
       if (run.cancelled) return;
-      downloadBlob(`terra-altera-pixel-${options.output}.png`, blob);
+      downloadBlob(`${fileSlug(worldName())}-pixel-${options.output}.png`, blob);
       say(`Pixel map exported at ${scene.size.w}×${scene.size.h}.`);
     } catch (error) { say(`Pixel export failed: ${error.message}`); }
     finally { exportRun.current = null; setExporting(''); setExportingPixels(false); }
@@ -1238,7 +1094,7 @@ export default function App() {
           setExportProgress({ done: timeline.years.length, total: timeline.years.length });
           const blob = await writer.finish();
           const seconds = (performance.now() - started) / 1000;
-          downloadBlob(`terra-altera-${stamp}.${video ? 'webm' : 'gif'}`, blob);
+          downloadBlob(`${fileSlug(worldName())}-${stamp}.${video ? 'webm' : 'gif'}`, blob);
           say(`${animationFormat} exported — ${writer.frames} frames, ${(blob.size / 1048576).toFixed(1)} MB, ${seconds.toFixed(1)}s.`);
         } finally {
           writer.dispose?.();
@@ -1252,7 +1108,7 @@ export default function App() {
       await settle();
       const canvas = await composeCurrentFrame({ pixelRatio: exportOptions.scale, highlight: exportOptions.highlight !== false });
       if (run.cancelled) { say('Export cancelled.'); return; }
-      download(`terra-altera-${s.view}-${stamp}.${spec.extension}`, canvasToDataURL(canvas, spec.id));
+      download(`${fileSlug(worldName())}-${s.view}-${stamp}.${spec.extension}`, canvasToDataURL(canvas, spec.id));
       say(`${spec.label} exported at ${canvas.width}×${canvas.height}.`);
     } catch (e) {
       say(`Export failed: ${e.message}`);
@@ -1264,43 +1120,46 @@ export default function App() {
     }
   };
 
-  const navItems = [
-    { id: 'import', label: 'Import Map', icon: '🗺', hint: 'Upload an alternate history map, detect projection & distort borders', disabled: s.viewOnly },
-    ...(savedWorldSummary ? [{ id: 'edit-polities', label: 'Edit Polities', icon: '✎', hint: 'Brush, flood-fill, rename, merge, or split imported polities', disabled: s.viewOnly }] : []),
-    { id: 'create', label: 'Studio', icon: '＋', hint: 'Style, attach data, animate, and export your world', disabled: s.viewOnly },
-    { id: 'explore', label: 'Earth', icon: '◎', hint: 'Explore present-day Earth countries and data', disabled: s.viewOnly && s.destination !== 'explore' }
+  const navItems = onEarth ? [
+    { id: 'explore', label: 'Countries', icon: '◎', hint: 'Country guides and World Bank maps' },
+    { id: 'export', label: 'Export', icon: '↗', hint: 'Share or download this map' }
+  ] : [
+    ...(s.alteraWorld && !s.viewOnly ? [{ id: 'borders', label: 'Borders', icon: '✎', hint: 'Brush, fill, rename, merge or split polities' }] : []),
+    ...(s.viewOnly ? [] : [
+      { id: 'data', label: 'Data', icon: '▤', hint: 'Add values from a file or by hand' },
+      { id: 'style', label: 'Style', icon: '◐', hint: 'Colors, scale and calculations' }
+    ]),
+    { id: 'export', label: 'Export', icon: '↗', hint: 'Share or download this map' }
   ];
-  const activeNav = alteraMode === 'upload' ? 'import' : alteraMode === 'edit' ? 'edit-polities' : s.destination;
-  const pickDestination = (next) => {
-    if (next === 'import') { openAltera('upload'); return; }
-    if (next === 'edit-polities') { openAltera('edit'); return; }
+  const activeNav = alteraMode ? 'borders' : panel;
+  const pickNav = (next) => {
+    if (next === 'borders') { if (!alteraMode) openBorders(); return; }
+    const open = !alteraMode && panel === next;
     setAlteraMode(null);
-    pickPanel(DESTINATION_PANELS[next]);
+    pickPanel(open ? null : next);
   };
   const panelTitles = {
     explore: ['Explore present-day Earth'],
     view: ['View settings'],
     data: ['Data & attributes'],
     style: ['Style & calculate'],
-    export: ['Export this scene']
+    export: ['Export this map']
   };
   const showTimeline = featureFlags.timeline && (panel === 'timeline' || (hasTimeline(s.timeline) && !s.staticTimeline));
   const utilityOpen = UTILITY_PANELS.includes(panel);
-  const createPanel = ['data', 'style'].includes(panel);
 
   return (
     <div className={`app ${s.viewOnly ? 'view-only' : ''}`}>
       <header className="topbar" data-panel-nav>
-        <span className="brand-block">
-          <ResponsiveBrand />
-        </span>
+        {s.viewOnly ? <span className="brand-block"><ResponsiveBrand /></span> : <WorldBar />}
 
-        {!isLockedArtifact && <WorkNav items={navItems} active={activeNav} onPick={pickDestination} className="work-nav-top" />}
+        {!isLockedArtifact && <WorkNav items={navItems} active={activeNav} onPick={pickNav} className="work-nav-top" />}
 
         <div className="topbar-tail">
           {!s.viewOnly && !alteraMode && <HistoryButtons />}
           <button className="btn" onClick={() => { setAlteraMode(null); pickPanel(!alteraMode && panel === 'view' ? null : 'view'); }} aria-expanded={!alteraMode && panel === 'view'}>View</button>
-          <button className="btn primary" onClick={() => { setAlteraMode(null); pickPanel(!alteraMode && panel === 'export' ? null : 'export'); }} aria-expanded={!alteraMode && panel === 'export'}>Export ↗</button>
+          {isLockedArtifact && <button className="btn primary" onClick={() => pickPanel(panel === 'export' ? null : 'export')} aria-expanded={panel === 'export'}>Export ↗</button>}
+          {onEarth && !s.viewOnly && <button className="btn primary" onClick={() => onKeepCopy(s.choropleth.field || `Untitled ${APP.noun}`)}>Save as a {APP.noun}</button>}
           <ThemeSwitch />
         </div>
       </header>
@@ -1322,22 +1181,20 @@ export default function App() {
       {!alteraMode && (
         <div className="stage-toolbar" data-panel-keep>
           <div className="scene-heading">
-            <strong>{usingAlteraWorld ? activeAlteraWorld.name : (s.choropleth.field || (s.destination === 'explore' ? 'Present-day Earth' : 'Your map'))}</strong>
+            <strong>{s.choropleth.field || (onEarth ? 'Present-day Earth' : usingAlteraWorld ? `${activeAlteraWorld.regions.length} polities` : 'Today’s borders')}</strong>
             <span className="dim small">
               {usingAlteraWorld
-                ? `Terra Altera · ${activeAlteraWorld.regions.length} polities${activeAlteraWorld.alignment?.projection ? ` · ${activeAlteraWorld.alignment.projection}` : ''}`
+                ? (s.choropleth.field ? `${activeAlteraWorld.regions.length} polities` : 'Imported from a picture')
                 : s.destination === 'explore' && s.atlas
                   ? `World Bank WDI · retrieved ${Object.values(s.sources.series).find(source => source?.kind === 'world-bank')?.retrievedAt?.slice(0, 10) || '—'}`
                   : s.destination === 'explore' ? 'Country guides and World Bank maps' : 'Your data'}
             </span>
           </div>
-          {!s.viewOnly && <ProjectsMenu />}
           <SearchBox regions={regions} onPick={onSearchPick} />
           <div className="btn-group" aria-label="Map view">
             <button className={`btn ${s.view === 'map' ? 'active' : ''}`} aria-pressed={s.view === 'map'} onClick={() => set({ view: 'map' })}>2D map</button>
             <button className={`btn ${s.view === 'globe' ? 'active' : ''}`} aria-pressed={s.view === 'globe'} disabled={!s.webglOk} onClick={() => set({ view: 'globe' })}>3D globe</button>
           </div>
-          {!panel && !isLockedArtifact && <button className="btn task-toggle" onClick={() => pickPanel(DESTINATION_PANELS[s.destination])} aria-expanded={false}>Open panel</button>}
         </div>
       )}
 
@@ -1349,24 +1206,22 @@ export default function App() {
           event.preventDefault(); dragDepth.current = 0; setDraggingFile(false);
           if (s.viewOnly) return;
           const imgFile = [...event.dataTransfer.files].find((entry) => /\.(png|jpe?g|webp|gif)$/i.test(entry.name));
-          if (imgFile) { openAltera('upload', imgFile); return; }
+          if (imgFile) { onPicture(imgFile); return; }
           const file = [...event.dataTransfer.files].find((entry) => /\.(csv|json)$/i.test(entry.name));
           if (file) onImportFile(file, 'auto'); else say('Drop a map image (PNG/JPG/WebP) or a CSV/JSON file.');
         }}>
         {alteraMode && !s.viewOnly && (
           <AlteraWorkflow
-            key={`${alteraMode}-${alteraSession}`}
+            key={alteraMode}
             baseCountries={baseCountries}
             initialStep={alteraMode}
             existingWorld={alteraMode === 'edit' ? editableAlteraWorld : null}
-            savedWorldSummary={alteraMode === 'upload' ? savedWorldSummary : null}
-            onResumeSavedWorld={savedWorldSummary ? () => { switchDestination('create'); setAlteraMode(null); setPanel(null); } : null}
-            onEditSavedWorld={savedWorldSummary ? () => openAltera('edit') : null}
-            onClearSavedWorld={savedWorldSummary ? clearSavedAlteraWorld : null}
-            initialFile={alteraMode === 'upload' ? pendingUploadFile : null}
-            onConsumeInitialFile={() => setPendingUploadFile(null)}
-            onComplete={handleAlteraComplete}
-            onCancel={() => setAlteraMode(null)}
+            initialDraft={borderDraft}
+            onDraft={keepDraft}
+            named={false}
+            onReplace={() => setReplacing(true)}
+            onComplete={applyBorders}
+            onCancel={() => { setAlteraMode(null); setBorderDraft(null); }}
           />
         )}
         {draggingFile && !alteraMode && <div className="drop-target">Drop a map image (PNG/JPG/WebP) to import, or a CSV/JSON file</div>}
@@ -1424,15 +1279,6 @@ export default function App() {
           </div>
         )}
 
-        {!alteraMode && !s.onboarded && !s.viewOnly && s.destination === 'create' && (
-          <Onboarding
-            onDismiss={() => set({ onboarded: true })}
-            onExplore={() => { set({ onboarded: true }); showPanel('explore'); }}
-            onImport={() => { set({ onboarded: true }); showPanel('data'); }}
-            onExample={() => { set({ onboarded: true }); applyExample(); }}
-          />
-        )}
-
         {!alteraMode && panel && panel !== 'timeline' && panel !== 'admin' && (
           <WorkPanel
             key={panel}
@@ -1444,7 +1290,6 @@ export default function App() {
             onKeepEditing={() => setPendingPanel(undefined)}
             hasDraft={panel === 'data' && !!jsonDraft.trim()}
           >
-            {createPanel && <nav className="create-steps" aria-label="Create steps">{[['data', '1 · Data'], ['style', '2 · Style']].map(([id, label]) => <button className={`btn ${panel === id ? 'active' : ''}`} key={id} onClick={() => pickPanel(id)} aria-current={panel === id ? 'step' : undefined}>{label}</button>)}</nav>}
             {panel === 'explore' && <CountryExplorer readOnly={s.viewOnly} onNotice={say} />}
             {panel === 'view' && <ExplorePanel
               projections={PROJECTIONS}
@@ -1480,7 +1325,7 @@ export default function App() {
               onExport={exportImage}
               onCancelExport={cancelExport}
               onExportHTML={exportInteractiveHTML}
-              onExportJSON={exportJSON}
+              onExportJSON={downloadOpenWorld}
               onExportCSV={exportCSV}
               onExportGeoJSON={activeAlteraWorld ? exportAlteraGeoJSON : null}
               exporting={exporting}
@@ -1494,6 +1339,7 @@ export default function App() {
               shareOptions={shareOptions}
               setShareOptions={setShareOptions}
               meta={s.shareMeta}
+              named={!!s.world}
               setMeta={(meta) => set({ shareMeta: meta })}
               hasFocus={!!s.focus}
               pixelExport={exportingPixels}
@@ -1523,27 +1369,26 @@ export default function App() {
       </main>
 
       {panel === 'admin' && !s.viewOnly && <Suspense fallback={<div role="status">Loading Admin…</div>}><AdminPortal /></Suspense>}
-      {!isLockedArtifact && <WorkNav items={navItems} active={activeNav} onPick={pickDestination} className="work-nav-bottom" />}
+      {!isLockedArtifact && <WorkNav items={navItems} active={activeNav} onPick={pickNav} className="work-nav-bottom" />}
 
       <div className="sr-only" role="status" aria-live="polite">{typeof hover === 'string' ? regionsByKey.get(hover)?.name : ''}</div>
       <Tooltip hover={hover} regionsByKey={regionsByKey} data={tooltipData} />
       <Toast msg={toast} />
-      {s.saveError && <div className="save-warning" role="alert">
-        <p>Too large to save in this browser — export a JSON project to keep it</p>
-        <button className="btn" onClick={exportJSON}>Export JSON project</button>
-        <button className="btn" onClick={() => set({ saveError: false })}>Dismiss</button>
-      </div>}
-      {linkError && <WorkPanel title="This map could not be opened" onClose={() => setLinkError('')} className="share-warning">
-        <p role="alert">Could not open that link: {linkError}.</p>
-        <button className="btn" onClick={() => setLinkError('')}>Close</button>
+      <SaveNotice onLoadNewer={onLoadNewer} onKeepCopy={() => onKeepCopy()} />
+      {draftChoice && <WorkPanel title="You have unfinished border edits" onClose={() => setDraftChoice(null)} className="share-warning">
+        <p>{draftChoice.mode === 'replace' ? 'You started replacing this map’s picture.' : 'You changed borders and left before applying them.'} Continue where you stopped, or discard that work and open the borders as they are now.</p>
+        <div className="inline-actions">
+          <button className="btn primary" onClick={() => { setBorderDraft(draftChoice); setAlteraMode(draftChoice.mode === 'replace' ? 'replace' : 'edit'); setDraftChoice(null); }}>Continue</button>
+          <button className="btn" onClick={async () => { setDraftChoice(null); await dropDraft(); setBorderDraft(null); setAlteraMode('edit'); }}>Discard</button>
+        </div>
       </WorkPanel>}
-      {incomingShare && <WorkPanel title="Open shared visualization?" onClose={() => setIncomingShare(null)} className="share-warning">
-        <p>Your current project will be saved before the shared visualization opens as a new project.</p>
-        <button className="btn" onClick={() => {
-          if (!createProject(incomingShare.meta?.title || 'Shared visualization')) { say('Could not save your current project. Export it before opening the link.'); return; }
-          applyPayload(incomingShare); setIncomingShare(null);
-        }}>Save current and open link</button>
-        <button className="btn" onClick={() => setIncomingShare(null)}>Keep current project</button>
+      {replacing && <WorkPanel title="Replace the map picture?" onClose={() => setReplacing(false)} className="share-warning">
+        <p>The new picture’s polities take the place of these. This {APP.noun}’s region values, timeline and styling belong to the old polities and will be removed. Points placed by latitude and longitude stay.</p>
+        <div className="inline-actions">
+          <button className="btn primary" onClick={() => { setReplacing(false); onPicture(null); }}>Import as a new {APP.noun}</button>
+          <button className="btn" onClick={async () => { setReplacing(false); await dropDraft(); setBorderDraft(null); setAlteraMode('replace'); }}>Replace this one</button>
+          <button className="btn" onClick={() => setReplacing(false)}>Cancel</button>
+        </div>
       </WorkPanel>}
       {csvPreview && <CSVPreview rows={csvPreview.rows} regions={csvPreview.regions || regions} onClose={() => setCSVPreview(null)} onConfirm={(text) => {
         const { name, mode } = csvPreview;

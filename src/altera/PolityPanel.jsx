@@ -20,7 +20,7 @@ export function PolityPanel({
   doc, earthMask, alignment, selected, onSelect, onCommit, onUpdateSelected, onAddPolity,
   mergeChecks, setMergeChecks,
   extractOptions, onChangeExtractOptions, onReExtract,
-  worldName, onChangeWorldName, onBack, onImportWorld
+  worldName, onChangeWorldName, onReplace, onBack, onImportWorld
 }) {
   const [search, setSearch] = useState('');
   const [northCutoffLat, setNorthCutoffLat] = useState(() => {
@@ -161,14 +161,14 @@ export function PolityPanel({
   return (
     <aside className="altera-side-panel altera-polity-panel" aria-label="Polities">
       <div className="altera-panel-scroll">
-        <input
+        {onChangeWorldName && <input
           type="text"
           className="altera-world-title"
           aria-label="World title"
           value={worldName}
           onChange={(e) => onChangeWorldName(e.target.value)}
           placeholder="Name your world"
-        />
+        />}
 
         {unassignedLandCells > 0 && (
           <div className="altera-notice">
@@ -440,7 +440,8 @@ export function PolityPanel({
 
       <div className="altera-actions-footer">
         {onBack && <button className="btn" onClick={onBack}>← Re-align</button>}
-        <button className="btn primary" onClick={onImportWorld}>Open in Studio →</button>
+        {onReplace && <button className="btn" onClick={onReplace}>Replace map picture</button>}
+        <button className="btn primary" onClick={onImportWorld}>{onChangeWorldName ? 'Finish →' : 'Apply borders'}</button>
       </div>
     </aside>
   );

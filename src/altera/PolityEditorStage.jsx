@@ -55,6 +55,7 @@ export function PolityEditorStage({
   onReExtract,
   worldName,
   onChangeWorldName,
+  onReplace,
   onBack,
   onImportWorld
 }) {
@@ -328,6 +329,7 @@ export function PolityEditorStage({
         onReExtract={onReExtract}
         worldName={worldName}
         onChangeWorldName={onChangeWorldName}
+        onReplace={onReplace}
         onBack={onBack}
         onImportWorld={onImportWorld}
       />

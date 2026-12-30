@@ -46,8 +46,7 @@
         // is pinned to the viewport — and the public pages are scrollable —
         // from the very first frame rather than one React effect later.
         try {
-          var saved = JSON.parse(localStorage.getItem('idg-project:' + localStorage.getItem('idg-active-project')) || localStorage.getItem('idg-state') || 'null');
-          var preference = saved && saved.themePreference;
+          var preference = localStorage.getItem('idg-theme');
           if (preference === 'light' || preference === 'dark') {
             root.dataset.theme = preference;
           }

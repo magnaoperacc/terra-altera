@@ -10,14 +10,9 @@ export default class ErrorBoundary extends Component {
     return (
       <main className="error-card" role="alert">
         <h1>Something went wrong</h1>
-        <p>Reload, or clear the saved project.</p>
+        <p>Reload to try again. Your saved worlds have not been touched; if one of them keeps failing, go to the list and download or delete it there.</p>
         <button className="btn" onClick={() => location.reload()}>Reload</button>
-        <button className="btn" onClick={() => {
-          try { const id = localStorage.getItem('idg-active-project');
-            if (id) localStorage.removeItem('idg-project:' + id);
-            localStorage.removeItem('idg-state'); } catch { /* Storage may be disabled. */ }
-          location.reload();
-        }}>Clear saved project and reload</button>
+        <button className="btn" onClick={() => location.assign(location.pathname)}>Your worlds</button>
       </main>
     );
   }
