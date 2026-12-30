@@ -27,7 +27,9 @@ export function whenEdited(time, now = Date.now()) {
 }
 
 const about = (row) => (row.kind === 'draft' ? 'Draft'
-  : row.kind === 'imported' ? `${row.polities} ${row.polities === 1 ? 'polity' : 'polities'}` : 'Today’s borders');
+  : row.kind === 'imported' ? `${row.polities} ${row.polities === 1 ? 'polity' : 'polities'}`
+    // Only worth saying where some maps have borders of their own.
+    : APP.pictures ? 'Today’s borders' : '');
 
 function Menu({ label, children }) {
   const [open, setOpen] = useState(false);
@@ -60,7 +62,7 @@ function Card({ row, say, onDelete }) {
       <div className="world-card-text">
         {renaming ? <NameField name={row.name} editing setEditing={setRenaming} onRename={(name) => renameWorld(row.id, name)} />
           : <a className="world-card-name" href={hashFor({ screen: 'world', id: row.id })} tabIndex={-1} onClick={(event) => { if (event.metaKey || event.ctrlKey || event.shiftKey) return; event.preventDefault(); go({ screen: 'world', id: row.id }); }}>{row.name}</a>}
-        <span className="dim small">{about(row)} · {whenEdited(row.updatedAt)}</span>
+        <span className="dim small">{[about(row), whenEdited(row.updatedAt)].filter(Boolean).join(' · ')}</span>
         {row.hasDraft && row.kind !== 'draft' && <span className="dim small">Unfinished border edits</span>}
       </div>
       <Menu label={`More for ${row.name}`}>

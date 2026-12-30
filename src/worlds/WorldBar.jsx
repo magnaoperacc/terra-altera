@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { getState, useStore } from '../store.js';
+import { documentToSave, getState, useStore } from '../store.js';
 import { download } from '../ui/common/download.jsx';
-import { documentToSave } from '../store.js';
 import { APP } from './app.js';
 import { fileSlug, projectText } from './files.js';
 import { go } from './route.js';

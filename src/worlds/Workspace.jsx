@@ -119,7 +119,7 @@ export default function Workspace() {
 
   useEffect(() => {
     let live = true;
-    if (isLocked()) { start().then(() => { if (live) setView({ screen: 'link', key: 'exported' }); }); return () => { live = false; }; }
+    if (isLocked()) { start().then(() => ({ screen: 'link', key: 'exported' }), () => ({ screen: 'damaged' })).then((next) => { if (live) setView(next); }); return () => { live = false; }; }
     start().then((result) => { if (live) { setMoved(result); show(currentRoute()); } });
     const stop = onRoute((route) => show(route));
     return () => { live = false; stop(); };
@@ -132,7 +132,7 @@ export default function Workspace() {
     replaceRoute(at.current);
   }), []);
 
-  const openNow = useCallback((id, extra) => { 
+  const openNow = useCallback((id, extra) => {
     const route = { screen: 'world', id };
     // Making a world is one step, however many screens it took; opening a file from another world is a step back can undo.
     (at.current.screen === 'new' ? replaceRoute : goQuietly)(route);
@@ -174,6 +174,7 @@ export default function Workspace() {
   const { screen, key } = view;
   return <>
     {screen === 'opening' && <div className="app worlds-opening" role="status">Opening…</div>}
+    {screen === 'damaged' && <main className="error-card" role="alert"><h1>This map could not be opened</h1><p>This map file is damaged. Ask for a new copy.</p></main>}
     {screen === 'list' && <WorldsScreen unreadable={moved.unreadable} moveFailed={!!moved.failed} notice={view.notice} say={say} />}
     {screen === 'new' && <NewWorld key={key} first={view.first} row={view.row} draft={view.draft} picture={view.picture} onBlank={startBlank} onFile={openFile} onFinished={openNow} onUnsaved={(world) => enterFresh({ ...world, unsaved: true })} enterFresh={enterFresh} say={say} />}
     {['world', 'earth', 'link', 'admin'].includes(screen) && <App key={key} file={view.file} message={view.message} onProject={openProject} onStartCSV={startFromCSV} onPicture={startFromPicture} onKeepCopy={keepCopy} onLoadNewer={loadNewer} />}

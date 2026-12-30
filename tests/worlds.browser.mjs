@@ -116,7 +116,8 @@ const checks = {
     await two.getByText('was deleted somewhere else').waitFor();
     await two.getByRole('button', { name: /2D map/ }).click(); await two.waitForTimeout(700);
     assert(!(await cards(one)).includes('First'), 'the other tab does not bring it back');
-    await one.getByRole('button', { name: 'Undo' }).click(); await row.waitFor();
+    await one.getByText('Recently deleted (1)').click();
+    await one.getByRole('button', { name: /^Restore/ }).click(); await row.waitFor();
     await two.locator('.world-status.saved').waitFor();
   },
   async 'rename, duplicate, delete and restore by keyboard'() {
@@ -129,8 +130,8 @@ const checks = {
     await page.getByRole('button', { name: 'More for Renamed' }).focus(); await page.keyboard.press('Enter'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter');
     await card(page, 'Renamed by keyboard copy').waitFor();
     await page.getByRole('button', { name: 'More for Renamed by keyboard copy' }).focus(); await page.keyboard.press('Enter'); await page.keyboard.press('ArrowUp'); await page.keyboard.press('Enter');
-    await page.getByText('Recently deleted (1)').click();
-    await page.getByRole('button', { name: /^Restore/ }).click();
+    await page.getByText('Recently deleted (1)').waitFor();
+    await page.locator('.world-toast').getByRole('button', { name: 'Undo' }).click();
     await card(page, 'Renamed by keyboard copy').waitFor();
     await card(page, 'Renamed by keyboard').last().locator('.world-card-open').focus(); await page.keyboard.press('Enter');
     await page.locator('button.world-name').focus(); await page.keyboard.press('Enter'); await page.keyboard.type('Inside'); await page.keyboard.press('Enter');
