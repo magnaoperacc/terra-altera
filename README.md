@@ -34,6 +34,17 @@ npm run build:offline
 npm run verify:offline
 ```
 
+## Worlds
+
+Each map is a separate **world**, kept in this browser. `src/worlds/` is the whole feature and is the same in Terra Cognita, apart from `app.js`, which holds the names and the few differences. Change both copies together.
+
+- `library.js` and `db.js` keep the worlds in IndexedDB. A save names the revision it changed, so a second tab never overwrites newer work; it is offered a copy instead.
+- `session.js` saves the open world as it changes. `Workspace.jsx` decides what is on screen from the address: the list, `#new`, `#w=<id>`, `#earth` or `#m=<id>`.
+- `migrate.js` moves projects saved by earlier versions once. The old copies stay for 30 days, and one that cannot be read is never removed.
+- `src/store.js` holds only what is open. It does no saving.
+
+`npm run test:browser` checks all of this in Chromium. It needs Playwright, which is not a dependency, so CI does not run it.
+
 ## Share links
 
 **Copy shareable link** saves the map on the server and copies a short link, `/app#m=<id>`. The saved copy includes the imported world, is never changed, and is kept for at least a year after it was last opened.
@@ -41,7 +52,7 @@ npm run verify:offline
 - `worker/maps.js` is the whole API: `POST /api/maps` and `GET /api/maps/<id>`, stored in Workers KV (`MAPS`). It accepts only same-origin requests, limits size, rate and total (see [Limits on cost and abuse](#limits-on-cost-and-abuse)), and checks that the body unpacks to a map. `maps.js`, `budget.js` and `caller.js` are kept in step with Terra Cognita's copies.
 - `src/savedMap.js` saves and opens maps; `src/share.js` encodes, decodes and validates them.
 - To try it locally, build, then `npx wrangler dev`. `npm run dev` and `npm start` have nowhere to save maps, and pull request previews have no storage.
-- A view-only map is never written to browser storage, so the visitor's own project survives. `keepViewedCopy` turns it into a project.
+- A view-only map is never written to browser storage. **Make an editable copy** adds it to the visitor's worlds. An editable link adds a world straight away, and the address changes to that world's, so a reload does not add another.
 - Links that carried the whole map (`#d=`) were removed. The app only says that they no longer work.
 
 User help is the app's own Support page, `src/site/Support.jsx`. Change it in the same pull request as the behavior it describes, and add a line to the [change log](CHANGELOG.md).

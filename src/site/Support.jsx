@@ -65,25 +65,39 @@ export default function Support({ path }) {
               each country, or <strong>polity</strong>, into something you can edit. There is nothing to
               install and no account to create.
             </p>
-            <p>There are three steps, and then your world opens in the Studio:</p>
+            <p>There are three steps, and then your world opens:</p>
             <ol>
               <li><strong>Upload map</strong>: <a href="#picture">choose or paste a picture</a>.</li>
               <li><strong>Projection &amp; distort</strong>: <a href="#aligning">check that it lines up</a> with Earth’s coastlines.</li>
               <li><strong>Detect &amp; edit polities</strong>: <a href="#editing">fix names, colours, and borders</a>.</li>
             </ol>
             <p>
-              The bar at the top (at the bottom on a phone) moves between <strong>Import Map</strong>,{' '}
-              <strong>Edit Polities</strong> once you have a world, <strong>Studio</strong> for your own
-              map, in two steps: <strong>Data</strong> and <strong>Style</strong>, and{' '}
-              <strong>Earth</strong> for present-day country guides and World Bank maps.{' '}
-              <strong>View</strong> and <strong>Export</strong> work in both Studio and Earth.
-              Press <kbd>Escape</kbd> to close a panel; <em>Open panel</em> brings it back.
+              Inside a world, the bar at the top (at the bottom on a phone) opens <strong>Borders</strong>,{' '}
+              <strong>Data</strong>, <strong>Style</strong>, and <strong>Export</strong>. Choose one again, or press{' '}
+              <kbd>Escape</kbd>, to close it. Undo and redo are <kbd>⌘Z</kbd> / <kbd>⇧⌘Z</kbd>.
             </p>
             <p>
-              Your picture is read in your browser, and your work is saved there automatically. A copy goes
-              to our server only when you <a href="#sharing">copy a share link</a>. The project menu beside the search
-              box names, duplicates, and switches between saved projects. Undo and redo are{' '}
-              <kbd>⌘Z</kbd> / <kbd>⇧⌘Z</kbd>.
+              <strong>Earth</strong>, on the list of worlds, is for looking around the present day: country
+              guides and World Bank maps. <strong>Save as a world</strong> keeps what you see there as a world of your own.
+            </p>
+          </Section>
+
+          <Section id="worlds" title="Your worlds">
+            <p>
+              Each picture you import is a world of its own, with its own borders, data, colours, and
+              timeline. <strong>Your worlds</strong> lists them all. A world has one name, which is also the
+              title on its links, pictures, and files. Click the name to change it.
+            </p>
+            <ul>
+              <li>Everything is saved as you work. The words beside the name say so, and say when it could not be saved.</li>
+              <li>An import you leave halfway stays on the list as a <strong>Draft</strong>. Border changes you have not applied wait too.</li>
+              <li>The <strong>⋯</strong> menu renames, duplicates, downloads, or deletes a world. A deleted world stays under <strong>Recently deleted</strong> for 30 days.</li>
+              <li>Opening a project file or an editable link always adds a world. It never replaces the one you have open.</li>
+              <li>Worlds are kept in this browser only. Clearing its site data removes them, so <strong>Download</strong> a project file of anything you could not bear to lose.</li>
+            </ul>
+            <p>
+              Your picture is read in your browser. A copy of a world goes to our server only when
+              you <a href="#sharing">copy a share link</a>.
             </p>
           </Section>
 
@@ -96,7 +110,7 @@ export default function Support({ path }) {
             <ul>
               <li>The picture must show the whole world with Earth’s real coastlines. Invented continents will not line up.</li>
               <li>Flat colours, text labels, a cropped Antarctica, a map centred somewhere other than Greenwich, and a map inside a larger poster can all work.</li>
-              <li>If you already have a world saved in this browser, the first step offers to open it, edit it, or clear it.</li>
+              <li>No picture? <strong>Start from today’s borders</strong>, or open a project file or CSV.</li>
             </ul>
           </Section>
 
@@ -130,7 +144,7 @@ export default function Support({ path }) {
               <li><strong>Pick</strong> (<kbd>I</kbd>): choose a polity by clicking it, then go back to the last tool.</li>
             </ul>
             <p>
-              Provinces moved whole keep their real borders in the Studio. About 500 very small provinces,
+              Provinces moved whole keep their real borders on the finished map. About 500 very small provinces,
               less than roughly 14 km across, cannot be moved on their own.
             </p>
             <p>
@@ -151,23 +165,31 @@ export default function Support({ path }) {
               <li><strong>Natural Earth borders</strong>: gives a polity the exact present-day borders of a country.</li>
               <li><strong>Re-run automatic detection</strong>: change how similar colours are joined and how small a territory can be, then detect again. This replaces the edits you have made.</li>
             </ul>
-            <p>Choose <strong>Open in Studio</strong> when you are done. <strong>Edit Polities</strong> brings you back.</p>
+            <p>
+              Choose <strong>Finish</strong> when you are done. <strong>Borders</strong> brings you back to a finished
+              world, where <strong>Apply borders</strong> keeps your changes. Values, colours, and the timeline stay with
+              their polities.
+            </p>
+            <p>
+              <strong>Replace map picture</strong> starts the borders again from another picture. The region values,
+              timeline, and styling go with the old polities, so for a second map import a new world instead.
+            </p>
           </Section>
 
           <Section id="exploring" title="Exploring and selecting regions">
             <ul>
               <li><strong>3D globe</strong> — drag to rotate, scroll to zoom. Set the rotation in turns per minute under <strong>View</strong>; zero holds it still.</li>
               <li><strong>2D map</strong> — drag to pan, scroll to zoom, and choose from 12 projections under <strong>View</strong>.</li>
-              <li><strong>Detail</strong> (Studio → View, for present-day regions) — <em>National</em> shows 251 countries; <em>Subnational</em> shows 4,596 first-level subdivisions (states, provinces, oblasts, prefectures).</li>
+              <li><strong>Detail</strong> (View, for present-day regions) — <em>National</em> shows 251 countries; <em>Subnational</em> shows 4,596 first-level subdivisions (states, provinces, oblasts, prefectures).</li>
               <li><strong>Hover</strong> shows a region’s values. In Earth it shows key figures, trends, and rankings for the country.</li>
-              <li><strong>Click</strong> opens a country guide in Earth. In Studio it opens the region panel, where you can set a manual colour or add your own label/value fields.</li>
+              <li><strong>Click</strong> opens a country guide in Earth. In a world it opens the region panel, where you can set a manual colour or add your own label/value fields.</li>
               <li><strong>Search</strong> matches a name, an ISO code, or an administrative code, and flies the globe to the result.</li>
               <li><strong>Layers</strong> — rivers, lakes, and a graticule, under <strong>View</strong>.</li>
             </ul>
           </Section>
 
           <Section id="importing" title="CSV and JSON import">
-            <p>Open <strong>Studio → Data</strong> and choose <em>Import CSV or JSON</em>, or drop a file on the map. The importer expects the region in the first column:</p>
+            <p>Open <strong>Data</strong> and choose <em>Import CSV or JSON</em>, or drop a file on the map. The importer expects the region in the first column:</p>
             <pre>{`code,value
 USA,29298013000000
 CAN,2242182000000
@@ -184,15 +206,15 @@ Japan,4204494000000`}</pre>
               subnational — one row each, with an empty column to fill in.
             </p>
             <p>
-              JSON import takes either a plain object keyed by region, or a full exported
-              workspace. <em>Download JSON project</em>, under <strong>Export</strong>, produces the latter, so an exported file loads
-              straight back in.
+              JSON import takes either a plain object keyed by region, which is added to this world, or a
+              project file, which opens as a world of its own. <em>Download project file</em>, under{' '}
+              <strong>Export</strong>, makes one.
             </p>
           </Section>
 
           <Section id="colouring" title="Colouring and scales">
             <p>
-              Open <strong>Studio → Style</strong>. Numeric and repeated categorical fields are detected
+              Open <strong>Style</strong>. Numeric and repeated categorical fields are detected
               automatically after an import and appear in the field list with their own minimum
               and maximum.
             </p>
@@ -246,7 +268,7 @@ CHN,14687744000000,17820460000000,17881782000000`}</pre>
               the 2D map, search, and look at regions, but cannot edit. Anyone who has the file can read
               the data in it.
             </p>
-            <p>The same panel downloads the data itself, as a JSON project or a CSV, and an imported world’s borders as GeoJSON. On the 2D map it also offers a <strong>Pixel map</strong>: the whole world in solid colours with crisp edges.</p>
+            <p>The same panel downloads the data itself, as a project file or a CSV, and an imported world’s borders as GeoJSON. On the 2D map it also offers a <strong>Pixel map</strong>: the whole world in solid colours with crisp edges.</p>
           </Section>
 
           <Section id="sharing" title="Share links and view-only">
@@ -264,7 +286,7 @@ CHN,14687744000000,17820460000000,17881782000000`}</pre>
               recipient can explore, search, select regions, and play the timeline, but cannot edit the
               world, the data, or the colour scale. They can still change the projection, layers, and
               land, water, and border colours for themselves. <em>Make an editable copy</em> turns the map
-              into a project of their own.
+              into a world of their own.
             </p>
             <p className="callout">
               Anyone with the link can open the map and read its data, and view-only does not change
@@ -274,8 +296,8 @@ CHN,14687744000000,17820460000000,17881782000000`}</pre>
             </p>
             <p>
               Links made before December 2026 carried the whole map in the address. They no longer
-              open, so copy a new link from your project. To send a map without saving it on the
-              server, use a JSON project or an interactive HTML file instead.
+              open, so copy a new link from your world. To send a map without saving it on the
+              server, use a project file or an interactive HTML file instead.
             </p>
           </Section>
 
@@ -292,7 +314,7 @@ CHN,14687744000000,17820460000000,17881782000000`}</pre>
             <p>
               The hosted app needs a connection to load. To look at a map without one,
               use <strong>Download standalone interactive HTML</strong> under <a href="#exporting">Export</a>. Keep
-              a JSON project too if you want to carry on editing later.
+              a project file too if you want to carry on editing later.
             </p>
             <p>
               Developers with the source code can build the whole workspace as one HTML file that works
@@ -325,10 +347,10 @@ CHN,14687744000000,17820460000000,17881782000000`}</pre>
               <dd>Check that the whole link was copied. A shared map is deleted after at least a year without being opened, and links made before December 2026 no longer work. Ask the sender for a new one.</dd>
 
               <dt>The app will not make a share link.</dt>
-              <dd>Check your connection. If the app says the map is too large, send a JSON project instead. If it says too many links were made, wait a minute and try again. If it says no more links can be saved today, try again tomorrow or send a JSON project.</dd>
+              <dd>Check your connection. If the app says the map is too large, send a project file instead. If it says too many links were made, wait a minute and try again. If it says no more links can be saved today, try again tomorrow or send a project file.</dd>
 
               <dt>My work disappeared.</dt>
-              <dd>State is kept in this browser’s local storage for this site. Private windows, cleared site data, and a different browser or device all start empty. Export JSON for anything you want to keep.</dd>
+              <dd>Look under <strong>Recently deleted</strong> on the list of worlds first. Worlds are kept in this browser, so private windows, cleared site data, and a different browser or device all start empty. Open a project file to bring one back.</dd>
             </dl>
           </Section>
 

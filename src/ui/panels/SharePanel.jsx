@@ -18,7 +18,7 @@ export const META_FIELDS = [
 
 export function SharePanel({
   onCopyLink, sharing = false, onExport, onCancelExport, onExportHTML, onExportJSON, onExportCSV, onExportGeoJSON, exporting, progress, options, setOptions,
-  urlExportEnabled = true, timeline, view, readOnly, artifactLocked = false, shareOptions, setShareOptions, meta, setMeta, credits = [], hasFocus = false, pixelExport = false, children
+  urlExportEnabled = true, timeline, view, readOnly, artifactLocked = false, shareOptions, setShareOptions, meta, setMeta, named = false, credits = [], hasFocus = false, pixelExport = false, children
 }) {
   const timed = hasTimeline(timeline);
   const update = (patch) => setOptions({ ...options, ...patch });
@@ -56,7 +56,7 @@ export function SharePanel({
             <div className="dim small">
               Optional banner details.
             </div>
-            {META_FIELDS.map(([key, label, placeholder]) => (
+            {META_FIELDS.filter(([key]) => !(named && key === 'title')).map(([key, label, placeholder]) => (
               <label className="control-label" key={key}>{label}
                 <input
                   value={meta?.[key] || ''}
@@ -162,7 +162,7 @@ export function SharePanel({
         <label className="check"><input type="checkbox" checked={!!options.includeMeta}
           onChange={(event) => update({ includeMeta: event.target.checked })} />Include title and source</label>
         {options.includeMeta && !readOnly && !shareOptions?.viewOnly && <div className="share-meta">
-          <label className="control-label">Title<input value={meta?.title || ''} onChange={(event) => setMeta({ ...(meta || {}), title: event.target.value })} /></label>
+          {!named && <label className="control-label">Title<input value={meta?.title || ''} onChange={(event) => setMeta({ ...(meta || {}), title: event.target.value })} /></label>}
           <label className="control-label">Source<input value={meta?.source || ''} onChange={(event) => setMeta({ ...(meta || {}), source: event.target.value })} /></label>
         </div>}
         {hasFocus && <label className="check" title="Leave the focused area's outline and dimming out of the image">
@@ -197,10 +197,10 @@ export function SharePanel({
 
       <div className="panel-section">
         <h3>Data files</h3>
-        {!artifactLocked && <button className="btn wide" onClick={onExportJSON}>Download JSON project</button>}
+        {!artifactLocked && <button className="btn wide" onClick={onExportJSON}>Download project file</button>}
         <button className="btn wide" onClick={onExportCSV}>{timed ? 'Download observation CSV' : 'Download CSV values'}</button>
         {onExportGeoJSON && <button className="btn wide" onClick={onExportGeoJSON}>Download GeoJSON borders</button>}
-        <div className="dim small">{artifactLocked ? 'CSV and GeoJSON are for read-only analysis.' : 'JSON reopens as an editable project. CSV is for analysis.'}</div>
+        <div className="dim small">{artifactLocked ? 'CSV and GeoJSON are for read-only analysis.' : 'A project file opens here again as a map you can edit. CSV is for analysis.'}</div>
       </div>
 
       {!!credits.length && <details className="panel-section">

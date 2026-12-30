@@ -4,6 +4,31 @@ What changed in Terra Altera, newest first. Dates are Las Vegas time. Entries be
 
 The Magna Opera website has [its own change log](https://magnaopera.cc/changelog).
 
+## December 29, 2026
+
+### Added
+
+- **Your worlds.** Every map you import is now a world of its own, and one list shows them all with a picture of each. Before, a project held one map, and importing a second replaced the first.
+- **Drafts.** An import you leave halfway waits on the list, and so do border changes you have not applied. Before, both were lost.
+- Deleted worlds can be restored for 30 days.
+- The bar beside the name now says whether your work is saved.
+- **Replace map picture** swaps the picture of a world you already have. It warns you first about what goes with the old one, and undo brings it back.
+- **Save as a world** keeps a World Bank map from Earth.
+
+### Changed
+
+- Your projects have been moved to the new list. A project that held separate work in Earth and Studio became two worlds. The old copies are kept for 30 days.
+- A world has one name. It is also the title on its links, pictures and files.
+- The tabs are now Borders, Data, Style and Export.
+- Opening a project file or an editable link adds a world. It no longer replaces what you have open.
+- Light or dark is one choice for the whole app. Opening another project or a shared map no longer changes it.
+
+### Fixed
+
+- Changing borders no longer removes the values, colours and timeline you had added.
+- The same world open in two tabs no longer overwrites itself. You can load the newer version or keep yours as a copy.
+- An error screen no longer offers to clear your saved work.
+
 ## December 28, 2026
 
 ### Added
