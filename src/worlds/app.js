@@ -12,4 +12,6 @@ export const APP = {
 
 /** An exported map: read only, with no worlds of its own. */
 export const isLocked = () => typeof window !== 'undefined' && !!window.__ALTERA_ARTIFACT_LOCKED__;
+/** Is a file being made of this map on the server? Only Terra Cognita does that. */
+export const isExporting = () => false;
 export const localStore = () => localStorage;
