@@ -135,15 +135,23 @@ const pack = (r, g, b) => ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0;
  *   wide:     round borders over 5 cells rather than 3
  *   land:     pass the earth land mask to draw exact cells instead
  */
-export function rasterizeView(out, w, h, view, grid, { colors, unmapped, border = 0.8, wide = false, land = null, selectedOut = null, selectedId = 0 }) {
+export function rasterizeView(out, w, h, view, grid, { colors, unmapped, border = 0.8, wide = false, land = null, selectedOut = null, selectedId = 0, selectedIds = null }) {
   const { W, H, ids, edge } = grid;
   const { cols, rows } = axisTables(w, h, view, W, H);
   const cellPx = (view.k * 2 * Math.PI) / W;
   let maxId = 0;
   for (const [id] of colors) if (id > maxId) maxId = id;
+  if (selectedId > maxId) maxId = selectedId;
+  if (selectedIds) for (const id of selectedIds) if (id > maxId) maxId = id;
   const fill = new Uint32Array(maxId + 1).fill(pack(150, 150, 150));
   const line = new Uint32Array(maxId + 1).fill(pack(60, 60, 60));
   const parts = new Uint8Array((maxId + 1) * 3).fill(150);
+  const isSelected = new Uint8Array(maxId + 1);
+  if (selectedIds && selectedIds.size > 0) {
+    for (const id of selectedIds) if (id > 0 && id <= maxId) isSelected[id] = 1;
+  } else if (selectedId > 0 && selectedId <= maxId) {
+    isSelected[selectedId] = 1;
+  }
   for (const [id, [r, g, b]] of colors) {
     fill[id] = pack(r, g, b);
     line[id] = pack(r * 0.34, g * 0.34, b * 0.34);
@@ -180,13 +188,13 @@ export function rasterizeView(out, w, h, view, grid, { colors, unmapped, border 
           (tx < t && col > 0 && other(i - 1)) || (tx > 1 - t && col + 1 < W && other(i + 1))
           || (ty < t && row > 0 && other(i - W)) || (ty > 1 - t && row + 1 < H && other(i + W)));
         out[o] = onLine ? (id > 0 ? line[id] : line[0]) : flat(id, x, y);
-        if (selectedOut && id === selectedId) selectedOut[o] = 0xffffffff;
+        if (selectedOut && id > 0 && isSelected[id]) selectedOut[o] = 0xffffffff;
         continue;
       }
 
       if (!edge[i] || edge[i] > reach) {
         out[o] = flat(id, x, y);
-        if (selectedOut && id === selectedId) selectedOut[o] = 0xffffffff;
+        if (selectedOut && id > 0 && isSelected[id]) selectedOut[o] = 0xffffffff;
         continue;
       }
 
@@ -213,7 +221,9 @@ export function rasterizeView(out, w, h, view, grid, { colors, unmapped, border 
       const top = seen[a];
       const dist = b < 0 ? Infinity : ((votes[a] - votes[b]) / slope) * cellPx;
       if (selectedOut) {
-        const cover = top === selectedId ? 0.5 + dist : b >= 0 && seen[b] === selectedId ? 0.5 - dist : 0;
+        const topSel = top > 0 && isSelected[top];
+        const bSel = b >= 0 && seen[b] > 0 && isSelected[seen[b]];
+        const cover = topSel && bSel ? 1 : topSel ? 0.5 + dist : bSel ? 0.5 - dist : 0;
         if (cover > 0) selectedOut[o] = ((Math.min(1, cover) * 255) << 24 | 0xffffff) >>> 0;
       }
       const ink = Math.min(1, border + 0.5 - dist);

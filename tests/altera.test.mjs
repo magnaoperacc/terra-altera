@@ -805,4 +805,80 @@ function renderSyntheticMap({ projection, centralMeridian = 0, minLat = -90, max
   assert.ok(belPolity && belPolity.id !== deuPolity.id, 'Belgium (< 0.02% global cells) must NOT be dropped and swallowed');
 }
 
+// 17. Regression test: dark/muted polities with internal 1px province borders
+//     (Kaiserreich-style feldgrau Germany, dark teal Alaska, slate-teal USA,
+//     forest-green Siberia) are preserved intact, not erased as dark borders,
+//     not shattered by faint province lines, and not merged across muted hues.
+{
+  const srcW = 720, srcH = 360;
+  const rgba = new Uint8ClampedArray(srcW * srcH * 4);
+  const align = { projection: 'equirectangular', centralMeridian: 0, minLat: -90, maxLat: 90, crop: { x: 0, y: 0, w: 1, h: 1 }, rotationDeg: 0, pins: [], regionWarps: [] };
+  const deuIdx = extractMask.names.indexOf('Germany');
+  const usaIdx = extractMask.names.indexOf('United States of America');
+  const rusIdx = extractMask.names.indexOf('Russia');
+  const canIdx = extractMask.names.indexOf('Canada');
+  assert.ok(deuIdx >= 0 && usaIdx >= 0 && rusIdx >= 0 && canIdx >= 0);
+
+  for (let y = 0; y < srcH; y++) {
+    const lat = 90 - ((y + 0.5) / srcH) * 180;
+    const my = Math.min(extractMask.height - 1, Math.floor(((90 - lat) / 180) * extractMask.height));
+    for (let x = 0; x < srcW; x++) {
+      const lng = -180 + ((x + 0.5) / srcW) * 360;
+      const mx = Math.min(extractMask.width - 1, Math.floor(((lng + 180) / 360) * extractMask.width));
+      const cIdx = extractMask.countryIndex[my * extractMask.width + mx];
+      const off = (y * srcW + x) * 4;
+      if (cIdx < 0) {
+        rgba.set([152, 206, 240, 255], off);
+      } else if (cIdx === deuIdx) {
+        // Feldgrau Germany (#4d5d53) with 1px light-grey internal province grid lines
+        const isProvLine = (x % 7 === 0) || (y % 6 === 0);
+        rgba.set(isProvLine ? [116, 127, 119, 255] : [77, 93, 83, 255], off);
+      } else if (cIdx === usaIdx && lng < -130) {
+        // Dark teal Alaska (#315857)
+        rgba.set([49, 88, 87, 255], off);
+      } else if (cIdx === usaIdx) {
+        // Slate-teal Lower 48 USA (#467c7c) with tinted 1px state border lines
+        const isStateLine = (x % 12 === 0) || (y % 8 === 0);
+        rgba.set(isStateLine ? [48, 98, 99, 255] : [70, 124, 124, 255], off);
+      } else if (cIdx === rusIdx) {
+        // Forest-green Siberia (#376247)
+        rgba.set([55, 98, 71, 255], off);
+      } else if (cIdx === canIdx) {
+        // Coral-orange Canada (#fc6a45) with faint province lines
+        const isProvLine = (x % 15 === 0);
+        rgba.set(isProvLine ? [220, 88, 56, 255] : [252, 106, 69, 255], off);
+      } else {
+        rgba.set([235, 225, 195, 255], off);
+      }
+    }
+  }
+
+  const extracted = extractPolitiesFromMap({ rgba, width: srcW, height: srcH }, align, extractMask, {
+    oceanColor: [152, 206, 240],
+    colorTolerance: 18,
+    cleanTextAndBorders: true,
+    separateBorderedPolities: true,
+    snapNaturalBorders: true
+  });
+  const sampleAt = (lng, lat) => {
+    const c = Math.floor(((lng + 180) / 360) * extracted.width);
+    const r = Math.floor(((90 - lat) / 180) * extracted.height);
+    return extracted.labels[r * extracted.width + c];
+  };
+  const berlin = sampleAt(13.4, 52.5);
+  const munich = sampleAt(11.5, 48.1);
+  const alaska = sampleAt(-152.0, 64.5);
+  const kansas = sampleAt(-98.0, 38.5);
+  const california = sampleAt(-119.5, 36.5);
+  const siberia = sampleAt(83.0, 55.0);
+  const sask = sampleAt(-106.0, 53.0);
+  const quebec = sampleAt(-72.0, 51.0);
+
+  assert.ok(berlin > 0 && berlin === munich, 'Germany must stay unified across internal province lines');
+  assert.ok(kansas > 0 && kansas === california, 'Lower 48 USA must stay unified across internal state lines');
+  assert.ok(sask > 0 && sask === quebec, 'Canada must stay unified across internal province lines');
+  assert.equal(new Set([berlin, alaska, kansas, siberia]).size, 4,
+    'Germany, Alaska, Lower 48 USA, and Siberia must remain 4 distinct muted-color polities');
+}
+
 console.log('PASS Terra Altera projection detection, TPS warp, auto-distort, Wakhan Corridor preservation, multi-shade clustering, small/archipelago country preservation, polity extraction, border separation, polar cutoffs, Natural Earth border tools, smoothing toggle, HTML artifact export, pixel-by-pixel editing, watertight vectorization and 3D globe geometry');

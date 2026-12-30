@@ -17,7 +17,7 @@ const formatArea = (km2) => (km2 >= 1e6 ? `${(km2 / 1e6).toFixed(1)}M km²` : `$
 
 /** Side panel: the selected polity and the full list first, map-wide settings folded below. */
 export function PolityPanel({
-  doc, earthMask, alignment, selected, onSelect, onCommit, onUpdateSelected, onAddPolity,
+  doc, earthMask, alignment, selected, onSelect, onToggleSelect, onCommit, onUpdateSelected, onAddPolity,
   mergeChecks, setMergeChecks,
   extractOptions, onChangeExtractOptions, onReExtract,
   worldName, onChangeWorldName, onReplace, onBack, onImportWorld
@@ -247,32 +247,46 @@ export function PolityPanel({
               onChange={(e) => setSearch(e.target.value)} placeholder="Filter by name or territory…" />
           )}
           {mergeChecks.size >= 2 && (
-            <button className="btn primary wide" onClick={handleBatchMerge}>Merge {mergeChecks.size} polities</button>
+            <div className="altera-btn-row">
+              <button className="btn primary wide" onClick={handleBatchMerge}>Merge {mergeChecks.size} polities</button>
+              <button className="btn" onClick={() => setMergeChecks(new Set())}>Clear</button>
+            </div>
           )}
           <ul className="altera-polity-list">
-            {filteredPolities.map((p) => (
-              <li key={p.id} className={`altera-polity-row ${p.id === selected?.id ? 'active' : ''}`}>
-                <input
-                  type="checkbox"
-                  aria-label={`Mark ${p.name} for merging`}
-                  checked={mergeChecks.has(p.id)}
-                  onChange={(e) => {
-                    const { checked } = e.target;
-                    setMergeChecks((prev) => {
-                      const next = new Set(prev);
-                      if (checked) next.add(p.id);
-                      else next.delete(p.id);
-                      return next;
-                    });
-                  }}
-                />
-                <button type="button" aria-pressed={p.id === selected?.id} onClick={() => onSelect(p.id)} title={p.name}>
-                  <span className="altera-swatch" style={{ background: p.color }} />
-                  <span className="altera-polity-name">{p.name}</span>
-                  <span className="dim small altera-polity-code">{formatArea(p.areaKm2)}</span>
-                </button>
-              </li>
-            ))}
+            {filteredPolities.map((p) => {
+              const isActive = p.id === selected?.id || mergeChecks.has(p.id);
+              return (
+                <li key={p.id} className={`altera-polity-row ${isActive ? 'active' : ''}`}>
+                  <input
+                    type="checkbox"
+                    aria-label={`Select ${p.name}`}
+                    checked={mergeChecks.has(p.id)}
+                    onChange={(e) => {
+                      const { checked } = e.target;
+                      setMergeChecks((prev) => {
+                        const next = new Set(prev);
+                        if (checked) next.add(p.id);
+                        else next.delete(p.id);
+                        return next;
+                      });
+                    }}
+                  />
+                  <button
+                    type="button"
+                    aria-pressed={isActive}
+                    onClick={(e) => {
+                      if (e.ctrlKey || e.metaKey) onToggleSelect?.(p.id);
+                      else onSelect(p.id);
+                    }}
+                    title={`${p.name} (Ctrl-click to multi-select)`}
+                  >
+                    <span className="altera-swatch" style={{ background: p.color }} />
+                    <span className="altera-polity-name">{p.name}</span>
+                    <span className="dim small altera-polity-code">{formatArea(p.areaKm2)}</span>
+                  </button>
+                </li>
+              );
+            })}
           </ul>
           {!filteredPolities.length && <p className="dim small">No polity matches “{search}”.</p>}
         </section>
@@ -389,16 +403,39 @@ export function PolityPanel({
         )}
 
         {onReExtract && (
-          <details className="altera-setting">
-            <summary>Re-run automatic detection</summary>
-            <label className="control-label">
-              Color merge sensitivity (ΔE {extractOptions.colorTolerance})
-              <input type="range" min={8} max={44} step={1} value={extractOptions.colorTolerance}
+          <details className="altera-setting" open>
+            <summary>Detection tolerances &amp; re-run</summary>
+            <p className="dim small">
+              Tune how borders, province lines, and similar colors are separated, then click Re-detect polities.
+            </p>
+            <label className="control-label" title="Maximum CIE Lab color distance allowed to merge territories into one polity">
+              Color merge sensitivity (ΔE {extractOptions.colorTolerance ?? 18})
+              <input type="range" min={6} max={44} step={1} value={extractOptions.colorTolerance ?? 18}
                 onChange={(e) => onChangeExtractOptions({ ...extractOptions, colorTolerance: Number(e.target.value) })} />
             </label>
-            <label className="control-label">
-              Min territory size ({extractOptions.minAreaPct}%)
-              <input type="range" min={0.005} max={1.0} step={0.005} value={extractOptions.minAreaPct}
+            <label className="control-label" title="Maximum hue angle difference allowed when merging muted or dark colors (lower keeps dark greens, teals, and greys separate)">
+              Muted-color hue separation ({extractOptions.hueToleranceDeg ?? 21}°)
+              <input type="range" min={5} max={60} step={1} value={extractOptions.hueToleranceDeg ?? 21}
+                onChange={(e) => onChangeExtractOptions({ ...extractOptions, hueToleranceDeg: Number(e.target.value) })} />
+            </label>
+            <label className="control-label" title="Pixels darker than this brightness (with low saturation) are treated as drawn black borders or text. Lower preserves dark polities; raise for lighter grey outlines.">
+              Dark border brightness cutoff ({extractOptions.darkBorderLum ?? 62})
+              <input type="range" min={20} max={110} step={2} value={extractOptions.darkBorderLum ?? 62}
+                onChange={(e) => onChangeExtractOptions({ ...extractOptions, darkBorderLum: Number(e.target.value) })} />
+            </label>
+            <label className="control-label" title="Maximum stroke width erased as border lines or labels; solid dark territories wider than this are preserved">
+              Max border / text thickness ({extractOptions.borderMaxWidth ?? 3} px)
+              <input type="range" min={1} max={6} step={1} value={extractOptions.borderMaxWidth ?? 3}
+                onChange={(e) => onChangeExtractOptions({ ...extractOptions, borderMaxWidth: Number(e.target.value) })} />
+            </label>
+            <label className="control-label" title="Share of a border that must be a strong drawn line to split same-color neighbors. Raise to ignore internal province lines; lower to split faint national borders.">
+              National vs. province border strength ({Math.round((extractOptions.borderBarrierRatio ?? 0.45) * 100)}%)
+              <input type="range" min={0} max={90} step={5} value={Math.round((extractOptions.borderBarrierRatio ?? 0.45) * 100)}
+                onChange={(e) => onChangeExtractOptions({ ...extractOptions, borderBarrierRatio: Number(e.target.value) / 100 })} />
+            </label>
+            <label className="control-label" title="Smallest territory kept as its own polity (lower preserves tiny states)">
+              Min territory size ({extractOptions.minAreaPct ?? 0.02}%)
+              <input type="range" min={0.005} max={1.0} step={0.005} value={extractOptions.minAreaPct ?? 0.02}
                 onChange={(e) => onChangeExtractOptions({ ...extractOptions, minAreaPct: Number(e.target.value) })} />
             </label>
             <label className="check">
@@ -431,7 +468,25 @@ export function PolityPanel({
                 onChange={(e) => onChangeExtractOptions({ ...extractOptions, splitDisconnected: e.target.checked })} />
               Split disconnected territories into separate polities
             </label>
-            <button className="btn wide" onClick={onReExtract}>Re-detect polities</button>
+            <div className="altera-btn-row">
+              <button className="btn primary wide" onClick={onReExtract}>Re-detect polities</button>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => onChangeExtractOptions({
+                  ...extractOptions,
+                  colorTolerance: 18,
+                  hueToleranceDeg: 21,
+                  darkBorderLum: 62,
+                  borderMaxWidth: 3,
+                  borderBarrierRatio: 0.45,
+                  minAreaPct: 0.02
+                })}
+                title="Reset all detection tolerances to defaults"
+              >
+                Reset
+              </button>
+            </div>
           </details>
         )}
 

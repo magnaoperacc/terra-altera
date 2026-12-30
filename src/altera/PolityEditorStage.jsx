@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { createEmptyPolity } from './polityExtract.js';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createEmptyPolity, mergePolities } from './polityExtract.js';
 import { assignProvinces, buildProvinceIndex, createPolityFromProvinces, loadProvinces } from './provinces.js';
 import { buildProvinceLines } from './editorGeometry.js';
 import { EditorIcon } from './EditorIcons.jsx';
@@ -24,7 +24,7 @@ const TOOLS = [
   { id: 'eyedropper', key: 'I', label: 'Pick' }
 ];
 const HINTS = {
-  select: 'Click a polity to select it. Drag to pan, scroll to zoom.',
+  select: 'Click to select, Ctrl-click to multi-select, or Shift/Ctrl-drag a box for same-color polities.',
   provinces: 'Click a province, or drag across several. Shift-click collects them first.',
   brush: 'Paint land. Zoom in to work cell by cell.',
   box: 'Drag a rectangle over the land to assign.',
@@ -66,6 +66,7 @@ export function PolityEditorStage({
   const [sourceOpacity, setSourceOpacity] = useState(0);
   const [pickedId, setSelectedId] = useState(() => doc.polities[0]?.id ?? null);
   const [mergeChecks, setMergeChecks] = useState(() => new Set());
+  const [boxSelectMode, setBoxSelectMode] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [spaceDown, setSpaceDown] = useState(false);
   const [history, setHistory] = useState({ past: [], future: [] });
@@ -79,6 +80,19 @@ export function PolityEditorStage({
   // A merge or undo can remove the selected polity; fall back to the largest.
   const selected = doc.polities.find((p) => p.id === pickedId) || doc.polities[0] || null;
   const selectedId = selected?.id ?? null;
+
+  // Keep multi-selection pruned to live polities and drive map outlines from it.
+  const activeMulti = useMemo(() => {
+    const valid = new Set(doc.polities.map((p) => p.id));
+    const out = new Set();
+    for (const id of mergeChecks) if (valid.has(id)) out.add(id);
+    return out;
+  }, [doc.polities, mergeChecks]);
+
+  const highlightedIds = useMemo(() => {
+    if (activeMulti.size > 0) return activeMulti;
+    return selectedId ? new Set([selectedId]) : new Set();
+  }, [activeMulti, selectedId]);
 
   // --- provinces -----------------------------------------------------------
   const wantsProvinces = tool === 'provinces' || showProvinces;
@@ -193,6 +207,43 @@ export function PolityEditorStage({
     setSelectedId(polity.id);
     if (tool === 'select' || tool === 'eyedropper') chooseTool(lastAssignTool.current);
   };
+  const selectPolity = useCallback((id) => {
+    setSelectedId(id);
+    setMergeChecks(new Set());
+  }, []);
+
+  const toggleSelectPolity = useCallback((id) => {
+    setMergeChecks((prev) => {
+      const next = new Set(prev);
+      if (next.size === 0 && selectedId && selectedId !== id) next.add(selectedId);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+    setSelectedId(id);
+  }, [selectedId]);
+
+  const boxSelectPolities = useCallback((ids, { additive = false } = {}) => {
+    if (!ids.length) return;
+    setMergeChecks((prev) => {
+      const next = additive ? new Set(prev) : new Set();
+      if (additive && prev.size === 0 && selectedId) next.add(selectedId);
+      for (const id of ids) next.add(id);
+      return next;
+    });
+    setSelectedId(ids[0]);
+  }, [selectedId]);
+
+  const mergeSelectedPolities = useCallback(() => {
+    const ids = [...activeMulti];
+    if (ids.length < 2) return;
+    const target = selectedId && activeMulti.has(selectedId) ? selectedId : ids[0];
+    const next = mergePolities(doc, earthMask, ids, target);
+    commit(next);
+    setSelectedId(target);
+    setMergeChecks(new Set());
+  }, [activeMulti, selectedId, doc, earthMask, commit]);
+
   const updateSelected = (patch) => {
     if (!selected) return;
     onChangeDoc({
@@ -239,6 +290,20 @@ export function PolityEditorStage({
         </div>
 
         <div className="altera-options">
+          {tool === 'select' && (
+            <label className="check">
+              <input type="checkbox" checked={boxSelectMode} onChange={(e) => setBoxSelectMode(e.target.checked)} />
+              Box select (same color)
+            </label>
+          )}
+          {tool === 'select' && activeMulti.size >= 2 && (
+            <div className="altera-btn-row">
+              <button className="btn primary" onClick={mergeSelectedPolities}>
+                Merge {activeMulti.size} polities
+              </button>
+              <button className="btn" onClick={() => setMergeChecks(new Set())}>Clear</button>
+            </div>
+          )}
           {tool !== 'select' && tool !== 'eyedropper' && selected && (
             <div className="altera-target">
               <span>Assign to</span>
@@ -277,7 +342,7 @@ export function PolityEditorStage({
               Province borders could not be loaded.{' '}
               <button className="btn" onClick={() => setProvinceError(false)}>Try again</button>
             </span>
-          ) : picks.size === 0 && (
+          ) : picks.size === 0 && !(tool === 'select' && activeMulti.size >= 2) && (
             <span className="altera-hint" role="status">{provincesBusy ? 'Loading province borders…' : HINTS[tool]}</span>
           )}
         </div>
@@ -293,12 +358,16 @@ export function PolityEditorStage({
             tool={tool}
             brushPx={brushPx}
             selectedId={selectedId}
+            selectedIds={highlightedIds}
+            boxSelectMode={boxSelectMode}
             spaceDown={spaceDown}
             provinces={provinces?.width === width ? provinces : null}
             showProvinces={wantsProvinces}
             collecting={collecting}
             picks={picks}
-            onSelect={setSelectedId}
+            onSelect={selectPolity}
+            onToggleSelect={toggleSelectPolity}
+            onBoxSelect={boxSelectPolities}
             onSample={(id) => { setSelectedId(id); chooseTool(lastAssignTool.current); }}
             onCommit={commit}
             onAssignProvinces={assignTo}
@@ -318,11 +387,12 @@ export function PolityEditorStage({
         earthMask={earthMask}
         alignment={alignment}
         selected={selected}
-        onSelect={setSelectedId}
+        onSelect={selectPolity}
+        onToggleSelect={toggleSelectPolity}
         onCommit={commit}
         onUpdateSelected={updateSelected}
         onAddPolity={addPolity}
-        mergeChecks={mergeChecks}
+        mergeChecks={activeMulti}
         setMergeChecks={setMergeChecks}
         extractOptions={extractOptions}
         onChangeExtractOptions={onChangeExtractOptions}

@@ -6,7 +6,8 @@ import {
   computePolityStats,
   floodFillPolity,
   hexToRgb,
-  paintPolityPixelStroke
+  paintPolityPixelStroke,
+  selectPolitiesByBoxColor
 } from './polityExtract.js';
 import { loadBaseShapes, provinceShape, visiblePath } from './editorGeometry.js';
 import { buildCoastSource, buildRenderGrid, computePolityLabels, rasterizeView, refreshRenderGrid } from './editorRaster.js';
@@ -107,9 +108,9 @@ function drawNames(ctx, polities, places, view, w, h) {
 
 export function PolityCanvas({
   controlRef, doc, earthMask, image, alignment, sourceOpacity,
-  tool, brushPx, selectedId, spaceDown,
+  tool, brushPx, selectedId, selectedIds, boxSelectMode, spaceDown,
   provinces, showProvinces, collecting, picks,
-  onSelect, onSample, onCommit, onAssignProvinces, onTogglePicks, onZoomChange
+  onSelect, onToggleSelect, onBoxSelect, onSample, onCommit, onAssignProvinces, onTogglePicks, onZoomChange
 }) {
   const theme = useTheme();
   const frameRef = useRef(null);
@@ -231,7 +232,8 @@ export function PolityCanvas({
       wide: !PIXEL_TOOLS.has(tool),
       land: exact ? earthMask.land : null,
       selectedOut: new Uint32Array(buf.mask.data.buffer),
-      selectedId
+      selectedId,
+      selectedIds
     });
     buf.fillCanvas.getContext('2d').putImageData(buf.fill, 0, 0);
     const maskCtx = buf.maskCanvas.getContext('2d');
@@ -412,7 +414,7 @@ export function PolityCanvas({
         else ctx.ellipse((x0 + x1) / 2, (y0 + y1) / 2, Math.max(2, (x1 - x0) / 2), Math.max(2, (y1 - y0) / 2), 0, 0, Math.PI * 2);
       });
     }
-    if (d?.kind === 'box' || d?.kind === 'lasso') {
+    if (d?.kind === 'box' || d?.kind === 'lasso' || (d?.kind === 'selectBox' && d.moved)) {
       const points = d.kind === 'lasso'
         ? d.points.map(([c, r]) => cellToScreen(c + 0.5, r + 0.5))
         : (() => {
@@ -426,8 +428,19 @@ export function PolityCanvas({
         ctx.closePath();
       };
       trace();
-      ctx.globalAlpha = 0.35; ctx.fillStyle = target; ctx.fill(); ctx.globalAlpha = 1;
-      dual(trace);
+      const fillCol = d.kind === 'selectBox' ? (d.anchor?.color || '#38bdf8') : target;
+      ctx.globalAlpha = d.kind === 'selectBox' ? 0.22 : 0.35;
+      ctx.fillStyle = fillCol;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      if (d.kind === 'selectBox') {
+        ctx.save();
+        ctx.setLineDash([6, 4]);
+        dual(trace);
+        ctx.restore();
+      } else {
+        dual(trace);
+      }
     }
   };
 
@@ -458,7 +471,7 @@ export function PolityCanvas({
 
   // Anything the base map shows has changed.
   useEffect(() => { request('base'); }, [
-    request, grid, colors, places, shapes, theme, tool, selectedId, showProvinces, provinces, sourceOpacity, warped, doc.polities
+    request, grid, colors, places, shapes, theme, tool, selectedId, selectedIds, showProvinces, provinces, sourceOpacity, warped, doc.polities
   ]);
   useEffect(() => { request('overlay'); }, [request, brushPx, picks]);
 
@@ -578,6 +591,22 @@ export function PolityCanvas({
     const pan = () => start({ kind: 'pan', x: e.clientX, y: e.clientY, view: view.current });
     if (e.button === 1 || e.altKey || spaceDown) { pan(); return; }
     if (tool === 'select') {
+      const isToggle = e.ctrlKey || e.metaKey;
+      const wantsBox = boxSelectMode || e.shiftKey || isToggle;
+      if (wantsBox && cell) {
+        start({
+          kind: 'selectBox',
+          startX: e.clientX,
+          startY: e.clientY,
+          from: cell,
+          to: cell,
+          anchor: polityAt(cell),
+          isToggle,
+          additive: isToggle || e.shiftKey,
+          moved: false
+        });
+        return;
+      }
       const hit = polityAt(cell);
       if (hit) onSelect(hit.id);
       pan();
@@ -623,7 +652,10 @@ export function PolityCanvas({
       return;
     }
     if (cell && d) {
-      if (d.kind === 'box') d.to = cell;
+      if (d.kind === 'selectBox') {
+        if (!d.moved && Math.hypot(e.clientX - d.startX, e.clientY - d.startY) >= 4) d.moved = true;
+        if (d.moved) d.to = cell;
+      } else if (d.kind === 'box') d.to = cell;
       else if (d.kind === 'brush') stroke(d, cell);
       else if (d.kind === 'provinces') sweep(d, cell);
       else if (d.kind === 'lasso') {
@@ -640,7 +672,20 @@ export function PolityCanvas({
     if (!d) return;
     endDrag();
     request('overlay');
-    if (d.kind === 'brush') {
+    if (d.kind === 'selectBox') {
+      if (!d.moved) {
+        if (d.anchor) {
+          if (d.isToggle) onToggleSelect?.(d.anchor.id);
+          else onSelect(d.anchor.id);
+        }
+      } else {
+        const matched = selectPolitiesByBoxColor(
+          doc, earthMask, d.from.col, d.from.row, d.to.col, d.to.row,
+          { anchorId: d.anchor?.id }
+        );
+        if (matched.length) onBoxSelect?.(matched, { additive: d.additive });
+      }
+    } else if (d.kind === 'brush') {
       if (d.dirty) commit(d.working);
     } else if (d.kind === 'box') {
       edit((next) => assignPolityBox(next, earthMask, d.from.col, d.from.row, d.to.col, d.to.row, selectedId));
@@ -666,7 +711,7 @@ export function PolityCanvas({
     country: hover.land >= 0 && earthMask.countryIndex[hover.land] >= 0 ? earthMask.names[earthMask.countryIndex[hover.land]] : ''
   };
   const grabbing = dragging === 'pan';
-  const cursor = grabbing ? 'grabbing' : spaceDown || tool === 'select' ? 'grab' : 'crosshair';
+  const cursor = grabbing ? 'grabbing' : spaceDown ? 'grab' : tool === 'select' ? (boxSelectMode ? 'crosshair' : 'grab') : 'crosshair';
 
   return (
     <div className="altera-map" ref={frameRef}>

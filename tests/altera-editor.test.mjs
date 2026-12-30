@@ -9,7 +9,7 @@ import { assignProvinces, buildProvinceIndex, createPolityFromProvinces } from '
 import { UNMAPPED, buildCoastSource, buildRenderGrid, computePolityLabels, rasterizeView, refreshRenderGrid } from '../src/altera/editorRaster.js';
 import { deserializeAlteraWorld, serializeAlteraWorld } from '../src/altera/storage.js';
 import { vectorizePolityDocument } from '../src/altera/vectorize.js';
-import { computePolityStats } from '../src/altera/polityExtract.js';
+import { computePolityStats, selectPolitiesByBoxColor } from '../src/altera/polityExtract.js';
 
 const near = (a, b, eps, msg) => assert.ok(Math.abs(a - b) <= eps, `${msg}: ${a} vs ${b}`);
 
@@ -185,6 +185,33 @@ assert.ok(bavaria >= 0 && saxony >= 0, 'fixture provinces exist');
     assert.equal(doc.labels[i], id, 'label point is inside its polity');
     assert.ok(at.span > 1 && at.room > 0);
   }
+
+  // 10. Multi-select outlines cover every selected polity, and same-color box
+  //     selection picks only polities matching the anchor's color inside the box.
+  const multiOut = new Uint32Array(w * h);
+  const multiPicked = new Uint32Array(w * h);
+  rasterizeView(multiOut, w, h, view, grid, {
+    colors, unmapped, wide: true, selectedOut: multiPicked, selectedIds: new Set([1, 2])
+  });
+  const sampleMulti = (lng, lat) => {
+    const [x, y] = lngLatToScreen(view, w, h, lng, lat);
+    return multiPicked[Math.floor(y) * w + Math.floor(x)];
+  };
+  assert.ok(sampleMulti(2.5, 47) > 0 && sampleMulti(10, 51) > 0, 'multi-select mask covers both France and Germany');
+  assert.equal(sampleMulti(-4, 40.5), 0, 'unselected Spain stays unmasked');
+
+  // Build a 3-polity doc: France (#3355aa), Germany (#777777), Spain (#3659ae, same blue as France).
+  const boxDoc = world();
+  const esp = countryAt('ESP');
+  for (let i = 0; i < boxDoc.labels.length; i++) if (mask.countryIndex[i] === esp) boxDoc.labels[i] = 3;
+  boxDoc.polities.push({ id: 3, key: 'polity_3', code: 'P03', name: 'Spain', color: '#3659ae', autoNamed: false, territories: [] });
+  boxDoc.nextId = 4;
+  const colOf = (lng) => Math.floor(((lng + 180) / 360) * W);
+  const rowOf = (lat) => Math.floor(((90 - lat) / 180) * H);
+  const blueMatched = selectPolitiesByBoxColor(boxDoc, mask, colOf(-8), rowOf(54), colOf(15), rowOf(38), { anchorId: 1 });
+  assert.deepEqual(blueMatched.sort((a, b) => a - b), [1, 3], 'same-color box select picks France and Spain, excluding grey Germany');
+  const greyMatched = selectPolitiesByBoxColor(boxDoc, mask, colOf(-8), rowOf(54), colOf(15), rowOf(38), { anchorId: 2 });
+  assert.deepEqual(greyMatched, [2], 'anchoring on grey Germany selects only Germany');
 }
 
 console.log('PASS polity editor view math, province transfers, and exact province borders');

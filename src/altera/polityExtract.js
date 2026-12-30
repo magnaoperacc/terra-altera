@@ -308,10 +308,17 @@ function dilateBinary(mask, w, h, radius) {
  * borders in full source-image resolution while preserving solid black polities
  * AND preserving small white countries/islands.
  */
-function buildSourceBarrierMask(rgba, srcW, srcH, srcOcean, cleanTextAndBorders) {
+function buildSourceBarrierMask(rgba, srcW, srcH, srcOcean, cleanTextAndBorders, options = {}) {
   const total = srcW * srcH;
   const barrier = new Uint8Array(total);
   if (!cleanTextAndBorders) return barrier;
+
+  const darkBorderLum = Math.max(15, Math.min(130, Number(options.darkBorderLum ?? 62) || 62));
+  const darkBorderSat = Math.max(16, Math.min(48, Math.round(darkBorderLum * 0.45)));
+  const maxWidthOpt = Number(options.borderMaxWidth);
+  const erodeR = Number.isFinite(maxWidthOpt) && maxWidthOpt > 0
+    ? Math.max(1, Math.min(8, Math.round(maxWidthOpt)))
+    : Math.max(2, Math.min(4, Math.round(srcW / 550)));
 
   const darkCand = new Uint8Array(total);
   const whiteCand = new Uint8Array(total);
@@ -326,8 +333,10 @@ function buildSourceBarrierMask(rgba, srcW, srcH, srcOcean, cleanTextAndBorders)
     const minC = Math.min(r, g, b);
     const sat = maxC - minC;
     const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-    // Dark border lines or dark text (catches JPEG-compressed dark grey #3a3a3a too).
-    if (lum < 92 && sat < 44) {
+    // True dark/black drawn border lines or dark text (catches JPEG-compressed
+    // charcoal #3a3a3a while preserving dark/muted polities like feldgrau Germany,
+    // dark teal Alaska, forest-green Siberia, or dark maroon Argentina).
+    if (lum < darkBorderLum && sat < darkBorderSat) {
       darkCand[i] = 1;
       darkCount++;
     } else if (minC > 228 && sat < 22) {
@@ -336,11 +345,11 @@ function buildSourceBarrierMask(rgba, srcW, srcH, srcOcean, cleanTextAndBorders)
     }
   }
 
-  // Dark lines: preserve any massive solid-black polity interior via morphological opening.
+  // Dark lines: preserve solid dark polities via morphological opening while
+  // stripping 1–4px drawn border strokes and text letters.
   if (darkCount > 0) {
-    const erodeR = Math.max(4, Math.min(8, Math.round(srcW / 280)));
     const solidDarkCore = erodeBinary(darkCand, srcW, srcH, erodeR);
-    const keepDark = dilateBinary(solidDarkCore, srcW, srcH, erodeR + 2);
+    const keepDark = dilateBinary(solidDarkCore, srcW, srcH, erodeR + 1);
     for (let i = 0; i < total; i++) {
       if (darkCand[i] && !keepDark[i]) barrier[i] = 1;
     }
@@ -381,7 +390,7 @@ function buildSourceBarrierMask(rgba, srcW, srcH, srcOcean, cleanTextAndBorders)
  * native pixel resolution, then propagate thin border/text pixels cleanly from
  * their touching atomic neighbors without crossing drawn borders or oceans.
  */
-function segmentSourceRegions(rgba, srcW, srcH, srcOcean, srcBarrier, colorTolerance) {
+function segmentSourceRegions(rgba, srcW, srcH, srcOcean, srcBarrier, colorTolerance, borderBarrierRatio = 0.45) {
   const total = srcW * srcH;
   const regionMap = new Int32Array(total);
   const queue = new Int32Array(total);
@@ -548,15 +557,21 @@ function segmentSourceRegions(rgba, srcW, srcH, srcOcean, srcBarrier, colorToler
     if (y + 1 < srcH) spread(cur + srcW);
   }
 
-  // Record pairs of atomic regions that share a TRUE interior land border (not
-  // just narrow-strait coastlines or thin coastal isthmuses pinching together
-  // next to ocean). Scaling `nearOceanR` and `minBorderPx` with image resolution
-  // keeps real land-bordered countries (e.g. Sweden vs Norway, Nejd vs Hejaz)
-  // distinct while letting archipelago islands and coastal peninsulas (Baffin,
-  // Victoria, Banks, Vancouver, Nova Scotia + Canada; Svalbard + Norway) unify!
+  // Record pairs of atomic regions that share a TRUE drawn national border
+  // (backed by strong barrier pixels, NOT faint/lighter/tinted 1px internal
+  // province borders or pinched narrow-strait coastlines). Scaling `nearOceanR`
+  // and `minBorderPx` with image resolution keeps real black-bordered countries
+  // (e.g. Sweden vs Norway, Nejd vs Hejaz) distinct while unifying provinces
+  // inside a country AND unifying ocean-separated archipelagos!
   const nearOceanR = Math.max(2, Math.min(7, Math.round(srcW / 360)));
   const nearOcean = dilateBinary(srcOcean, srcW, srcH, nearOceanR);
   const landBorderCounts = new Map();
+  const strongBarrierCounts = new Map();
+  const hasBarrierAt = (i, j) => (
+    srcBarrier[i] || srcBarrier[j]
+    || (i >= srcW && srcBarrier[i - srcW]) || (i + srcW < total && srcBarrier[i + srcW])
+    || (i > 0 && srcBarrier[i - 1]) || (i + 1 < total && srcBarrier[i + 1])
+  );
   for (let y = 0; y < srcH - 1; y++) {
     const rowOff = y * srcW;
     for (let x = 0; x < srcW - 1; x++) {
@@ -568,18 +583,36 @@ function segmentSourceRegions(rgba, srcW, srcH, srcOcean, srcBarrier, colorToler
       if (right > 0 && right !== a && !nearOcean[idx + 1]) {
         const k = a < right ? `${a}:${right}` : `${right}:${a}`;
         landBorderCounts.set(k, (landBorderCounts.get(k) || 0) + 1);
+        if (hasBarrierAt(idx, idx + 1)) {
+          strongBarrierCounts.set(k, (strongBarrierCounts.get(k) || 0) + 1);
+        }
       }
       const down = regionMap[idx + srcW];
       if (down > 0 && down !== a && !nearOcean[idx + srcW]) {
         const k = a < down ? `${a}:${down}` : `${down}:${a}`;
         landBorderCounts.set(k, (landBorderCounts.get(k) || 0) + 1);
+        if (hasBarrierAt(idx, idx + srcW)) {
+          strongBarrierCounts.set(k, (strongBarrierCounts.get(k) || 0) + 1);
+        }
       }
     }
   }
   const minBorderPx = Math.max(3, Math.round(srcW / 180));
+  const minBarrierFrac = Math.max(0, Math.min(0.95, Number(borderBarrierRatio ?? 0.45)));
   const landBorderPairs = new Set();
   for (const [k, cnt] of landBorderCounts.entries()) {
-    if (cnt >= minBorderPx) landBorderPairs.add(k);
+    if (cnt < minBorderPx) continue;
+    if (minBarrierFrac <= 0) {
+      landBorderPairs.add(k);
+      continue;
+    }
+    const strong = strongBarrierCounts.get(k) || 0;
+    // Require a genuine drawn barrier (black/white national border) along at
+    // least `minBarrierFrac` of the shared edge so faint/tinted 1px province
+    // lines never trigger false same-color country separation.
+    if (strong >= minBorderPx && strong >= cnt * minBarrierFrac) {
+      landBorderPairs.add(k);
+    }
   }
 
   return { regionMap, regions, validRegion, landBorderPairs };
@@ -1366,6 +1399,12 @@ export function extractPolitiesFromMap(image, alignment, earthMask, options = {}
   const { width: EW, height: EH, land, countryIndex } = earthMask;
   const { rgba, width: srcW, height: srcH } = image;
   const colorTolerance = Math.max(6, Math.min(48, Number(options.colorTolerance ?? 18) || 18));
+  const hueToleranceDeg = Math.max(5, Math.min(90, Number(options.hueToleranceDeg ?? 21) || 21));
+  const darkBorderLum = Math.max(15, Math.min(130, Number(options.darkBorderLum ?? 62) || 62));
+  const borderMaxWidth = options.borderMaxWidth != null ? Math.max(1, Math.min(8, Number(options.borderMaxWidth) || 3)) : undefined;
+  const borderBarrierRatio = options.borderBarrierRatio != null
+    ? Math.max(0, Math.min(0.95, Number(options.borderBarrierRatio)))
+    : 0.45;
   const minAreaPct = Math.max(0.005, Math.min(3, Number(options.minAreaPct ?? 0.02) || 0.02));
   const maxPolities = Math.max(2, Math.min(280, Number(options.maxPolities ?? 240) || 240));
   const splitDisconnected = !!options.splitDisconnected;
@@ -1383,11 +1422,14 @@ export function extractPolitiesFromMap(image, alignment, earthMask, options = {}
   const srcOcean = buildSourceOceanMask(rgba, srcW, srcH, warped, earthMask, exactOcean, excludeOceanColor);
 
   // 2. Source-space border/text barrier detection (preserves 1px borders + solid black/white states).
-  const srcBarrier = buildSourceBarrierMask(rgba, srcW, srcH, srcOcean, cleanTextAndBorders);
+  const srcBarrier = buildSourceBarrierMask(rgba, srcW, srcH, srcOcean, cleanTextAndBorders, {
+    darkBorderLum,
+    borderMaxWidth
+  });
 
   // 3. Border-respecting atomic territory segmentation in native image resolution.
   const { regionMap, regions, validRegion, landBorderPairs } = segmentSourceRegions(
-    rgba, srcW, srcH, srcOcean, srcBarrier, colorTolerance
+    rgba, srcW, srcH, srcOcean, srcBarrier, colorTolerance, borderBarrierRatio
   );
 
   // 4. Project atomic region IDs onto Earth's high-res land mask, recording each
@@ -1590,6 +1632,33 @@ export function extractPolitiesFromMap(image, alignment, earthMask, options = {}
     return false;
   };
 
+  // Perceptual color match for clustering: scales Lab tolerance down for dark /
+  // muted colors (low chroma) and guards against cross-hue merges (e.g. feldgrau
+  // Germany vs dark teal Alaska vs forest-green Siberia vs slate-teal USA) while
+  // keeping bright chromatic empires forgiving of JPEG compression variance.
+  const mutedMaxHueRad = (hueToleranceDeg * Math.PI) / 180;
+  const vividMaxHueRad = Math.min(Math.PI, mutedMaxHueRad * 1.35);
+  const colorsMatchForCluster = (labA, labB, baseTol) => {
+    const dSq = labDistSq(labA, labB);
+    const cA = Math.hypot(labA[1], labA[2]);
+    const cB = Math.hypot(labB[1], labB[2]);
+    const maxC = Math.max(cA, cB);
+    const minC = Math.min(cA, cB);
+    const effTol = maxC < 36
+      ? Math.min(baseTol, Math.max(6.5, 5.5 + 0.34 * maxC))
+      : baseTol;
+    if (dSq > effTol * effTol) return false;
+    // Prevent hue-crossing merges between distinct muted/chromatic hues
+    // (e.g. grey-green Germany h=156° vs dark teal Alaska h=195°).
+    if (minC >= 7 && dSq > 5.5 * 5.5) {
+      let dHue = Math.abs(Math.atan2(labA[2], labA[1]) - Math.atan2(labB[2], labB[1]));
+      if (dHue > Math.PI) dHue = Math.PI * 2 - dHue;
+      const maxHue = maxC < 32 ? mutedMaxHueRad : vividMaxHueRad;
+      if (dHue > maxHue) return false;
+    }
+    return true;
+  };
+
   for (const reg of earthRegions) {
     const borderGroup = getSameColorBorderGroup(reg.id);
     const keepSeparateByBorder = borderGroup >= 0;
@@ -1597,7 +1666,7 @@ export function extractPolitiesFromMap(image, alignment, earthMask, options = {}
     if (splitDisconnected) {
       if (reg.earthCells < minEarthCells) continue;
       clusters.push({
-        r: reg.r, g: reg.g, b: reg.b, lab: reg.lab,
+        r: reg.r, g: reg.g, b: reg.b, lab: reg.lab, seedLab: reg.lab,
         earthCells: reg.earthCells, isNeutralWhite: reg.isNeutralWhite,
         maxInteriorFrac: reg.interiorFrac ?? 1,
         keepSeparateByBorder, borderGroup,
@@ -1619,7 +1688,7 @@ export function extractPolitiesFromMap(image, alignment, earthMask, options = {}
           const c = clusters[i];
           if (c.domCountry !== reg.domCountry) continue;
           if (reg.isNeutralWhite !== c.isNeutralWhite) continue;
-          if (!reg.isNeutralWhite && labDistSq(reg.lab, c.lab) > tolSq) continue;
+          if (!reg.isNeutralWhite && !colorsMatchForCluster(reg.lab, c.lab, colorTolerance)) continue;
           if (c.landComps.has(reg.domLandComp)) continue;
           if (!sharesLandBorderWithCluster(reg.id, c)) {
             archipelagoMatch = c;
@@ -1639,7 +1708,7 @@ export function extractPolitiesFromMap(image, alignment, earthMask, options = {}
       const isCountrySeed = reg.domCountry >= 0 && reg.domShare >= 0.55 && reg.earthCells >= minCountrySeedCells;
       if (reg.earthCells < floor && !isCountrySeed) continue;
       clusters.push({
-        r: reg.r, g: reg.g, b: reg.b, lab: reg.lab,
+        r: reg.r, g: reg.g, b: reg.b, lab: reg.lab, seedLab: reg.lab,
         earthCells: reg.earthCells, isNeutralWhite: reg.isNeutralWhite,
         maxInteriorFrac: reg.interiorFrac ?? 1,
         keepSeparateByBorder, borderGroup,
@@ -1652,33 +1721,39 @@ export function extractPolitiesFromMap(image, alignment, earthMask, options = {}
     }
 
     // Group borderless chromatic empires/states by CIE Lab pure interior color,
-    // never merging across a drawn land border or into a bordered separate state.
+    // never merging across a drawn land border or drifting across hues.
     let bestCluster = null;
     let bestDist = Infinity;
     for (let i = 0; i < clusters.length; i++) {
       const c = clusters[i];
       if (shouldKeepWhiteSeparate && c.isNeutralWhite) continue;
       if (separateBorderedPolities && (c.keepSeparateByBorder || sharesLandBorderWithCluster(reg.id, c))) continue;
+      if (!colorsMatchForCluster(reg.lab, c.lab, colorTolerance)) continue;
+      if (c.seedLab && !colorsMatchForCluster(reg.lab, c.seedLab, colorTolerance * 1.1)) continue;
       const d = labDistSq(reg.lab, c.lab);
       if (d < bestDist) { bestDist = d; bestCluster = c; }
     }
-    if (bestCluster && bestDist <= tolSq) {
+    if (bestCluster) {
       const nextCells = bestCluster.earthCells + reg.earthCells;
       bestCluster.r = (bestCluster.r * bestCluster.earthCells + reg.r * reg.earthCells) / nextCells;
       bestCluster.g = (bestCluster.g * bestCluster.earthCells + reg.g * reg.earthCells) / nextCells;
       bestCluster.b = (bestCluster.b * bestCluster.earthCells + reg.b * reg.earthCells) / nextCells;
       bestCluster.earthCells = nextCells;
+      if (bestCluster.domCountry === reg.domCountry && reg.domCountry >= 0) {
+        bestCluster.domCountryCells = (bestCluster.domCountryCells || 0) + Math.round(reg.earthCells * reg.domShare);
+      }
       bestCluster.maxInteriorFrac = Math.max(bestCluster.maxInteriorFrac, reg.interiorFrac ?? 0);
       bestCluster.lab = rgbToLab(bestCluster.r, bestCluster.g, bestCluster.b);
       bestCluster.members.push(reg.id);
       if (reg.domLandComp > 0) bestCluster.landComps.add(reg.domLandComp);
     } else {
       clusters.push({
-        r: reg.r, g: reg.g, b: reg.b, lab: reg.lab,
+        r: reg.r, g: reg.g, b: reg.b, lab: reg.lab, seedLab: reg.lab,
         earthCells: reg.earthCells, isNeutralWhite: reg.isNeutralWhite,
         maxInteriorFrac: reg.interiorFrac ?? 1,
         keepSeparateByBorder: false, borderGroup: -1,
         domCountry: reg.domCountry,
+        domCountryCells: reg.domCountry >= 0 ? Math.round(reg.earthCells * reg.domShare) : 0,
         landComps: new Set(reg.domLandComp > 0 ? [reg.domLandComp] : []),
         members: [reg.id]
       });
@@ -1686,7 +1761,7 @@ export function extractPolitiesFromMap(image, alignment, earthMask, options = {}
   }
 
   // Consolidate borderless chromatic clusters whose running means drifted within
-  // `colorTolerance` of a larger cluster (without crossing drawn land borders).
+  // perceptual tolerance of a larger cluster (without crossing drawn land borders).
   if (!splitDisconnected && clusters.length > 1) {
     clusters.sort((a, b) => b.earthCells - a.earthCells);
     const consolidated = [];
@@ -1697,8 +1772,10 @@ export function extractPolitiesFromMap(image, alignment, earthMask, options = {}
         for (const p of consolidated) {
           if (p.isNeutralWhite || p.keepSeparateByBorder) continue;
           if (separateBorderedPolities && clustersShareLandBorder(c, p)) continue;
+          if (!colorsMatchForCluster(c.lab, p.lab, colorTolerance)) continue;
+          if (p.seedLab && !colorsMatchForCluster(c.lab, p.seedLab, colorTolerance * 1.1)) continue;
           const d = labDistSq(c.lab, p.lab);
-          if (d <= tolSq && d < bestD) { bestD = d; bestParent = p; }
+          if (d < bestD) { bestD = d; bestParent = p; }
         }
         if (bestParent) {
           const nextCells = bestParent.earthCells + c.earthCells;
@@ -1978,6 +2055,74 @@ export function assignPolityBox(doc, earthMask, col0, row0, col1, row1, targetId
     }
   }
   return changed;
+}
+
+/**
+ * Find all polity IDs overlapping grid rectangle [col0..col1, row0..row1]
+ * whose color matches the reference polity's color (perceptual CIE Lab).
+ * Reference polity defaults to `options.anchorId` (if present in the document)
+ * or the polity with the most land cells inside the rectangle.
+ */
+export function selectPolitiesByBoxColor(doc, earthMask, col0, row0, col1, row1, options = {}) {
+  const { width: W, height: H, land } = earthMask;
+  const labels = doc.labels;
+  const x0 = Math.max(0, Math.min(W - 1, Math.floor(Math.min(col0, col1))));
+  const x1 = Math.max(0, Math.min(W - 1, Math.ceil(Math.max(col0, col1))));
+  const y0 = Math.max(0, Math.min(H - 1, Math.floor(Math.min(row0, row1))));
+  const y1 = Math.max(0, Math.min(H - 1, Math.ceil(Math.max(row0, row1))));
+
+  const counts = new Map();
+  for (let y = y0; y <= y1; y++) {
+    const rowOff = y * W;
+    for (let x = x0; x <= x1; x++) {
+      const idx = rowOff + x;
+      if (!land[idx]) continue;
+      const pid = labels[idx];
+      if (pid > 0) counts.set(pid, (counts.get(pid) || 0) + 1);
+    }
+  }
+  if (!counts.size) return [];
+
+  const byId = new Map(doc.polities.map((p) => [p.id, p]));
+  let anchor = options.anchorId ? byId.get(options.anchorId) : null;
+  if (!anchor) {
+    let bestId = 0, bestCnt = 0;
+    for (const [pid, cnt] of counts.entries()) {
+      if (cnt > bestCnt && byId.has(pid)) { bestCnt = cnt; bestId = pid; }
+    }
+    anchor = byId.get(bestId) || null;
+  }
+  if (!anchor) return [];
+
+  const tol = Math.max(1, Number(options.colorTolerance ?? 16) || 16);
+  const anchorLab = rgbToLab(...hexToRgb(anchor.color));
+  const anchorC = Math.hypot(anchorLab[1], anchorLab[2]);
+  const anchorHue = Math.atan2(anchorLab[2], anchorLab[1]);
+
+  const matched = [];
+  for (const [pid, cnt] of counts.entries()) {
+    const p = byId.get(pid);
+    if (!p) continue;
+    if (pid === anchor.id) {
+      matched.push([pid, cnt]);
+      continue;
+    }
+    const lab = rgbToLab(...hexToRgb(p.color));
+    const dSq = labDistSq(lab, anchorLab);
+    const maxC = Math.max(anchorC, Math.hypot(lab[1], lab[2]));
+    const minC = Math.min(anchorC, Math.hypot(lab[1], lab[2]));
+    const effTol = maxC < 36 ? Math.min(tol, Math.max(6.5, 5.5 + 0.34 * maxC)) : tol;
+    if (dSq > effTol * effTol) continue;
+    if (minC >= 7 && dSq > 5.5 * 5.5) {
+      let dHue = Math.abs(Math.atan2(lab[2], lab[1]) - anchorHue);
+      if (dHue > Math.PI) dHue = Math.PI * 2 - dHue;
+      if (dHue > (maxC < 32 ? 0.36 : 0.48)) continue;
+    }
+    matched.push([pid, cnt]);
+  }
+
+  matched.sort((a, b) => b[1] - a[1]);
+  return matched.map(([pid]) => pid);
 }
 
 /** Scanline-fill a freehand lasso polygon (grid [col, row] vertices) onto `targetId`. */
