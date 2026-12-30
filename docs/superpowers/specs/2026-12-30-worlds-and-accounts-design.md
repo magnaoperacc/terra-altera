@@ -1,9 +1,9 @@
 # Worlds, optional accounts and sharing
 
-**Status:** draft, awaiting approval. Nothing here is built.
+**Status:** approved 2026-12-30, for both Terra Altera and Terra Cognita.
 
 Items marked **(call)** were settled by the author of this document, not in
-conversation. Check those first.
+conversation.
 
 ## Intent
 
@@ -13,6 +13,24 @@ private, and show it to whom they choose.
 
 Today a "project" is a save slot in the browser, while people think of the world
 they imported. Most of the faults below come from that mismatch.
+
+## Terra Cognita
+
+The same design, storage code and stages apply, with these differences:
+
+- Nothing is imported from a picture, so a card is called a **map**, not a world:
+  "Your maps", "New map". The code is shared, so it says `world` throughout.
+- New map offers: **start blank**, **use your own data** (CSV), **try an example**,
+  or **open a map file**. There is no Borders tab, picture draft or picture
+  replacement, so fault 4 and the drafts section do not apply.
+- The Explore area is Terra Cognita's Earth. It keeps the name Explore.
+- Maps made by an AI assistant through `/mcp` are fixed `#m=` links, and keep
+  working exactly as now.
+- Exported interactive maps stay locked viewers with no maps screen.
+
+The apps share one Cloudflare account, so the "All accounts together" storage and
+"All email" limits below are for both apps combined: each app gets half (4 GB and
+45 emails a day).
 
 ## Faults this must fix
 
@@ -51,7 +69,7 @@ Reproduced on 2026-12-30, except where noted:
 - Two people editing one world, comments, or merging versions.
 - Public profiles or a gallery.
 - Microsoft, Apple or password sign-in. Microsoft can be added later.
-- Terra Cognita, and one account across both apps. Built here first.
+- One account across both apps. Each app has its own accounts and storage.
 - Hiding stored worlds from the site's operator. The privacy page says so.
 
 ## What would make this a failure
@@ -294,11 +312,11 @@ left. The browser copy is always written first, so a lost connection costs nothi
 | Worlds per account | 200 |
 | One world | 8 MB compressed, as today |
 | Storage per account | 200 MB, including deleted worlds and frozen links |
-| All accounts together | 8 GB, inside R2's included 10 GB |
+| All accounts together | 8 GB (4 GB per app), inside R2's included 10 GB |
 | Codes per email address | 5 an hour |
 | Codes per network address | 10 an hour |
 | Invitations per account | 20 a day |
-| All email | 90 a day, inside the included 3,000 a month |
+| All email | 90 a day (45 per app), inside the included 3,000 a month |
 
 At a limit, saving falls back to the browser and says why. Email over the limit
 suggests Google. New Cloudflare senders may start with a lower daily limit, which
