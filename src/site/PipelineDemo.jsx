@@ -61,7 +61,7 @@ export default function PipelineDemo() {
   const [data, setData] = useState(null);
   const [time, setTime] = useState(0);
   // Someone who asked for less motion gets the finished map and a play button.
-  const [playing, setPlaying] = useState(() => !matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const [playing, setPlaying] = useState(() => typeof matchMedia !== 'undefined' && !matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [visible, setVisible] = useState(false);
   // The visitor's own pointer over an extracted polity: { index, x, y } in percent.
   const [pointed, setPointed] = useState(null);
