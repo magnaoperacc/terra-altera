@@ -382,5 +382,7 @@ export function resetRegion(key) {
 // --- React hook ------------------------------------------------------------
 
 export function useStore(selector = (s) => s) {
-  return useSyncExternalStore(subscribe, () => selector(state));
+  const snapshot = () => selector(state);
+  // The same snapshot serves string rendering, which is how scripts/seo.mjs writes the public pages.
+  return useSyncExternalStore(subscribe, snapshot, snapshot);
 }

@@ -26,6 +26,10 @@ export function securityHeaders(html) {
   X-Frame-Options: SAMEORIGIN
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), geolocation=(), microphone=(), payment=(), usb=()
+
+# A part of exported maps, not a page.
+/viewer-shell*
+  X-Robots-Tag: noindex
 `;
 }
 

@@ -4,6 +4,16 @@ What changed in Terra Altera, newest first. Dates are Las Vegas time. Entries be
 
 The Magna Opera website has [its own change log](https://magnaopera.cc/changelog).
 
+## December 31, 2026
+
+### Added
+
+- Each public page has its own title, description and address for search results and shared links, and its text can be read before the app loads. There is a sitemap and a robots.txt.
+
+### Fixed
+
+- An address that does not exist now says so to search engines. It still opens the app.
+
 ## December 29, 2026
 
 ### Added
