@@ -24,3 +24,4 @@ export { AppearancePanel } from './ui/panels/AppearancePanel.jsx';
 export { ChoroplethPanel } from './ui/panels/ChoroplethPanel.jsx';
 export { Legend } from './ui/overlays/Legend.jsx';
 export { HistoryButtons } from './ui/common/HistoryButtons.jsx';
+export { CopyButton, CopyableBlock } from './ui/common/CopyButton.jsx';

@@ -4,6 +4,12 @@ What changed in Terra Altera, newest first. Dates are Las Vegas time. Entries be
 
 The Magna Opera website has [its own change log](https://magnaopera.cc/changelog).
 
+## January 1, 2027
+
+### Added
+
+- Copy buttons sit on sample CSV blocks, the offline build command, admin configuration JSON, and a share link that could not be copied automatically. Each copies the exact text shown.
+
 ## December 31, 2026
 
 ### Added
