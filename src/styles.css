@@ -171,6 +171,82 @@ button, input, select, textarea, a { -webkit-tap-highlight-color: transparent; }
 .theme-option.active { color: var(--cu-text); background: var(--cu-surface); box-shadow: 0 0 0 1px var(--cu-border-strong); }
 .theme-option:focus-visible { outline: 2px solid var(--mo-focus-outline); outline-offset: 1px; }
 
+/* Copy control: sits in the top-right of a copyable block. Tokens follow the
+ * light/dark theme; the 44px target is applied on coarse pointers and phones. */
+.copyable-block {
+  position: relative;
+  margin: var(--cu-space-4) 0;
+  max-width: 100%;
+  min-width: 0;
+}
+.copyable-block-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cu-space-2);
+  margin: 0 0.15em;
+  vertical-align: middle;
+  max-width: 100%;
+}
+.copyable-block-body { min-width: 0; max-width: 100%; }
+.copyable-block pre {
+  margin: 0;
+  max-width: 100%;
+  padding-right: 6.5rem;
+}
+.copyable-block-inline .copyable-block-body { padding-right: 0; }
+.copy-btn {
+  position: absolute;
+  top: var(--cu-space-2);
+  right: var(--cu-space-2);
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  min-width: 2rem;
+  min-height: 2rem;
+  padding: 0.3rem 0.45rem;
+  color: var(--cu-text-muted);
+  background: var(--cu-surface);
+  border: var(--cu-border-width) solid var(--cu-border);
+  border-radius: var(--cu-radius-sm);
+  box-shadow: var(--cu-shadow-sm);
+  cursor: pointer;
+  font-size: var(--cu-text-xs);
+  font-weight: var(--cu-font-weight-medium);
+}
+.copyable-block-inline .copy-btn {
+  position: static;
+  top: auto;
+  right: auto;
+  flex: none;
+}
+.copy-btn svg {
+  width: 1rem;
+  height: 1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+}
+.copy-btn.copied {
+  color: var(--cu-accent);
+  border-color: var(--cu-accent);
+  background: var(--cu-accent-soft);
+}
+.copy-btn-label { line-height: 1; }
+@media (hover: hover) {
+  .copy-btn:hover { color: var(--cu-text); border-color: var(--cu-border-strong); background: var(--cu-surface-subtle); }
+  .copy-btn.copied:hover { color: var(--cu-accent); border-color: var(--cu-accent); background: var(--cu-accent-soft); }
+}
+.copy-btn:focus-visible { outline: 2px solid var(--mo-focus-outline, var(--cu-accent)); outline-offset: 1px; }
+.copyable-share-link { margin-bottom: var(--cu-space-3); }
+.copyable-share-link .control-label { margin: 0; }
+.copyable-share-link input { padding-right: 6.5rem; }
+@media (max-width: 720px), (pointer: coarse) {
+  .copy-btn { min-width: 44px; min-height: 44px; padding: 0.55rem; }
+  .copyable-block pre { padding-right: 7.25rem; }
+}
+
 .icon-btn {
   min-width: 1.75rem;
   min-height: 1.75rem;
@@ -864,7 +940,7 @@ textarea { padding-block: var(--cu-space-2); }
 .error-card { max-width: 34rem; margin: 15vh auto; padding: 2rem; }
 
 @media (pointer: coarse) {
-  .btn, .icon-btn, .swatch, .link-btn { min-width: 44px; min-height: 44px; padding: .65rem; }
+  .btn, .icon-btn, .copy-btn, .swatch, .link-btn { min-width: 44px; min-height: 44px; padding: .65rem; }
   .check input { min-width: 44px; min-height: 44px; }
 }
 

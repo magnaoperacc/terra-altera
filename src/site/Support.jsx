@@ -1,6 +1,18 @@
 import { useEffect } from 'react';
 import { SitePage, SiteLink } from './SiteChrome.jsx';
 import { CONTACT_LINKS } from './contact.js';
+import { CopyableBlock } from '../ui/common/CopyButton.jsx';
+
+const CSV_EXAMPLE = `code,value
+USA,29298013000000
+CAN,2242182000000
+Japan,4204494000000`;
+
+const TIMELINE_EXAMPLE = `GDP (current US$),2020,2021,2022
+USA,21375281000000,23725645000000,26054614000000
+CHN,14687744000000,17820460000000,17881782000000`;
+
+const OFFLINE_BUILD = 'npm run build:offline';
 
 const SECTIONS = [
   ['getting-started', 'Getting started'],
@@ -190,10 +202,7 @@ export default function Support({ path }) {
 
           <Section id="importing" title="CSV and JSON import">
             <p>Open <strong>Data</strong> and choose <em>Import CSV or JSON</em>, or drop a file on the map. The importer expects the region in the first column:</p>
-            <pre>{`code,value
-USA,29298013000000
-CAN,2242182000000
-Japan,4204494000000`}</pre>
+            <CopyableBlock text={CSV_EXAMPLE}><pre>{CSV_EXAMPLE}</pre></CopyableBlock>
             <ul>
               <li>The first column matches an <strong>ISO 3166-1 alpha-3</strong> code (national), an <strong>ISO 3166-2</strong> code (subnational), an administrative code, or the region’s name.</li>
               <li>A column named <code>color</code>, <code>colour</code>, <code>fill</code>, or <code>hex</code> sets that region’s colour directly.</li>
@@ -233,9 +242,7 @@ Japan,4204494000000`}</pre>
 
           <Section id="timelines" title="Timelines">
             <p>A timeline is one wide CSV: the region down the first column, the year across the top row.</p>
-            <pre>{`GDP (current US$),2020,2021,2022
-USA,21375281000000,23725645000000,26054614000000
-CHN,14687744000000,17820460000000,17881782000000`}</pre>
+            <CopyableBlock text={TIMELINE_EXAMPLE}><pre>{TIMELINE_EXAMPLE}</pre></CopyableBlock>
             <ul>
               <li>The top-left cell names the series. Row-identifying headers such as <code>Country Code</code> are ignored.</li>
               <li>Any CSV whose header row is mostly four-digit years is detected as a timeline automatically.</li>
@@ -318,9 +325,10 @@ CHN,14687744000000,17820460000000,17881782000000`}</pre>
             </p>
             <p>
               Developers with the source code can build the whole workspace as one HTML file that works
-              without a connection, using <code>npm run build:offline</code>. It cannot make or open share
-              links.
+              without a connection:
             </p>
+            <CopyableBlock text={OFFLINE_BUILD}><pre>{OFFLINE_BUILD}</pre></CopyableBlock>
+            <p>It cannot make or open share links.</p>
           </Section>
 
           <Section id="troubleshooting" title="Troubleshooting">
